@@ -174,7 +174,7 @@ function ConnectionRow({ connection: c }: { connection: Connection }) {
     <View style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 12, gap: 8 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         onPress={() => setOpen(!open)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
       >

@@ -62,7 +62,7 @@ export default function PlaceScreen() {
             <Pressable
               key={l.id}
               accessibilityRole="radio"
-              accessibilityState={{ checked: l.id === listId }}
+              aria-checked={l.id === listId}
               onPress={() => setListId(l.id)}
               style={[styles.button, l.id === listId && { borderColor: l.color, borderWidth: 2 }]}
             >

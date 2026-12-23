@@ -143,7 +143,10 @@ function useSource(id: string, source: object, children: ReactNode) {
       .filter((c): c is ReactElement<LayerProps> => isValidElement(c))
       .map((c) => ({ ...c.props, source: id }) as LayerSpecification);
     map.addSource(id, first.current.source as Parameters<GlMap['addSource']>[1]);
-    layers.forEach((l) => map.addLayer(l));
+    // Routes stay on top of layers that are turned on later.
+    const isRoute = (l: LayerSpecification) => 'source' in l && map.getSource(l.source as string)?.type === 'geojson';
+    const above = (first.current.source as { type: string }).type === 'raster' ? map.getStyle().layers.find(isRoute)?.id : undefined;
+    layers.forEach((l) => map.addLayer(l, above));
     return () => {
       // After a change of style, or when the map itself is gone, there is nothing left to remove.
       if (!map.style || !map.getSource(id)) return;

@@ -30,7 +30,7 @@ export function RouteDays({ route, onShow, onWalk }: {
           <View key={i} style={{ borderBottomWidth: 1, borderColor: colors.line, paddingBottom: isOpen ? 14 : 0 }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ expanded: isOpen }}
+              aria-expanded={isOpen}
               onPress={() => setOpen(isOpen ? null : i)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}
             >

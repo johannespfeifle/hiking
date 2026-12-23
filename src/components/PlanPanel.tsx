@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Platform, View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
@@ -12,10 +13,11 @@ import { DayStrip } from './DayStrip';
 import { Button, OnOff, Stats, styles } from './ui';
 import { WaySummary } from './WaySummary';
 
-export function PlanPanel({ plan, route, followTrails }: {
+export function PlanPanel({ plan, route, followTrails, corner }: {
   plan: NonNullable<MapState['plan']>;
   route: PlannedRoute;
   followTrails: boolean;
+  corner?: ReactNode;
 }) {
   const { waypoints, overnight, routeId } = plan;
   const last = waypoints.length - 1;
@@ -44,28 +46,33 @@ export function PlanPanel({ plan, route, followTrails }: {
 
   return (
     <View style={{ gap: 12 }}>
-      {enough && multiDay ? (
-        <>
-          <DayStrip days={measured.days} status={status} />
-          <Text style={styles.small}>
-            {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
-          </Text>
-        </>
-      ) : enough ? (
-        <Stats
-          compact
-          items={[
-            ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
-            ['Ascent', done ? formatHeight(measured.ascent) : '…'],
-            ['Descent', done ? formatHeight(measured.descent) : '…'],
-            ['Time', done ? formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent)) : '…'],
-          ]}
-        />
-      ) : (
-        <Text style={styles.text}>
-          {waypoints.length === 0 ? 'Tap the map where you want to start.' : 'Tap where you want to go next.'}
-        </Text>
-      )}
+      <View style={{ flexDirection: 'row', gap: 4 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 12 }}>
+          {enough && multiDay ? (
+            <>
+              <DayStrip days={measured.days} status={status} />
+              <Text style={styles.small}>
+                {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
+              </Text>
+            </>
+          ) : enough ? (
+            <Stats
+              compact
+              items={[
+                ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
+                ['Ascent', done ? formatHeight(measured.ascent) : '…'],
+                ['Descent', done ? formatHeight(measured.descent) : '…'],
+                ['Time', done ? formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent)) : '…'],
+              ]}
+            />
+          ) : (
+            <Text style={styles.text}>
+              {waypoints.length === 0 ? 'Tap the map where you want to start.' : 'Tap where you want to go next.'}
+            </Text>
+          )}
+        </View>
+        {corner}
+      </View>
       {enough && <WaySummary compact days={route.paths} routing={status === 'routing'} />}
       {dayEnded && <Text style={styles.small}>The day ends here. Tap the map to plan the next one.</Text>}
       {waypoints.length > 2 && overnight.length === 0 && (

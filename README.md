@@ -50,6 +50,8 @@ The map always fills the window. The menu floats at its bottom left in one line:
 Hikes, Plan, the search and a circle that follows your location. What you choose opens in a sidebar that is only as tall as its
 content, and a second click closes it again. On a narrow screen it lies above the menu. A route you are planning stays open next
 to everything else, even after a reload, until you save or cancel it. On a narrow screen it shrinks to one line meanwhile.
+The arrow in the plan hides all windows and the menu, for planning with the whole map in view. A small bar stays, with the
+distance, which brings everything back, Undo and Layers. While planning, Layers shows short buttons instead of a list.
 A page with unsaved text asks before it closes.
 
 It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font is
@@ -58,7 +60,7 @@ It follows the bright or dark mode of the device, unless Settings > Appearance s
 ## Ground
 
 With "Follow trails" on, the plan and the saved route show how much is path, gravel and asphalt, and which types of ways it uses.
-Routes prefer paths to gravel, and gravel to asphalt, if the way round is short. The line on the map has the same colors: blue for path, yellow for gravel, white for asphalt and pink where nothing is known. This
+Routes prefer paths to gravel, and gravel to asphalt, if the way round is short. The line on the map has the same colors: blue for path, yellow for gravel, gray for asphalt and pink where nothing is known. This
 comes from OpenStreetMap. Where nobody entered the surface, the type of way decides: a track counts as gravel, a road as asphalt
 and a trail as path. Routes saved before this existed show it after "Edit points" and
 saving again. Imported routes do not show it.

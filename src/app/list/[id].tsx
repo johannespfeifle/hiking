@@ -46,7 +46,7 @@ export default function ListScreen() {
           <Pressable
             key={e}
             accessibilityRole="radio"
-            accessibilityState={{ checked: e === emoji }}
+            aria-checked={e === emoji}
             onPress={() => setEmoji(e)}
             style={[styles.button, e === emoji && { borderColor: color, borderWidth: 2 }]}
           >
@@ -61,7 +61,7 @@ export default function ListScreen() {
             key={c}
             accessibilityRole="radio"
             accessibilityLabel={`Color ${i + 1}`}
-            accessibilityState={{ checked: c === color }}
+            aria-checked={c === color}
             onPress={() => setColor(c)}
             style={{ width: CONTROL, height: CONTROL, borderRadius: 22, backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: colors.text }}
           />

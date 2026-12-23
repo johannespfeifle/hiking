@@ -70,7 +70,7 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
       {compact ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ expanded: open }}
+          aria-expanded={open}
           onPress={() => setOpen(!open)}
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 }}
         >

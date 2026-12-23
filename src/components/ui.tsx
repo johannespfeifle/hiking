@@ -63,7 +63,7 @@ export function Tab({ title, selected, onPress }: { title: string; selected: boo
   return (
     <Pressable
       accessibilityRole="tab"
-      accessibilityState={{ selected }}
+      aria-selected={selected}
       onPress={onPress}
       style={[styles.button, { flex: 1 }, selected && { borderColor: colors.text }]}
     >
@@ -177,7 +177,7 @@ export function Choice({ label, detail, selected, onPress }: {
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: CONTROL }}
     >
@@ -186,6 +186,20 @@ export function Choice({ label, detail, selected, onPress }: {
         <Text style={styles.text}>{label}</Text>
         {!!detail && <Text style={styles.small}>{detail}</Text>}
       </View>
+    </Pressable>
+  );
+}
+
+/** Turns something on or off, or chooses one of several, in less room than a switch or a list. */
+export function Chip({ title, role, on, onPress }: { title: string; role: 'switch' | 'radio'; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole={role}
+      aria-checked={on}
+      onPress={onPress}
+      style={({ pressed }) => [styles.button, on && PRIMARY, pressed && { opacity: 0.5 }]}
+    >
+      <Text style={[styles.small, { color: on ? ON_PRIMARY : colors.text }]}>{title}</Text>
     </Pressable>
   );
 }

@@ -4,14 +4,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text, TextInput } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LayersPanel, MapChoices } from './LayersPanel';
+import { LayersPanel, MapChips, MapChoices } from './LayersPanel';
 import { Camera, GeoJSONSource, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
 import { PlanPanel } from './PlanPanel';
 import { RecordPanel, RecordScreen } from './RecordPanel';
 import { closePages, LocateButton, MenuItem, PageItem, SideTitle } from './WebMenu';
 import { attempt, Button, colors, CONTROL, groundColors, RoundButton, Row, styles } from './ui';
 import { store, useStore } from '../data';
-import { dayPoints, tap } from '../lib/days';
+import { dayPoints, tap, undo } from '../lib/days';
 import { formatDistance } from '../lib/format';
 import { bounds, segments } from '../lib/geo';
 import type { Hike, Pt, TrackPoint } from '../lib/types';
@@ -123,6 +123,8 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   const basemap = toBasemap(useStore((s) => s.getSetting('basemap')));
   const overlays = useStore((s) => (Object.keys(OVERLAYS) as Overlay[]).filter((key) => s.getSetting(overlaySetting(key)) === 'on'));
   const [layersOpen, setLayersOpen] = useState(false);
+  /** Only the map and a small bar, to plan with the whole map in view. */
+  const [bare, setBare] = useState(false);
   const [icon, setIcon] = useState(iconSize(lastView?.zoom ?? 6));
   /** Turn the map in the direction the phone points. */
   const [turn, setTurn] = useState(false);
@@ -324,9 +326,19 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
     if (!getMap().plan) setMap({ plan: { routeId: null, waypoints: [], overnight: [] }, shown: null, selectedPlace: null, candidate: null });
   };
 
+  const hide = (
+    <MenuItem
+      label="Hide all windows"
+      icon="chevron-down"
+      onPress={() => {
+        setLayersOpen(false);
+        setBare(true);
+      }}
+    />
+  );
   let panel: ReactNode = null;
   if (layersOpen && !web) panel = <LayersPanel onClose={() => setLayersOpen(false)} />;
-  else if (plan) panel = <PlanPanel plan={plan} route={planned} followTrails={followTrails} />;
+  else if (plan) panel = <PlanPanel plan={plan} route={planned} followTrails={followTrails} corner={web && !wide && hide} />;
   else if (candidate) {
     panel = (
       <View style={{ gap: 12 }}>
@@ -480,7 +492,9 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   );
 
   if (web) {
-    const layers = layersOpen && !pageOpen;
+    const hidden = bare && plan;
+    const pagesShown = pageOpen && !hidden;
+    const layers = layersOpen && !pagesShown;
     const openPlan = () => {
       if (pageOpen) closePages();
       setLayersOpen(false);
@@ -488,18 +502,29 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
     };
     // The plan stays, whatever else is open. On a narrow screen there is only room for one line of it.
     const planning =
-      plan &&
+      plan && !hidden &&
       (!wide && (pageOpen || layers) ? (
         <Row title="Plan a route" detail={formatDistance(planned.measured.distance)} onPress={openPlan} />
       ) : (
         <ScrollView key="plan" style={local.plan} contentContainerStyle={local.part}>
-          {wide && <SideTitle title="Plan a route" />}
+          {wide && <SideTitle title="Plan a route" corner={hide} />}
           {panel}
         </ScrollView>
       ));
     const details = !plan && !pageOpen && !layers && panel;
-    const empty = !planning && !pageOpen && !layers && !details;
+    const empty = !planning && !pagesShown && !layers && !details;
     const closeLayers = () => setLayersOpen(false);
+    const layersItem = (
+      <MenuItem
+        label="Layers"
+        icon="layers-outline"
+        active={layers}
+        onPress={() => {
+          if (pagesShown) closePages();
+          setLayersOpen(!layers);
+        }}
+      />
+    );
     return (
       <View style={styles.screen}>
         {map}
@@ -508,29 +533,36 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
             <View style={[styles.card, wide ? { width: sidebar, maxHeight: '100%' } : local.sheet, empty && { display: 'none' }]}>
               {planning}
               {/* Stays mounted while closed, because it holds the navigation. */}
-              <View key="pages" id="pages" style={[local.pages, !pageOpen && { display: 'none' }]}>{pages}</View>
+              <View key="pages" id="pages" style={[local.pages, !pagesShown && { display: 'none' }]}>{pages}</View>
               {layers && (
                 <View key="layers" style={[local.part, { flexShrink: 1 }]}>
                   <SideTitle title="Layers" onClose={() => setLayersOpen(false)} />
                   <ScrollView style={{ flexShrink: 1 }}>
-                    <MapChoices />
+                    {plan ? <MapChips /> : <MapChoices />}
                   </ScrollView>
                 </View>
               )}
               {details && <View key="details" style={local.part}>{details}</View>}
             </View>
           </View>
-          <View role="navigation" style={[styles.card, local.bar, { width: wide ? SIDEBAR : '100%' }]}>
+          {hidden && (
+            <View role="toolbar" aria-label="Plan a route" style={[styles.card, local.bar]}>
+              <MenuItem
+                label="Show all windows"
+                icon="chevron-up"
+                text={routing ? '…' : formatDistance(planned.measured.distance)}
+                onPress={() => {
+                  closeLayers();
+                  setBare(false);
+                }}
+              />
+              <MenuItem label="Undo" icon="arrow-undo-outline" onPress={() => setMap({ plan: { ...plan, ...undo(plan) } })} />
+              {layersItem}
+            </View>
+          )}
+          <View role="navigation" style={[styles.card, local.bar, { width: wide ? SIDEBAR : '100%' }, hidden && { display: 'none' }]}>
             <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeLayers} />
-            <MenuItem
-              label="Layers"
-              icon="layers-outline"
-              active={layers}
-              onPress={() => {
-                if (pageOpen) closePages();
-                setLayersOpen(!layers);
-              }}
-            />
+            {layersItem}
             {/* A narrow screen has no room for words next to what is typed. */}
             {(wide || !typing) && (
               <>
