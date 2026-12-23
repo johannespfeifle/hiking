@@ -190,6 +190,7 @@ export function RecordScreen(props: Props) {
       <View style={{ gap: 12 }}>
         <Text style={styles.small}>
           {guide ? 'You can lock your phone. It alerts you if you leave the route.' : 'You can lock your phone. Recording continues.'}
+          {' '}Airplane mode saves the most battery. GPS still works, but calls to you do not arrive.
         </Text>
         <View style={styles.buttons}>
           <Controls hike={hike} />

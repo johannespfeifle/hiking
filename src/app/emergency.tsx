@@ -7,6 +7,7 @@ import { attempt, Button, styles } from '../components/ui';
 import { store } from '../data';
 import { formatTime } from '../lib/format';
 import { inSwitzerland } from '../lib/transit';
+import { toSeaLevel } from '../services/seaLevel';
 
 interface Spot { lat: number; lng: number; ele: number | null; t: number }
 
@@ -20,7 +21,10 @@ export default function Emergency() {
   const [spot, setSpot] = useState(lastSpot);
   useEffect(() => {
     Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
-      .then(({ coords, timestamp }) => setSpot({ lat: coords.latitude, lng: coords.longitude, ele: coords.altitude, t: timestamp }))
+      .then(async ({ coords, timestamp }) => {
+        const [ele] = await toSeaLevel([coords.altitude]);
+        setSpot({ lat: coords.latitude, lng: coords.longitude, ele, t: timestamp });
+      })
       .catch((e) => console.warn('No position:', e));
   }, []);
 

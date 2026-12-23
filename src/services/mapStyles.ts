@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
-import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+import type { BackgroundLayerSpecification, RasterLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+import { photoAreaOf, type PhotoArea } from '../lib/photos';
 
 /** Dimming saves energy, since bright pixels cost the most on OLED screens. */
 const BRIGHTNESS = 0.65;
@@ -48,45 +49,93 @@ const RASTER = {
   },
 } satisfies Record<string, Tiles>;
 
-export type RasterMap = keyof typeof RASTER;
+type Photos = Pick<Tiles, 'tiles' | 'attribution'>;
+/** Seen from far away, and where no country offers better ones. The newer years may not be used in every app. */
+const WORLD: Photos = {
+  tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
+  attribution:
+    '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016, CC BY 4.0)',
+};
+/** One pixel is 10 m, so more zoom would only load larger images of the same. */
+const WORLD_ZOOM = 13;
+/** Sharp photos from planes. Outside of the country they are white. */
+const COUNTRY: Record<PhotoArea, Photos> = {
+  swiss: { tiles: [swiss('ch.swisstopo.swissimage', 'jpeg')], attribution: '© swisstopo' },
+  austria: {
+    tiles: ['https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg'],
+    attribution: '© basemap.at (CC BY 4.0)',
+  },
+  southTyrol: {
+    tiles: ['https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=Aerial-2023-RGB&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&FORMAT=image/jpeg&WIDTH=256&HEIGHT=256'],
+    attribution: '© Autonome Provinz Bozen – Südtirol (CC BY 4.0)',
+  },
+  france: { tiles: ['https://data.geopf.fr/tms/1.0.0/ORTHOIMAGERY.ORTHOPHOTOS/{z}/{x}/{y}.jpeg'], attribution: '© IGN' },
+};
+/** From this zoom on, the photos of the country are shown instead of the ones of the world. */
+const SHARP_ZOOM = 10;
+
+export type RasterMap = keyof typeof RASTER | 'satellite';
 export type Basemap = RasterMap | 'street';
 export const BASEMAPS: Record<Basemap, Pick<Tiles, 'name' | 'about' | 'offline' | 'bounds'>> = {
   ...RASTER,
+  satellite: {
+    name: 'Satellite', about: 'Photos from above. Sharp in Switzerland, Austria, South Tyrol and France, coarse elsewhere', offline: true,
+  },
   street: { name: 'Street map', about: 'Towns and roads, whole world', offline: false },
 };
 /** Maps that may be saved on the phone and cover all of these points. */
-export const mapsToSave = (points: { lat: number; lng: number }[]) =>
-  (Object.keys(RASTER) as RasterMap[]).filter((key) => {
+export const mapsToSave = (points: { lat: number; lng: number }[]): RasterMap[] => [
+  ...(Object.keys(RASTER) as (keyof typeof RASTER)[]).filter((key) => {
     const { offline, bounds: b }: Tiles = RASTER[key];
     return offline && (!b || points.every((p) => p.lng >= b[0] && p.lat >= b[1] && p.lng <= b[2] && p.lat <= b[3]));
-  });
+  }),
+  ...(photoAreaOf(points) ? (['satellite'] as const) : []),
+];
 export const toBasemap = (v: string | null): Basemap => (v !== null && v in BASEMAPS ? (v as Basemap) : 'topo');
 
 /** Dimming saves battery, so it is on unless turned off. In the browser it is the other way round. */
 export const isDim = (setting: string | null) => (setting === null ? Platform.OS !== 'web' : setting !== 'off');
 
-export function rasterStyle(map: RasterMap, dim: boolean): StyleSpecification {
+const background = (dim: boolean): BackgroundLayerSpecification => ({
+  id: 'background', type: 'background', paint: { 'background-color': dim ? '#000' : '#e4e4e4' },
+});
+const raster = (id: string, dim: boolean, zooms: { minzoom?: number; maxzoom?: number } = {}): RasterLayerSpecification => ({
+  id, type: 'raster', source: id, ...zooms,
+  paint: { 'raster-brightness-max': dim ? BRIGHTNESS : 1, 'raster-fade-duration': 0 },
+});
+
+/** At any zoom only one of the two sources is visible, so only that one is loaded. */
+function satelliteStyle(area: PhotoArea | null, dim: boolean): StyleSpecification {
+  const world = { ...WORLD, type: 'raster', tileSize: 256 } as const;
+  if (!area) return { version: 8, sources: { base: { ...world, maxzoom: WORLD_ZOOM } }, layers: [background(dim), raster('base', dim)] };
+  return {
+    version: 8,
+    sources: {
+      far: { ...world, maxzoom: SHARP_ZOOM },
+      base: { ...COUNTRY[area], type: 'raster', tileSize: 256, minzoom: SHARP_ZOOM, maxzoom: 18 },
+    },
+    layers: [background(dim), raster('far', dim, { maxzoom: SHARP_ZOOM }), raster('base', dim, { minzoom: SHARP_ZOOM })],
+  };
+}
+
+/** `area`: whose photos to show, if the map is made of photos. */
+export function rasterStyle(map: RasterMap, dim: boolean, area: PhotoArea | null): StyleSpecification {
+  if (map === 'satellite') return satelliteStyle(area, dim);
   const { tiles, maxzoom, attribution, bounds }: Tiles = RASTER[map];
   return {
     version: 8,
     sources: { base: { type: 'raster', tiles, tileSize: 256, maxzoom, attribution, ...(bounds && { bounds }) } },
-    layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': dim ? '#000' : '#e4e4e4' } },
-      {
-        id: 'base', type: 'raster', source: 'base',
-        paint: { 'raster-brightness-max': dim ? BRIGHTNESS : 1, 'raster-fade-duration': 0 },
-      },
-    ],
+    layers: [background(dim), raster('base', dim)],
   };
 }
 
 const styles = new Map<string, StyleSpecification | string>();
 
 /** Always returns the same object for the same choice, so that the map is not loaded again. */
-export function mapStyle(basemap: Basemap, dim: boolean): StyleSpecification | string {
+export function mapStyle(basemap: Basemap, dim: boolean, area: PhotoArea | null): StyleSpecification | string {
   if (basemap === 'street') return `https://tiles.openfreemap.org/styles/${dim ? 'dark' : 'liberty'}`;
-  const key = `${basemap}/${dim}`;
-  if (!styles.has(key)) styles.set(key, rasterStyle(basemap, dim));
+  const key = basemap === 'satellite' ? `${basemap}/${area}/${dim}` : `${basemap}/${dim}`;
+  if (!styles.has(key)) styles.set(key, rasterStyle(basemap, dim, area));
   return styles.get(key)!;
 }
 

@@ -25,5 +25,11 @@ jobs:
             > build.log 2>&1 || { grep -E 'error:|fatal|FAILED' build.log | sort -u | head -40; tail -30 build.log; exit 1; }
           tail -3 build.log
           grep -E '/modules/.*warning:' build.log | sort -u | head -20 || true
+      - name: Get the tool that taps on the screen
+        run: |
+          curl -fsSL -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
+          unzip -q maestro.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - name: Try it
+        env: { MAESTRO_CLI_NO_ANALYTICS: '1' }
         run: bash scripts/try-ios.sh build/Build/Products/Release-iphonesimulator/*.app

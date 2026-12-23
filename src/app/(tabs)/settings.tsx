@@ -21,6 +21,7 @@ export default function Settings() {
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
   const gps = toGpsMode(useStore((s) => s.getSetting('gps')));
   const autoSaver = useStore((s) => s.getSetting('autoSaver')) !== 'off';
+  const restSaver = useStore((s) => s.getSetting('restSaver')) !== 'off';
   const maps = useSavedMaps();
   const [busy, setBusy] = useState(false);
 
@@ -73,12 +74,20 @@ export default function Settings() {
             />
           ))}
           {Platform.OS === 'ios' && (
-            <Toggle
-              label="Saver when the battery is low"
-              detail="Switches to Saver at 20 % for the rest of the hike."
-              value={autoSaver}
-              onChange={setOnOff('autoSaver')}
-            />
+            <>
+              <Toggle
+                label="Saver when the battery is low"
+                detail="Switches to Saver at 20 % and in Low Power Mode."
+                value={autoSaver}
+                onChange={setOnOff('autoSaver')}
+              />
+              <Toggle
+                label="Less GPS during rests"
+                detail="After a few minutes without moving, the phone only looks for its rough position until you walk on. The first 100 m after a rest can be less exact."
+                value={restSaver}
+                onChange={setOnOff('restSaver')}
+              />
+            </>
           )}
           <Text style={styles.small}>
             The screen uses the most power, so lock your phone while you walk. Save the map of a route before you leave,
@@ -123,8 +132,9 @@ export default function Settings() {
       </Text>
       <Text style={styles.small}>
         Maps: © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA), OpenFreeMap, © OpenMapTiles, © swisstopo, ©
-        ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Trails: ©
-        Waymarked Trails (CC-BY-SA). Routing: BRouter. Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
+        ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Satellite: © swisstopo, © basemap.at (CC BY 4.0), ©
+        Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, EOxCloudless by EOX IT Services GmbH (contains modified Copernicus
+        Sentinel data 2016, CC BY 4.0). Trails: © Waymarked Trails (CC-BY-SA). Routing: BRouter. Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
       </Text>
     </Page>
   );

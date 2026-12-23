@@ -7,7 +7,7 @@ your devices, which sync directly with each other.
 
 ## Install on an iPhone
 
-You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) and [Node.js](https://nodejs.org) 22 or newer.
+You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) 26.4 or newer and [Node.js](https://nodejs.org) 22 or newer.
 
 1. Open Xcode once so that it can install its iOS components. Add your Apple ID under Settings > Accounts.
 2. Connect the iPhone by cable and turn on Settings > Privacy & Security > Developer Mode.
@@ -120,12 +120,18 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 
 ## Battery
 
+The largest consumers on a hike are the mobile radio in poor reception, the screen, and the GPS receiver. So:
+
 - One GPS request for everything. Watching the route happens when iOS hands over points anyway, so it wakes nothing extra.
 - With the screen off, points arrive in batches: every minute with a route, every 2 minutes without, every 5 in Saver.
-- Three GPS modes. At 20 % battery the app switches to Saver (iPhone).
+- **Rests:** when no new point has come for a few minutes, the app only asks for a position to 100 m, for which iOS can leave
+  GPS off. After at most 100 m of walking it asks for exact points again. This can be turned off in Settings (iPhone).
+- Three GPS modes. At 20 % battery and in Low Power Mode the app switches to Saver by itself, and back after charging (iPhone).
 - During a recording the map is unloaded and a black screen shows the numbers, unless you tap "Show map".
-- Maps of a route can be saved in advance, so that the mobile radio stays idle. Extra map layers are off by default.
-- On the phone, the interface is true black, without animations or shadows, and the map is dimmed by default.
+- Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
+  have already seen are kept. Extra map layers are off by default.
+- On the phone, the interface is true black, without animations or shadows, the map is dimmed by default, and nothing is drawn
+  more than 60 times a second, the map 30 times.
 - Every hike shows how much battery the phone used, so changes can be measured.
 
 ## Outside services
@@ -133,6 +139,7 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 | Service | Used for | Receives |
 | --- | --- | --- |
 | OpenTopoMap, swisstopo, basemap.at, basemap.de, IGN, OpenFreeMap, Waymarked Trails | Maps | The map area you look at |
+| swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights | The map area of a route |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
 | Apple or Google, in the web version OpenStreetMap | Searching the map, places from Google lists | The search text, or name and rough position |
@@ -141,7 +148,12 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 | geo.admin.ch | Closed trails in Switzerland | The area around the route |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
-Only swisstopo, basemap.at, basemap.de and Plan IGN can be saved for offline use, because of their open licences.
+Only swisstopo, basemap.at, basemap.de, Plan IGN and the sharp part of the satellite map can be saved for offline use, because of
+their open licences.
+
+The satellite map shows the photos of the country in the middle of the map: Switzerland, Austria, South Tyrol and France. Outside of
+that country they are white. Everywhere else, and from far away, it shows Sentinel-2 images with 10 m per pixel.
+`assets/photo-areas.json` holds the borders, from Natural Earth and from the photos of South Tyrol.
 
 ## Development
 

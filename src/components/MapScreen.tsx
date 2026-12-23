@@ -19,6 +19,7 @@ import { store, useStore } from '../data';
 import { dayPoints, tap, tappedPoint, undo } from '../lib/days';
 import { formatDistance } from '../lib/format';
 import { bounds, nearest, segments } from '../lib/geo';
+import { photoArea } from '../lib/photos';
 import { stopColors, type MapStop } from '../lib/stops';
 import type { Hike, Pt, TrackPoint } from '../lib/types';
 import { groundParts, wayLengths } from '../lib/ways';
@@ -76,6 +77,7 @@ const DRAFT = 'draftPlan';
 /** Places are small on an overview and grow while zooming in. */
 const iconSize = (zoom: number) => Math.min(22, Math.max(8, Math.round(zoom * 1.5 - 4)));
 
+const START: { center: LngLat; zoom: number } = { center: [10.5, 47.6], zoom: 6 };
 /** Where the map was last, since it is unloaded during recordings. */
 let lastView: { center: LngLat; zoom: number } | null = null;
 /** False until the map was moved on purpose. The map also reports its first, default view. */
@@ -144,6 +146,8 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   /** Only the map and a small bar, to plan with the whole map in view. */
   const [bare, setBare] = useState(false);
   const [icon, setIcon] = useState(iconSize(lastView?.zoom ?? 6));
+  /** The country in the middle of the map, whose photos the satellite map shows. */
+  const [photos, setPhotos] = useState(() => photoArea(lastView?.center ?? START.center));
   /** Turn the map in the direction the phone points. */
   const [turn, setTurn] = useState(false);
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
@@ -486,7 +490,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   const map = (
     <MapView
       style={StyleSheet.absoluteFill}
-      mapStyle={mapStyle(basemap, dim)}
+      mapStyle={mapStyle(basemap, dim, photos)}
       logo={false}
       preferredFramesPerSecond={30}
       compassPosition={{ top: insets.top + 12, left: 12 }}
@@ -503,6 +507,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
         const { center, zoom, bounds: box } = e.nativeEvent;
         lastView = { center, zoom };
         setIcon(iconSize(zoom));
+        setPhotos(photoArea(center));
         lookForArticles(box, zoom);
         lookForStops(box, zoom);
         lookForRailways(zoom);
@@ -513,13 +518,19 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
     >
       <Camera
         ref={camera}
-        initialViewState={lastView ?? { center: [10.5, 47.6], zoom: 6 }}
+        initialViewState={lastView ?? START}
       />
       {overlays.map((key) => {
         const { tiles, maxzoom, attribution, bounds: area } = OVERLAYS[key];
         return (
           <RasterSource key={key} id={key} tiles={tiles} tileSize={256} maxzoom={maxzoom} attribution={attribution} {...(area && { bounds: area })}>
-            <Layer id={key} type="raster" paint={{ 'raster-opacity': 0.75, 'raster-fade-duration': 0 }} />
+            <Layer
+              id={key}
+              type="raster"
+              paint={{ 'raster-opacity': 0.75, 'raster-fade-duration': 0 }}
+              // The app puts new layers on top, so one that is turned on later would cover the route.
+              {...(!web && { beforeId: 'railways-edge' })}
+            />
           </RasterSource>
         );
       })}
@@ -650,7 +661,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
               onLayout={(e) => {
                 covered.current = e.nativeEvent.layout.height;
               }}
-              style={[styles.card, wide ? { width: sidebar, maxHeight: '100%' } : local.sheet, empty && { display: 'none' }]}
+              style={[styles.card, wide ? { width: sidebar, maxHeight: '100%' } : local.sheet, !wide && plan && layers && local.low, empty && { display: 'none' }]}
             >
               {planning}
               {/* Stays mounted while closed, because it holds the navigation. */}
@@ -738,6 +749,8 @@ const local = StyleSheet.create({
   upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
   /** Leaves a part of the map free on a narrow screen. */
   sheet: { width: '100%', maxHeight: '65%' },
+  /** While planning, the map matters more than seeing all layers at once. */
+  low: { maxHeight: '55%' },
   bar: { flexDirection: 'row', alignItems: 'center', padding: 4 },
   search: { flex: 1, minWidth: 0, height: CONTROL, marginHorizontal: 4, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
   part: { padding: 14, gap: 8 },

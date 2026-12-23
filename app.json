@@ -13,6 +13,7 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": false,
         "NSLocalNetworkUsageDescription": "Used to sync directly with your other device in the same Wi-Fi."
       }
     },

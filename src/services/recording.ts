@@ -3,49 +3,89 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { store } from '../data';
-import { acceptFix } from '../lib/geo';
+import { acceptFix, type Fix } from '../lib/geo';
 import { formatDate } from '../lib/format';
+import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
+import { startSession, stopSession } from './backgroundSession';
 import { GPS_MODES, toGpsMode, type GpsMode } from './gpsModes';
 import { followFixes, getNavigation, setNavigation } from './navigation';
+import { toSeaLevel } from './seaLevel';
 
 export const canRecord = true;
 const TASK = 'record-hike';
-const LOW_BATTERY = 0.2;
+/** Android does not allow another GPS request while the app is in the background. */
+const CAN_ADAPT = Platform.OS === 'ios';
 
-/** Set once the battery ran low during this hike. */
-let forcedSaver = false;
+/** The battery is low, or the phone is in Low Power Mode. */
+let saving = false;
+/** While the person rests, the phone only looks for its rough position. */
+let rest: Rest | null = null;
+let restTimer: ReturnType<typeof setTimeout> | undefined;
+/** What was asked for last. Unknown after iOS restarted the app, since it goes on with what it had. */
+let asked: string | null = null;
 
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
   if (error) {
     console.warn('Location updates failed:', error.message);
     return;
   }
-  save(data.locations);
-  await saveLowBattery().catch((e) => console.warn('Could not switch to the saver:', e));
+  const fixes = await toFixes(data.locations);
+  save(fixes);
+  await adapt(fixes).catch((e) => console.warn('Could not adapt the GPS:', e));
 });
 
-const gpsMode = (): GpsMode => (forcedSaver ? 'saver' : toGpsMode(store.getSetting('gps')));
+const isRecording = () => store.activeHike()?.status === 'recording';
+const gpsMode = (): GpsMode => (saving ? 'saver' : toGpsMode(store.getSetting('gps')));
 
-function save(locations: Location.LocationObject[]) {
-  const fixes = locations.map(({ coords, timestamp }) => ({
+async function toFixes(locations: Location.LocationObject[]): Promise<Fix[]> {
+  const heights = await toSeaLevel(locations.map((l) => l.coords.altitude));
+  return locations.map(({ coords, timestamp }, i) => ({
     lat: coords.latitude,
     lng: coords.longitude,
-    ele: coords.altitude,
+    ele: heights[i],
     accuracy: coords.accuracy,
     t: timestamp,
   }));
+}
+
+function save(fixes: Fix[]) {
   const { maxAccuracy } = GPS_MODES[gpsMode()];
-  if (store.activeHike()?.status === 'recording') followFixes(fixes);
+  // A rough position during a rest does not mean that the route was left.
+  const { since } = rest ?? { since: Infinity };
+  if (isRecording()) followFixes(fixes.filter((f) => f.t <= since));
   store.addFixes(fixes, (fix, start, previous) => acceptFix(fix, start, previous, maxAccuracy));
 }
 
-/** Android does not allow this change while the app is in the background. */
-async function saveLowBattery() {
-  if (forcedSaver || Platform.OS !== 'ios' || store.getSetting('autoSaver') === 'off' || gpsMode() === 'saver') return;
-  const level = await batteryLevel();
-  if (level === null || level > LOW_BATTERY || store.activeHike()?.status !== 'recording') return;
-  forcedSaver = true;
-  await updateGps();
+/** Asks for as little GPS as is needed right now. Runs when points arrive, so it wakes nothing extra. */
+async function adapt(fixes: Fix[]) {
+  if (!CAN_ADAPT || !isRecording()) return;
+  await checkBattery();
+  if (rest && walksOn(rest, fixes)) rest = null;
+  await requestUpdates();
+  waitForRest(fixes.at(-1) ?? null);
+}
+
+async function checkBattery() {
+  if (!CAN_ADAPT || store.getSetting('autoSaver') === 'off') {
+    saving = false;
+    return;
+  }
+  const lowPowerMode = await Battery.isLowPowerModeEnabledAsync().catch(() => false);
+  saving = needsSaver(saving, await batteryLevel(), lowPowerMode);
+}
+
+/** While the person moves, points keep coming and start this again each time. */
+function waitForRest(last: Fix | null) {
+  clearTimeout(restTimer);
+  if (!CAN_ADAPT || rest || saving || store.getSetting('restSaver') === 'off') return;
+  const time = quietTime(batchTime());
+  const due = Date.now() + time;
+  restTimer = setTimeout(() => {
+    if (!isRecording()) return;
+    if (!isOnTime(due, Date.now())) return waitForRest(last);
+    rest = { since: Date.now(), at: last };
+    requestUpdates().catch((e) => console.warn('Could not adapt the GPS:', e));
+  }, time);
 }
 
 const batteryLevel = async () => {
@@ -62,7 +102,7 @@ async function saveCurrentPosition() {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
   const position = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null);
   const result = await Promise.race([position, timeout]);
-  if (result) save([result]);
+  if (result) save(await toFixes([result]));
 }
 
 async function startUpdates() {
@@ -79,14 +119,17 @@ async function startUpdates() {
   await requestUpdates();
 }
 
+/** How long points are collected with the screen off. With a route less, so that a wrong turn is noticed in time. */
+const batchTime = () => (getNavigation() ? 60_000 : GPS_MODES[gpsMode()].batch);
+
+/** Does nothing if the phone already does what is needed. */
 async function requestUpdates() {
   const mode = GPS_MODES[gpsMode()];
-  await Location.startLocationUpdatesAsync(TASK, {
-    accuracy: mode.accuracy,
-    distanceInterval: mode.distance,
-    // With the screen off, hand over points in batches instead of waking the app for each one.
-    // With a route, more often, so that a wrong turn is noticed in time.
-    deferredUpdatesInterval: getNavigation() ? 60_000 : mode.batch,
+  const options: Location.LocationTaskOptions = {
+    // During a rest, 100 m are enough. For that iOS mostly needs no GPS, but it still notices when the person walks on.
+    ...(rest
+      ? { accuracy: Location.Accuracy.Balanced, distanceInterval: 30, deferredUpdatesInterval: 0 }
+      : { accuracy: mode.accuracy, distanceInterval: mode.distance, deferredUpdatesInterval: batchTime() }),
     activityType: Location.ActivityType.Fitness,
     // iOS can pause GPS by itself, but does not reliably start it again after a rest.
     pausesUpdatesAutomatically: false,
@@ -96,22 +139,32 @@ async function requestUpdates() {
       notificationTitle: 'Recording your hike',
       notificationBody: 'Your location is being recorded on this phone.',
     },
-  });
+  };
+  const request = JSON.stringify(options);
+  if (request === asked) return;
+  await startSession();
+  await Location.startLocationUpdatesAsync(TASK, options);
+  asked = request;
 }
 
 /** Applies a changed GPS mode or a new route to the running recording. */
 export async function updateGps() {
-  if (store.activeHike()?.status !== 'recording') return;
-  if (Platform.OS === 'android' && AppState.currentState !== 'active') return;
+  if (!isRecording()) return;
+  if (!CAN_ADAPT && AppState.currentState !== 'active') return;
+  await checkBattery();
   await requestUpdates();
 }
 
 async function stopUpdates() {
+  clearTimeout(restTimer);
+  rest = null;
+  asked = null;
   if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
+  await stopSession();
 }
 
 export async function startHike() {
-  forcedSaver = false;
+  await checkBattery();
   await startUpdates();
   const now = Date.now();
   store.startHike(`Hike on ${formatDate(now)}`, now, await batteryLevel());

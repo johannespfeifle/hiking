@@ -1,6 +1,7 @@
 import { OfflineManager } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
+import { photoAreaOf } from '../lib/photos';
 import { bestZoom, boxAround } from '../lib/tiles';
 import type { Pt } from '../lib/types';
 import { BASEMAPS, rasterStyle, type RasterMap } from './mapStyles';
@@ -58,8 +59,6 @@ const listen = [
 async function load() {
   if (loaded) return;
   loaded = true;
-  // Map images that were already seen are kept as well, up to 200 MB.
-  await OfflineManager.setMaximumAmbientCacheSize(200 * 1024 * 1024);
   for (const pack of await OfflineManager.getPacks()) {
     const { routeId, name, map } = pack.metadata as unknown as SavedMap;
     const status = await pack.status();
@@ -87,9 +86,10 @@ export async function saveMap(routeId: string, name: string, days: Pt[][], map: 
   await removeMap(routeId);
   const boxes = days.map((d) => boxAround(d, MARGIN));
   const maxZoom = bestZoom(boxes, MIN_ZOOM, MAX_ZOOM, MAX_TILES);
-  const style = new File(Paths.document, `style-${map}.json`);
+  const area = map === 'satellite' ? photoAreaOf(days.flat()) : null;
+  const style = new File(Paths.document, `style-${[map, area].filter(Boolean).join('-')}.json`);
   style.create({ overwrite: true });
-  style.write(JSON.stringify(rasterStyle(map, true)));
+  style.write(JSON.stringify(rasterStyle(map, true, area)));
   for (const bounds of boxes) {
     const pack = await OfflineManager.createPack(
       { mapStyle: style.uri, bounds, minZoom: MIN_ZOOM, maxZoom, metadata: { routeId, name, map } },
