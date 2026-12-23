@@ -36,7 +36,7 @@ interface MapProps {
   onLongPress?: (e: PointEvent) => void;
   onRegionWillChange?: (e: { nativeEvent: { userInteraction: boolean } }) => void;
   onRegionIsChanging?: (e: { nativeEvent: { zoom: number } }) => void;
-  onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number } }) => void;
+  onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number; bounds: [number, number, number, number] } }) => void;
   onDidFinishLoadingMap?: () => void;
   children?: ReactNode;
   [unused: string]: unknown;
@@ -61,13 +61,21 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
       nativeEvent: { lngLat: [e.lngLat.lng, e.lngLat.lat] as LngLat },
     });
     map.on('style.load', () => setState((s) => ({ map, version: (s?.version ?? 0) + 1 })));
-    map.once('load', () => latest.current.onDidFinishLoadingMap?.());
+    const report = () => {
+      const [[w, s], [e, n]] = map.getBounds().toArray();
+      latest.current.onRegionDidChange?.({ nativeEvent: { ...start, bounds: [w, s, e, n] } });
+    };
+    map.once('load', () => {
+      latest.current.onDidFinishLoadingMap?.();
+      // Like on the phone, the first view is reported too.
+      report();
+    });
     map.on('movestart', (e) => latest.current.onRegionWillChange?.({ nativeEvent: { userInteraction: !!e.originalEvent } }));
     map.on('zoom', () => latest.current.onRegionIsChanging?.({ nativeEvent: { zoom: map.getZoom() } }));
     map.on('moveend', () => {
       const { lng, lat } = map.getCenter();
       start = { center: [lng, lat], zoom: map.getZoom() };
-      latest.current.onRegionDidChange?.({ nativeEvent: start });
+      report();
     });
 
     // A long press, or a right click with a mouse.
@@ -130,7 +138,7 @@ export function Camera({ ref }: { ref?: Ref<CameraRef>; initialViewState?: unkno
   return null;
 }
 
-type LayerProps = { id: string; type: string; layout?: object; paint?: object };
+type LayerProps = { id: string; type: string; maxzoom?: number; layout?: object; paint?: object };
 export const Layer = (_: LayerProps) => null;
 
 function useSource(id: string, source: object, children: ReactNode) {
@@ -155,15 +163,44 @@ function useSource(id: string, source: object, children: ReactNode) {
       map.removeSource(id);
     };
   }, [map, version, id]);
+  // The look of a layer may change while it is shown.
+  const looks = JSON.stringify(Children.toArray(children).filter((c) => isValidElement<LayerProps>(c)).map((c) => c.props));
+  useEffect(() => {
+    for (const { id: layer, layout = {}, paint = {} } of JSON.parse(looks) as LayerProps[]) {
+      if (!map.getLayer(layer)) continue;
+      Object.entries(layout).forEach(([name, value]) => map.setLayoutProperty(layer, name as 'visibility', value));
+      Object.entries(paint).forEach(([name, value]) => map.setPaintProperty(layer, name as 'line-color', value));
+    }
+  }, [map, version, looks]);
   return { map, version };
 }
 
-export function GeoJSONSource({ id, data, children }: { id: string; data: GeoJSON.GeoJSON; children?: ReactNode }) {
-  const { map, version } = useSource(id, { type: 'geojson', data }, children);
+export function GeoJSONSource({ id, data, children, ...options }: {
+  id: string; data: GeoJSON.GeoJSON; maxzoom?: number; attribution?: string; children?: ReactNode;
+}) {
+  const { map, version } = useSource(id, { type: 'geojson', data, ...options }, children);
   useEffect(() => {
     const source = map.getSource(id) as { setData?: (d: GeoJSON.GeoJSON) => void } | undefined;
     source?.setData?.(data);
   }, [map, version, id, data]);
+  return null;
+}
+
+/** Pictures for layers of the type "symbol", by name. */
+export function Images({ images }: { images: Record<string, number> }) {
+  const { map, version } = useContext(MapContext)!;
+  useEffect(() => {
+    let cancelled = false;
+    for (const [name, image] of Object.entries(images)) {
+      map.loadImage(String(image)).then(
+        ({ data }) => !cancelled && !map.hasImage(name) && map.addImage(name, data),
+        (e) => console.warn('No picture:', e),
+      );
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [map, version, images]);
   return null;
 }
 

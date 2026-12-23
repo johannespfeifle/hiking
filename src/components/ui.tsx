@@ -20,6 +20,8 @@ export const colors = {
   route: '#4d94ff',
   routeAlternate: '#b8d4ff',
   track: '#ff6b3d',
+  /** Unlike anything printed on the maps, so that the dots stand out. */
+  article: '#c58aff',
 };
 
 /** The route on the map and its legend. Also told apart by people who see colors differently. */

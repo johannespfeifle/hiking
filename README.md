@@ -71,6 +71,38 @@ Places > Import from Google Maps reads the ZIP of Google Takeout ("Saved" and "M
 it. Starred places come with their location. Lists only hold links, whose codes are up to a few kilometres off, so the app
 looks up the name around that spot, if you agree. What it cannot find is listed and not saved.
 
+## Public transport on the map
+
+Layers > Public transport shows stops with a symbol for trains, cable cars, boats, trams and buses. Trams and buses only appear
+from zoom 13.5 on, because they would cover the map. A tap on a stop shows the next departures and draws where its lines go. A tap
+on a line shows it alone, with all its loaded times. "Plan from here" starts a route at the stop, and while planning
+"Add to route" adds it.
+
+Zooming out shows the railway network, with main lines thicker. It fades out between zoom 12 and 13, where the maps show the
+tracks themselves, and steps back while the lines of one stop are shown.
+
+- The network is a file in the app, `assets/railways.json` (0.8 MB), so it needs no service, works offline and cannot be busy. The
+  web version loads it when the layer is on and the map shows a larger area. It reaches from England and northern Spain to
+  Budapest, and from Rome to the south of Denmark. `scripts/railways.py` builds it from [Overture Maps](https://overturemaps.org), which uses
+  OpenStreetMap: tracks next to each other become one line, and lines with a second track count as main lines. Tracks that are only
+  for freight or out of use are left out as far as the data tells. Run it about once a year. It downloads about 8 GB.
+- Everything else comes from [Transitous](https://transitous.org), a free service run by volunteers that brings together the open
+  timetables of many countries. It is only for open source apps without commercial use, and wants a visible link to its
+  [sources](https://transitous.org/sources/). The panel of a stop has that link, so keep it.
+- To go easy on the service, stops load in fixed squares, one after the other, and stay in memory: large squares without trams and
+  buses, small ones with everything. A stop loads one list of departures, and again every 2 minutes while it is open and
+  visible, and at most 10 trips for the lines. Nothing loads while the layer is off.
+- Live delays only show where a country offers them. Swiss rack railways have the symbol of a train, since the timetable does not
+  tell them apart from funiculars.
+- Connections to the start and end of a saved route are a separate page and come from the Swiss timetable.
+- `lib/stops.ts` reads the answers, `services/useStops.ts` loads them, and `services/useSquares.ts` is shared with the Wikipedia layer.
+
+## Wikipedia
+
+Layers > Wikipedia shows a dot for every article about a place in view. A tap shows its beginning, and while planning also adds the
+place to the route. Longer articles come first, zooming in shows more. Stations, airports, schools and administrative areas are
+left out (`SKIPPED` and `STATION` in `lib/wikipedia.ts`). Articles come in English, German, French or Italian, and need a connection.
+
 ## Sync
 
 Settings > Sync on both devices, in the same Wi-Fi or on the hotspot of the phone. One shows a QR code, the other scans it and
@@ -104,8 +136,10 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 | Terrain Tiles on AWS | Heights | The map area of a route |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
 | Apple or Google, in the web version OpenStreetMap | Searching the map, places from Google lists | The search text, or name and rough position |
+| Transitous | Stops, departures and lines, only while that layer is on | The map area you look at, the stop you tap |
 | transport.opendata.ch | Swiss timetable | Stops, date and time |
 | geo.admin.ch | Closed trails in Switzerland | The area around the route |
+| Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
 Only swisstopo, basemap.at, basemap.de and Plan IGN can be saved for offline use, because of their open licences.
 

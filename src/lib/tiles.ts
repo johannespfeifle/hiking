@@ -10,12 +10,57 @@ export function boxAround(points: { lat: number; lng: number }[], margin: number
   return [w - lng, s - lat, e + lng, n + lat];
 }
 
+/** Position on the square world map of the web, from 0 to 1. */
+export const worldX = (lng: number) => (lng + 180) / 360;
+export const worldY = (lat: number) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
+
+/** The squares of this zoom that cover an area, from its middle outwards. Null if there are more than `max`. */
+export function squaresIn([w, s, e, n]: Box, zoom: number, max: number): string[] | null {
+  const size = 2 ** zoom;
+  const [left, right, top, bottom] = [worldX(w), worldX(e), worldY(n), worldY(s)].map((v) => v * size);
+  const [x0, x1, y0, y1] = [left, right, top, bottom].map(Math.floor);
+  if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= max)) return null;
+  const squares: { key: string; far: number }[] = [];
+  for (let x = x0; x <= x1; x++) {
+    for (let y = y0; y <= y1; y++) {
+      squares.push({ key: `${x}/${y}`, far: Math.hypot(x + 0.5 - (left + right) / 2, y + 0.5 - (top + bottom) / 2) });
+    }
+  }
+  return squares.sort((a, b) => a.far - b.far).map((q) => q.key);
+}
+
+export function squareBox(square: string, zoom: number): Box {
+  const [x, y] = square.split('/').map(Number);
+  const lng = (at: number) => (at / 2 ** zoom) * 360 - 180;
+  const lat = (at: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * at) / 2 ** zoom))) * 180) / Math.PI;
+  return [lng(x), lat(y + 1), lng(x + 1), lat(y)];
+}
+
+const GAP = 44; // screen points, so that every one can be tapped
+
+/** Leaves out points that are too close to one that comes before them. Zooming in brings them back. */
+export function spread<T extends { lat: number; lng: number }>(points: T[], zoom: number): T[] {
+  const scale = (512 * 2 ** zoom) / GAP;
+  const taken = new Map<string, { x: number; y: number }>();
+  return points.filter((p) => {
+    const [x, y] = [worldX(p.lng) * scale, worldY(p.lat) * scale];
+    const [column, row] = [Math.floor(x), Math.floor(y)];
+    for (let i = column - 1; i <= column + 1; i++) {
+      for (let k = row - 1; k <= row + 1; k++) {
+        const other = taken.get(`${i}/${k}`);
+        if (other && ((i === column && k === row) || Math.hypot(other.x - x, other.y - y) < 1)) return false;
+      }
+    }
+    taken.set(`${column}/${row}`, { x, y });
+    return true;
+  });
+}
+
 export function countTiles([w, s, e, n]: Box, from: number, to: number): number {
   let sum = 0;
   for (let z = from; z <= to; z++) {
-    const size = 2 ** z;
-    const x = (lng: number) => Math.floor(((lng + 180) / 360) * size);
-    const y = (lat: number) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * size);
+    const x = (lng: number) => Math.floor(worldX(lng) * 2 ** z);
+    const y = (lat: number) => Math.floor(worldY(lat) * 2 ** z);
     sum += (x(e) - x(w) + 1) * (y(s) - y(n) + 1);
   }
   return sum;
