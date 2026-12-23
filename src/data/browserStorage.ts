@@ -10,8 +10,23 @@ function open(): Promise<IDBDatabase> {
   }));
 }
 
-async function run<T>(mode: IDBTransactionMode, action: (items: IDBObjectStore) => IDBRequest): Promise<T> {
-  const database = await open();
+type Action = (items: IDBObjectStore) => IDBRequest;
+
+async function run<T>(mode: IDBTransactionMode, action: Action): Promise<T> {
+  const connection = open();
+  try {
+    return await attempt(connection, mode, action);
+  } catch (e) {
+    if ((e as Error | null)?.name === 'QuotaExceededError') throw e;
+    // Safari on iPhones cuts the connection while the page is in the background, and it stays cut.
+    if (opened === connection) opened = undefined;
+    connection.then((database) => database.close(), () => {});
+    return attempt(open(), mode, action);
+  }
+}
+
+async function attempt<T>(connection: Promise<IDBDatabase>, mode: IDBTransactionMode, action: Action): Promise<T> {
+  const database = await connection;
   return new Promise((resolve, reject) => {
     const transaction = database.transaction('items', mode);
     const request = action(transaction.objectStore('items'));
@@ -21,5 +36,7 @@ async function run<T>(mode: IDBTransactionMode, action: (items: IDBObjectStore) 
 }
 
 export const getItem = <T>(key: string) => run<T | undefined>('readonly', (items) => items.get(key));
-export const setItem = (key: string, value: unknown) => run<void>('readwrite', (items) => items.put(value, key));
+/** A function as the value gives the newest state, also if this has to be tried again. */
+export const setItem = (key: string, value: unknown) =>
+  run<void>('readwrite', (items) => items.put(typeof value === 'function' ? value() : value, key));
 export const removeItem = (key: string) => run<void>('readwrite', (items) => items.delete(key));
