@@ -15,7 +15,7 @@ import { dayPoints, tap } from '../lib/days';
 import { bounds, segments } from '../lib/geo';
 import type { Hike, TrackPoint } from '../lib/types';
 import { getMap, setMap, useMapState } from '../services/mapState';
-import { mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
+import { isDim, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
 import { findPlace } from '../services/search';
 import { usePlannedRoute } from '../services/usePlannedRoute';
 import { useVisible } from '../services/useVisible';
@@ -91,7 +91,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   const [layersOpen, setLayersOpen] = useState(false);
   /** Turn the map in the direction the phone points. */
   const [turn, setTurn] = useState(false);
-  const dim = useStore((s) => s.getSetting('dimMap')) !== 'off';
+  const dim = isDim(useStore((s) => s.getSetting('dimMap')));
   const followTrails = useStore((s) => s.getSetting('followTrails')) !== 'off';
   const planned = usePlannedRoute(plan?.waypoints ?? NO_WAYPOINTS, plan?.overnight ?? NO_STOPS, followTrails);
   const lists = useStore((s) => s.lists());

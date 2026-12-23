@@ -77,7 +77,7 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 - Three GPS modes. At 20 % battery the app switches to Saver (iPhone).
 - During a recording the map is unloaded and a black screen shows the numbers, unless you tap "Show map".
 - Maps of a route can be saved in advance, so that the mobile radio stays idle. Extra map layers are off by default.
-- The interface is true black, without animations or shadows. The map is dimmed by default.
+- The interface is true black, without animations or shadows. The map is dimmed by default, except in the web version.
 - Every hike shows how much battery the phone used, so changes can be measured.
 
 ## Outside services

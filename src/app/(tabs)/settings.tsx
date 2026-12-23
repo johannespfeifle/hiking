@@ -8,6 +8,7 @@ import { attempt, Button, Choice, styles, Toggle } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { exportBackup, importBackup } from '../../services/files';
 import { GPS_MODES, toGpsMode, type GpsMode } from '../../services/gpsModes';
+import { isDim } from '../../services/mapStyles';
 import { removeMap, useSavedMaps } from '../../services/offlineMaps';
 import { canRecord, updateGps } from '../../services/recording';
 
@@ -15,7 +16,7 @@ const setOnOff = (key: string) => (on: boolean) => store.setSetting(key, on ? 'o
 const device = Platform.OS === 'web' ? 'browser' : 'phone';
 
 export default function Settings() {
-  const dim = useStore((s) => s.getSetting('dimMap')) !== 'off';
+  const dim = isDim(useStore((s) => s.getSetting('dimMap')));
   const gps = toGpsMode(useStore((s) => s.getSetting('gps')));
   const autoSaver = useStore((s) => s.getSetting('autoSaver')) !== 'off';
   const maps = useSavedMaps();
@@ -43,7 +44,7 @@ export default function Settings() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.heading}>Map</Text>
       <MapChoices />
-      <Toggle label="Dim the map" detail="Saves battery. Turn it off if the map is hard to read in the sun." value={dim} onChange={setOnOff('dimMap')} />
+      <Toggle label="Dim the map" detail={Platform.OS === 'web' ? 'More pleasant in the dark.' : 'Saves battery. Turn it off if the map is hard to read in the sun.'} value={dim} onChange={setOnOff('dimMap')} />
       {maps.map((m) => (
         <View key={m.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={[styles.text, { flex: 1 }]}>

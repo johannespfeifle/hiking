@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 
 /** Dimming saves energy, since bright pixels cost the most on OLED screens. */
@@ -61,13 +62,16 @@ export const mapsToSave = (points: { lat: number; lng: number }[]) =>
   });
 export const toBasemap = (v: string | null): Basemap => (v !== null && v in BASEMAPS ? (v as Basemap) : 'topo');
 
+/** Dimming saves battery, so it is on unless turned off. In the browser it is the other way round. */
+export const isDim = (setting: string | null) => (setting === null ? Platform.OS !== 'web' : setting !== 'off');
+
 export function rasterStyle(map: RasterMap, dim: boolean): StyleSpecification {
   const { tiles, maxzoom, attribution, bounds }: Tiles = RASTER[map];
   return {
     version: 8,
     sources: { base: { type: 'raster', tiles, tileSize: 256, maxzoom, attribution, ...(bounds && { bounds }) } },
     layers: [
-      { id: 'black', type: 'background', paint: { 'background-color': '#000' } },
+      { id: 'background', type: 'background', paint: { 'background-color': dim ? '#000' : '#e4e4e4' } },
       {
         id: 'base', type: 'raster', source: 'base',
         paint: { 'raster-brightness-max': dim ? BRIGHTNESS : 1, 'raster-fade-duration': 0 },
