@@ -28,13 +28,13 @@ export function remember<T>(cache: Map<string, T>, key: string, value: T) {
 const cache = new Map<string, unknown[]>();
 /** When each service may be called again. */
 const busyUntil = new Map<string, number>();
-const answered = new Set<string>();
+const TRIES = 4;
 
 /** Milliseconds until asking again makes sense, or null if it does not. */
-function waitAfter(e: unknown, service: string): number | null {
+function waitAfter(e: unknown, failures: number): number | null {
   if (e instanceof BusyError) return Math.min(Math.max(e.wait, 5000), 120000);
-  // A browser may not read some of these answers, so they look like no connection at all.
-  return Platform.OS === 'web' && navigator.onLine && answered.has(service) ? 10000 : null;
+  // A browser may not read the answer of a busy service, so it looks like no connection at all.
+  return Platform.OS === 'web' && navigator.onLine && failures < TRIES ? 10000 : null;
 }
 
 /** What a source has for the visible part of the map. Without a source, nothing is loaded. */
@@ -70,6 +70,7 @@ export function useSquares<T>(source: Source<T> | null) {
     let cancelled = false;
     // Wait until the map rests, then ask for one square at a time to go easy on the free server.
     const timer = setTimeout(async () => {
+      let failures = 0;
       try {
         const missing = view.split(' ').filter((square) => !cache.has(`${id}/${square}`));
         while (missing.length > 0) {
@@ -78,13 +79,13 @@ export function useSquares<T>(source: Source<T> | null) {
             await pause(Math.max(0, (busyUntil.get(service) ?? 0) - Date.now()));
             if (cancelled) return;
             remember(cache, `${id}/${square}`, await load(square));
-            answered.add(service);
             missing.shift();
+            failures = 0;
           } catch (e) {
-            const wait = waitAfter(e, service);
+            const wait = waitAfter(e, ++failures);
             if (wait === null) throw e;
             busyUntil.set(service, Date.now() + wait);
-            if (!cancelled) setProblem(`${service} is busy. More places will appear in a moment.`);
+            if (!cancelled) setProblem(`${service} ${e instanceof BusyError ? 'is busy' : 'does not answer'}. The app tries again in a moment.`);
             continue;
           }
           if (cancelled) return;
