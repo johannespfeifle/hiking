@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, Share, View } from 'react-native';
+import { Linking, Share, View } from 'react-native';
+import { Page } from '../components/Page';
 import { Text } from '../components/Text';
 import { attempt, Button, styles } from '../components/ui';
 import { store } from '../data';
@@ -34,7 +35,7 @@ export default function Emergency() {
     });
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <Page>
       <Text style={styles.label}>Your position</Text>
       {spot ? (
         <>
@@ -57,6 +58,6 @@ export default function Emergency() {
         <Text style={styles.text}>Say where you are, what happened, how many people are hurt, and how the weather is.</Text>
         <Text style={styles.text}>Alpine distress signal: six signs in one minute by light or whistle, then a minute of rest, and again.</Text>
       </View>
-    </ScrollView>
+    </Page>
   );
 }

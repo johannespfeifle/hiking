@@ -1,8 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { QrCode } from '../components/QrCode';
 import { QrScanner } from '../components/QrScanner';
+import { Page } from '../components/Page';
 import { Text } from '../components/Text';
 import { attempt, Button, Field, styles } from '../components/ui';
 import { store } from '../data';
@@ -108,7 +109,7 @@ export default function Sync() {
   );
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Page>
       {step.name === 'choose' && (
         <>
           <Text style={styles.text}>
@@ -170,6 +171,6 @@ export default function Sync() {
           <Button title={step.name === 'done' ? 'Sync again' : 'Start over'} onPress={restart} />
         </View>
       )}
-    </ScrollView>
+    </Page>
   );
 }

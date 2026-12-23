@@ -1,8 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image, Linking, Platform, Pressable, View } from 'react-native';
+import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
-import { attempt, Button, colors, confirmDelete, corner, Empty, Field, styles } from '../../components/ui';
+import { attempt, Button, colors, confirmDelete, Empty, Field, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { deletePhoto, deletePlace, pickPhotos } from '../../services/files';
 import { usePhotoUri } from '../../services/disk';
@@ -11,7 +12,7 @@ import { useUnsaved } from '../../services/useUnsaved';
 
 function Thumbnail({ file }: { file: string }) {
   const uri = usePhotoUri(file);
-  return <Image source={uri ? { uri } : undefined} style={{ width: 104, height: 104, borderRadius: corner(8), backgroundColor: colors.line }} />;
+  return <Image source={uri ? { uri } : undefined} style={{ width: 104, height: 104, borderRadius: 8, backgroundColor: colors.line }} />;
 }
 
 /** Shows a saved place, or a new one at ?lat&lng when the id is "new". */
@@ -51,7 +52,7 @@ export default function PlaceScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <Page automaticallyAdjustKeyboardInsets>
       <Stack.Screen options={{ title: isNew ? 'New place' : 'Place' }} />
       <Field label="Name" value={name} onChangeText={setName} autoFocus={isNew && !name} returnKeyType="done" />
       <View style={{ gap: 6 }}>
@@ -108,6 +109,6 @@ export default function PlaceScreen() {
         </>
       )}
       <Text style={styles.small} selectable>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</Text>
-    </ScrollView>
+    </Page>
   );
 }

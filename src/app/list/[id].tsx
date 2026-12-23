@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Alert } from '../../components/alert';
+import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
-import { Button, colors, confirmDelete, Empty, Field, styles } from '../../components/ui';
+import { Button, colors, confirmDelete, CONTROL, Empty, Field, styles } from '../../components/ui';
 import { store } from '../../data';
 import { useUnsaved } from '../../services/useUnsaved';
 
@@ -36,7 +37,7 @@ export default function ListScreen() {
     });
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Page>
       <Stack.Screen options={{ title: isNew ? 'New list' : 'List' }} />
       <Field label="Name" value={name} onChangeText={setName} autoFocus={isNew} returnKeyType="done" />
       <Text style={styles.label}>Icon</Text>
@@ -49,7 +50,7 @@ export default function ListScreen() {
             onPress={() => setEmoji(e)}
             style={[styles.button, e === emoji && { borderColor: color, borderWidth: 2 }]}
           >
-            <Text style={{ fontSize: 22 }}>{e}</Text>
+            <Text style={styles.text}>{e}</Text>
           </Pressable>
         ))}
       </View>
@@ -62,12 +63,12 @@ export default function ListScreen() {
             accessibilityLabel={`Color ${i + 1}`}
             accessibilityState={{ checked: c === color }}
             onPress={() => setColor(c)}
-            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: colors.text }}
+            style={{ width: CONTROL, height: CONTROL, borderRadius: 22, backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: colors.text }}
           />
         ))}
       </View>
       <Button title="Save" kind="primary" onPress={save} />
       {!isNew && <Button title="Delete list" icon="trash-outline" onPress={remove} />}
-    </ScrollView>
+    </Page>
   );
 }

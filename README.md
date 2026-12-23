@@ -46,10 +46,11 @@ camera. It plans, imports, exports and syncs, but does not record: browsers stop
 that browser under that address. Safari deletes it after 7 days without a visit unless the site is added to the Dock or home
 screen, so sync or export regularly.
 
-The map always stays open. A menu at the left edge holds everything: Search, Plan, Layers, Locate, Hikes, Places and Settings.
-What you choose opens in a sidebar between the menu and the map, and a second click closes it again. In a narrow window it lies
-over the map instead. A route you are planning stays open next to everything else, even after a reload, until you save or
-cancel it. A page with unsaved text asks before it closes.
+The map always fills the window. The menu floats at its bottom left: one line with Settings, Layers, the search and a circle
+that follows your location, and above it Places, Hikes and Plan. What you choose opens in a sidebar that is only as tall as its
+content, and a second click closes it again. On a narrow screen it lies above the menu. A route you are planning stays open next
+to everything else, even after a reload, until you save or cancel it. On a narrow screen it shrinks to one line meanwhile.
+A page with unsaved text asks before it closes.
 
 It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font is
 [Host Grotesk](https://github.com/Element-Type/HostGrotesk), under the SIL Open Font License (`public/fonts/LICENSE.txt`).

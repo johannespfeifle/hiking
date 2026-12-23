@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font } from '../../components/Text';
 import { CloseButton } from '../../components/WebMenu';
-import { attempt, colors, type IconName } from '../../components/ui';
+import { attempt, colors, styles, type IconName } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { getMap, setMap } from '../../services/mapState';
 import { canRecord, startHike } from '../../services/recording';
@@ -48,8 +48,8 @@ export default function TabLayout() {
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: { backgroundColor: colors.background, borderTopColor: colors.line, height: 56 + insets.bottom },
         tabBarLabelStyle: { fontFamily: font, fontSize: 11, lineHeight: 14 },
-        headerStyle: { backgroundColor: colors.background },
-        headerTitleStyle: { color: colors.text, fontFamily: font, fontWeight: '700', fontSize: 18 },
+        headerStyle: { backgroundColor: colors.background, ...(WEB && { height: 48 }) },
+        headerTitleStyle: { ...styles.heading, fontFamily: font },
         headerShadowVisible: false,
         ...(WEB && { headerRight: () => <CloseButton /> }),
         sceneStyle: { backgroundColor: colors.background },

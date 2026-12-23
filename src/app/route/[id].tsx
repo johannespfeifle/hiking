@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { RouteDays } from '../../components/RouteDays';
+import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { attempt, Button, confirmDelete, Empty, Field, Stats, styles } from '../../components/ui';
 import { WaySummary } from '../../components/WaySummary';
@@ -157,7 +158,7 @@ export default function RouteScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <Page automaticallyAdjustKeyboardInsets>
       {multiDay ? (
         <>
           <RouteDays
@@ -217,6 +218,6 @@ export default function RouteScreen() {
           })
         }
       />
-    </ScrollView>
+    </Page>
   );
 }

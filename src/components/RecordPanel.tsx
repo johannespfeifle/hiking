@@ -15,7 +15,7 @@ import { getNavigation, setNavigation } from '../services/navigation';
 import { allowNotifications } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { useVisible } from '../services/useVisible';
-import { attempt, Button, colors, corner, Stats, styles } from './ui';
+import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
 
@@ -177,7 +177,7 @@ export function RecordScreen(props: Props) {
             accessibilityLiveRegion="polite"
             style={[
               { fontSize: 28, fontWeight: '700', color: colors.text },
-              guide.warning && { borderWidth: 2, borderColor: colors.text, borderRadius: corner(10), padding: 12 },
+              guide.warning && { borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12 },
             ]}
           >
             {guide.headline}

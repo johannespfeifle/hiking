@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { font } from '../components/Text';
 import { WebMap } from '../components/MapScreen';
 import { CloseButton } from '../components/WebMenu';
-import { colors } from '../components/ui';
+import { colors, styles } from '../components/ui';
 import { recoverHike } from '../services/recording';
 
 const WEB = Platform.OS === 'web';
@@ -21,9 +21,9 @@ export default function RootLayout() {
     <Stack
       screenOptions={{
         headerTintColor: colors.text,
-        headerTitleStyle: { color: colors.text, fontFamily: font, fontWeight: '700', fontSize: 18 },
+        headerTitleStyle: { ...styles.heading, fontFamily: font },
         headerBackTitleStyle: { fontFamily: font, fontSize: 16 },
-        headerStyle: { backgroundColor: colors.background },
+        headerStyle: { backgroundColor: colors.background, ...(WEB && { height: 48 }) },
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.background },
         animation: 'none',

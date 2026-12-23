@@ -2,14 +2,16 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, SectionList, View } from 'react-native';
 import { Text } from '../../components/Text';
-import { Button, colors, Empty, Field, Row, styles } from '../../components/ui';
+import { Button, Empty, Field, Row, styles } from '../../components/ui';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useStore } from '../../data';
+import { useFit } from '../../services/useFit';
 
 export default function Places() {
   const lists = useStore((s) => s.lists());
   const places = useStore((s) => s.places());
   const header = useHeaderHeight();
+  const fit = useFit();
   const [query, setQuery] = useState('');
 
   const q = query.trim().toLocaleLowerCase();
@@ -21,6 +23,7 @@ export default function Places() {
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={header}>
     <SectionList
+      ref={fit}
       style={{ flex: 1 }}
       sections={sections}
       keyExtractor={(p) => p.id}
@@ -28,14 +31,14 @@ export default function Places() {
       stickySectionHeadersEnabled={false}
       renderSectionHeader={({ section: { list, data } }) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, paddingBottom: 8 }}>
-          <Text style={{ fontSize: 20 }}>{list.emoji}</Text>
+          <Text style={styles.text}>{list.emoji}</Text>
           <Text style={[styles.heading, { flex: 1 }]}>{list.name}</Text>
           <Text style={styles.rowDetail}>{data.length}</Text>
           <Text
             accessibilityRole="button"
             accessibilityLabel={`Edit list ${list.name}`}
             onPress={() => router.push(`/list/${list.id}`)}
-            style={{ color: colors.text, fontSize: 16, padding: 8 }}
+            style={[styles.text, { padding: 8 }]}
           >
             Edit
           </Text>

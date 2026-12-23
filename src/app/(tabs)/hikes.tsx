@@ -8,6 +8,7 @@ import { walkingTimeMs } from '../../lib/geo';
 import { importGpx } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
 import { canRecord } from '../../services/recording';
+import { useFit } from '../../services/useFit';
 
 const TABS = { planned: 'Planned', walked: 'Walked' };
 
@@ -27,6 +28,7 @@ export default function Hikes() {
 
 function Planned() {
   const routes = useStore((s) => s.routes());
+  const fit = useFit();
 
   const plan = () => {
     // Keep an unfinished plan instead of silently dropping it.
@@ -43,6 +45,7 @@ function Planned() {
 
   return (
     <FlatList
+      ref={fit}
       data={routes}
       keyExtractor={(r) => r.id}
       ListHeaderComponent={
@@ -71,10 +74,12 @@ function Planned() {
 
 function Walked() {
   const hikes = useStore((s) => s.hikes());
+  const fit = useFit();
   const total = (key: 'distance' | 'ascent') => hikes.reduce((sum, h) => sum + h[key], 0);
 
   return (
     <FlatList
+      ref={fit}
       data={hikes}
       keyExtractor={(h) => h.id}
       ListHeaderComponent={

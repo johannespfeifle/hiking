@@ -25,9 +25,6 @@ export const colors = {
 /** The route on the map and its legend. Also told apart by people who see colors differently. */
 export const groundColors = { path: colors.route, gravel: '#ffc53d', paved: '#a3a9b1', unknown: '#ff7ab8' };
 
-/** The web version has square corners. Only buttons are round. */
-export const corner = (radius: number) => (WEB ? 0 : radius);
-
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 type ButtonProps = {
@@ -55,7 +52,7 @@ export function Button({ title, icon, kind = 'plain', disabled, onPress }: Butto
         (pressed || disabled) && { opacity: 0.5 },
       ]}
     >
-      {icon && <Ionicons name={icon} size={18} color={color} />}
+      {icon && <Ionicons name={icon} size={WEB ? 16 : 18} color={color} />}
       <Text style={[styles.buttonText, { color }]}>{title}</Text>
     </Pressable>
   );
@@ -111,7 +108,7 @@ export function Stats({ items, compact }: { items: [label: string, value: string
     <View style={compact ? { flexDirection: 'row', gap: 8 } : styles.stats}>
       {items.map(([label, value]) => (
         <View key={label} style={compact ? { flex: 1 } : { minWidth: 76 }}>
-          <Text style={[styles.value, compact && { fontSize: 17 }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+          <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
           <Text style={styles.statLabel}>{label}</Text>
         </View>
       ))}
@@ -182,7 +179,7 @@ export function Choice({ label, detail, selected, onPress }: {
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: CONTROL }}
     >
       <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={colors.text} />
       <View style={{ flex: 1 }}>
@@ -209,37 +206,47 @@ export function confirmDelete(what: string, onConfirm: () => void) {
   ]);
 }
 
+/** The height of buttons and of what else can be tapped. */
+export const CONTROL = WEB ? 33 : 44;
+
+/** There are only these three kinds of text. Small text is muted. The phone also has large numbers for the way. */
+const title = { fontSize: WEB ? 16 : 18, fontWeight: WEB ? '500' : '700', color: colors.text } as const;
+const text = { fontSize: 16, lineHeight: 22, color: colors.text } as const;
+const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
+
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  /** What lies over the map in the web version. */
+  card: { borderRadius: 20, overflow: 'hidden', backgroundColor: colors.background, boxShadow: '0 1px 8px rgba(0, 0, 0, 0.3)' },
   // The width only matters on large screens.
   content: { padding: 16, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: CONTROL,
     ...(WEB
-      ? { paddingHorizontal: 14, borderRadius: 99, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.fill }
+      ? { paddingHorizontal: 12, borderRadius: 99, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.fill }
       : { paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background }),
   },
-  buttonText: { fontSize: 16, fontWeight: WEB ? '400' : '700', color: colors.text },
+  buttonText: { ...text, fontWeight: WEB ? '400' : '700' },
   round: {
     width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line,
   },
-  label: { fontSize: 14, fontWeight: '700', color: colors.muted },
+  label: small,
   input: {
-    minHeight: 44, borderRadius: corner(10), borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
-    paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text,
+    minHeight: CONTROL, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
+    paddingHorizontal: 12, paddingVertical: WEB ? 5 : 10, fontSize: 16, color: colors.text,
   },
   stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10 },
-  value: { fontSize: 19, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 13, color: colors.muted },
+  value: { ...title, fontVariant: ['tabular-nums'] },
+  statLabel: small,
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10,
     backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
-  rowTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  rowDetail: { fontSize: 14, color: colors.muted },
-  text: { fontSize: 16, lineHeight: 22, color: colors.text },
-  small: { fontSize: 13, lineHeight: 18, color: colors.muted },
-  heading: { fontSize: 19, fontWeight: '700', color: colors.text },
+  rowTitle: title,
+  rowDetail: small,
+  text,
+  small,
+  heading: title,
 });

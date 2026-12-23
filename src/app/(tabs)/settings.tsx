@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Platform, ScrollView, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Alert } from '../../components/alert';
+import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { Appearance } from '../../components/Appearance';
 import { MapChoices } from '../../components/LayersPanel';
@@ -42,7 +43,7 @@ export default function Settings() {
     ]);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <Page>
       <Appearance />
       <Text style={styles.heading}>Map</Text>
       <MapChoices />
@@ -125,6 +126,6 @@ export default function Settings() {
         ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Trails: ©
         Waymarked Trails (CC-BY-SA). Routing: BRouter. Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
       </Text>
-    </ScrollView>
+    </Page>
   );
 }

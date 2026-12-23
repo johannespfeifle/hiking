@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
+import { Page } from '../components/Page';
 import { Text } from '../components/Text';
 import { attempt, Button, Choice, colors, Empty, Field, styles, Tab } from '../components/ui';
 import { store, useStore } from '../data';
@@ -90,7 +91,7 @@ export default function Transport() {
     });
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <Page>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(['there', 'home'] as const).map((key) => (
           <Tab key={key} title={key === 'there' ? 'To the start' : 'Home from the end'} selected={key === way} onPress={() => setWay(key)} />
@@ -161,7 +162,7 @@ export default function Transport() {
           </Text>
         </>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 

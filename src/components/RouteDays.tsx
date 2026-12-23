@@ -38,7 +38,7 @@ export function RouteDays({ route, onShow, onWalk }: {
                 <Text style={styles.statLabel} numberOfLines={1}>
                   Day {i + 1}{stop ? `, to ${stop.name}` : ''}
                 </Text>
-                <Text style={[styles.value, { fontSize: 26 }]}>{formatDistance(day.distance)}</Text>
+                <Text style={styles.value}>{formatDistance(day.distance)}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={styles.text}>{formatDuration(walkingTimeMs(day.distance, day.ascent, day.descent))}</Text>

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Platform, ScrollView, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
+import { Page } from '../components/Page';
 import { Text } from '../components/Text';
 import { attempt, Button, Row, styles } from '../components/ui';
 import { store } from '../data';
@@ -76,7 +77,7 @@ export default function ImportScreen() {
   const known = found ? found.total - found.ready.length - found.unclear.length - saved : 0;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <Page>
       <Text style={styles.text}>
         1. Open takeout.google.com and tap &quot;Deselect all&quot;.{'\n'}
         2. Select &quot;Saved&quot; and &quot;Maps (your places)&quot;, then create the export.{'\n'}
@@ -123,6 +124,6 @@ export default function ImportScreen() {
           {saved > 0 && <Button title="See your places" onPress={() => router.dismissTo('/places')} />}
         </>
       )}
-    </ScrollView>
+    </Page>
   );
 }

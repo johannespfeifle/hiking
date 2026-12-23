@@ -1,14 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname, type Href } from 'expo-router';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
-import { colors, styles, type IconName } from './ui';
-
-const PAGES: { href: Href; icon: IconName; label: string }[] = [
-  { href: '/hikes', icon: 'footsteps-outline', label: 'Hikes' },
-  { href: '/places', icon: 'bookmark-outline', label: 'Places' },
-  { href: '/settings', icon: 'settings-outline', label: 'Settings' },
-];
+import { colors, CONTROL, styles } from './ui';
 
 /** Closes whatever page is open. What else the sidebar shows stays. */
 export const closePages = () => router.dismissTo('/');
@@ -16,7 +10,7 @@ export const closePages = () => router.dismissTo('/');
 export function CloseButton({ onPress = closePages }: { onPress?: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onPress} style={local.close}>
-      <Ionicons name="close" size={24} color={colors.text} />
+      <Ionicons name="close" size={20} color={colors.text} />
     </Pressable>
   );
 }
@@ -31,60 +25,48 @@ export function SideTitle({ title, onClose }: { title: string; onClose?: () => v
   );
 }
 
-export type MenuItem = { icon: IconName; label: string; active: boolean; onPress: () => void };
-
-function Item({ icon, label, active, onPress, labels }: MenuItem & { labels: boolean }) {
+/** An entry of the menu that floats at the bottom left of the map. */
+export function MenuItem({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
       aria-pressed={active}
       onPress={onPress}
-      style={({ pressed }) => [
-        local.item, labels && { height: 60 }, active && { backgroundColor: colors.fill, borderColor: colors.text }, pressed && { opacity: 0.6 },
-      ]}
+      style={({ pressed }) => [local.item, active && { backgroundColor: colors.fill }, pressed && { opacity: 0.6 }]}
     >
-      <Ionicons name={icon} size={22} color={colors.text} />
-      {labels && <Text style={local.label}>{label}</Text>}
+      <Text style={styles.text}>{label}</Text>
     </Pressable>
   );
 }
 
-/** The menu at the left edge of the web version: what the map can do, then the pages. */
-export function WebMenu({ items, onOpenPage }: { items: MenuItem[]; onOpenPage: () => void }) {
-  const { width, height } = useWindowDimensions();
-  const labels = width >= 760 && height >= 480;
-  const path = usePathname();
+/** Opens a page. A second click closes it again. */
+export function PageItem({ href, label, onOpen }: { href: Href; label: string; onOpen: () => void }) {
+  const active = usePathname() === href;
   return (
-    <View role="navigation" style={[local.menu, { width: labels ? 84 : 48 }]}>
-      {items.map((item) => (
-        <Item key={item.label} {...item} labels={labels} />
-      ))}
-      <View style={local.line} />
-      {PAGES.map(({ href, icon, label }) => (
-        <Item
-          key={label}
-          icon={icon}
-          label={label}
-          labels={labels}
-          active={path === href}
-          onPress={() => {
-            onOpenPage();
-            // A second click closes the page again.
-            if (path === href) closePages();
-            else router.dismissTo(href);
-          }}
-        />
-      ))}
-    </View>
+    <MenuItem
+      label={label}
+      active={active}
+      onPress={() => {
+        onOpen();
+        if (active) closePages();
+        else router.dismissTo(href);
+      }}
+    />
+  );
+}
+
+/** Just a circle, filled while the map follows the location. */
+export function LocateButton({ active, onPress }: { active: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Locate" aria-pressed={active} onPress={onPress} style={local.close}>
+      <View style={[local.circle, active && { backgroundColor: colors.text }]} />
+    </Pressable>
   );
 }
 
 const local = StyleSheet.create({
-  menu: { backgroundColor: colors.background, borderRightWidth: 1, borderColor: colors.line },
-  item: { height: 44, alignItems: 'center', justifyContent: 'center', gap: 4, borderLeftWidth: 3, borderColor: 'transparent' },
-  label: { fontSize: 12, fontWeight: '700', color: colors.text, marginRight: 3 },
-  line: { height: 1, backgroundColor: colors.line, marginVertical: 4 },
-  title: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginRight: -8 },
-  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  item: { height: CONTROL, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 16 },
+  circle: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.text },
+  title: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL, marginRight: -6 },
+  close: { width: CONTROL, height: CONTROL, alignItems: 'center', justifyContent: 'center' },
 });

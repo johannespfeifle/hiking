@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
+import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { attempt, Button, confirmDelete, Empty, Field, Stats, styles } from '../../components/ui';
@@ -30,7 +31,7 @@ export default function HikeScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <Page automaticallyAdjustKeyboardInsets>
       <Text style={styles.rowDetail}>{formatDate(hike.startedAt)}</Text>
       <Stats
         items={[
@@ -70,6 +71,6 @@ export default function HikeScreen() {
           })
         }
       />
-    </ScrollView>
+    </Page>
   );
 }
