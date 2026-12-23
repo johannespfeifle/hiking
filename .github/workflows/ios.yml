@@ -2,13 +2,19 @@ name: iPhone app
 # Builds the app and tries it in the simulator. Only started by hand.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which Mac to use. When one kind is busy, the other may be free.
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 permissions:
   contents: read
 jobs:
   simulator:
     # Macs cost money in private repositories.
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +27,7 @@ jobs:
           set -o pipefail
           xcodebuild -version
           xcodebuild -workspace ios/*.xcworkspace -scheme HikingApp -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES \
             > build.log 2>&1 || { grep -E 'error:|fatal|FAILED' build.log | sort -u | head -40; tail -30 build.log; exit 1; }
           tail -3 build.log
           grep -E '/modules/.*warning:' build.log | sort -u | head -20 || true
