@@ -1,0 +1,29 @@
+name: iPhone app
+# Builds the app and tries it in the simulator. Only started by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    # Macs cost money in private repositories.
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx expo prebuild --platform ios
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -workspace ios/*.xcworkspace -scheme HikingApp -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            > build.log 2>&1 || { grep -E 'error:|fatal|FAILED' build.log | sort -u | head -40; tail -30 build.log; exit 1; }
+          tail -3 build.log
+          grep -E '/modules/.*warning:' build.log | sort -u | head -20 || true
+      - name: Try it
+        run: bash scripts/try-ios.sh build/Build/Products/Release-iphonesimulator/*.app
