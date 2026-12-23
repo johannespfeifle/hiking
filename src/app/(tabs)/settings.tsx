@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { router } from 'expo-router';
+import { Platform, ScrollView, View } from 'react-native';
+import { Alert } from '../../components/alert';
+import { Text } from '../../components/Text';
+import { MapChoices } from '../../components/LayersPanel';
+import { attempt, Button, Choice, styles, Toggle } from '../../components/ui';
+import { store, useStore } from '../../data';
+import { exportBackup, importBackup } from '../../services/files';
+import { GPS_MODES, toGpsMode, type GpsMode } from '../../services/gpsModes';
+import { removeMap, useSavedMaps } from '../../services/offlineMaps';
+import { canRecord, updateGps } from '../../services/recording';
+
+const setOnOff = (key: string) => (on: boolean) => store.setSetting(key, on ? 'on' : 'off');
+const device = Platform.OS === 'web' ? 'browser' : 'phone';
+
+export default function Settings() {
+  const dim = useStore((s) => s.getSetting('dimMap')) !== 'off';
+  const gps = toGpsMode(useStore((s) => s.getSetting('gps')));
+  const autoSaver = useStore((s) => s.getSetting('autoSaver')) !== 'off';
+  const maps = useSavedMaps();
+  const [busy, setBusy] = useState(false);
+
+  const run = async (title: string, action: () => Promise<unknown>) => {
+    setBusy(true);
+    await attempt(title, action);
+    setBusy(false);
+  };
+
+  const restore = () =>
+    Alert.alert('Import a backup?', 'Entries that are also in the backup are replaced by the version in the backup. Everything else stays.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Choose file',
+        onPress: () =>
+          run('Import failed', async () => {
+            if (await importBackup()) Alert.alert('Backup imported');
+          }),
+      },
+    ]);
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Text style={styles.heading}>Map</Text>
+      <MapChoices />
+      <Toggle label="Dim the map" detail="Saves battery. Turn it off if the map is hard to read in the sun." value={dim} onChange={setOnOff('dimMap')} />
+      {maps.map((m) => (
+        <View key={m.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={[styles.text, { flex: 1 }]}>
+            Saved map: {m.name} ({m.percent < 100 ? `${m.percent} %` : `${(m.bytes / 1e6).toFixed(0)} MB`})
+          </Text>
+          <Button title="Remove" onPress={() => attempt('Could not remove the map', () => removeMap(m.routeId))} />
+        </View>
+      ))}
+
+      {canRecord && (
+        <>
+          <Text style={styles.heading}>GPS while recording</Text>
+          {(Object.keys(GPS_MODES) as GpsMode[]).map((key) => (
+            <Choice
+              key={key}
+              label={GPS_MODES[key].name}
+              detail={GPS_MODES[key].text}
+              selected={key === gps}
+              onPress={() => {
+                store.setSetting('gps', key);
+                void attempt('Could not change GPS', updateGps);
+              }}
+            />
+          ))}
+          {Platform.OS === 'ios' && (
+            <Toggle
+              label="Saver when the battery is low"
+              detail="Switches to Saver at 20 % for the rest of the hike."
+              value={autoSaver}
+              onChange={setOnOff('autoSaver')}
+            />
+          )}
+          <Text style={styles.small}>
+            The screen uses the most power, so lock your phone while you walk. Save the map of a route before you leave,
+            then airplane mode saves even more. GPS works in airplane mode, but calls to you do not arrive.
+          </Text>
+        </>
+      )}
+
+      <Text style={styles.heading}>Sync</Text>
+      <Text style={styles.text}>Directly between your phone and your computer, without a server.</Text>
+      <View style={styles.buttons}>
+        <Button title="Sync with another device" icon="sync-outline" onPress={() => router.push('/sync')} />
+      </View>
+
+      <Text style={styles.heading}>Backup</Text>
+      <Text style={styles.text}>
+        Your data is only in this {device}{Platform.OS === 'web' ? ', at this web address. Clearing the browser data deletes it' : ''}. Export a
+        backup regularly and keep it somewhere else, for example in iCloud Drive.
+      </Text>
+      <View style={styles.buttons}>
+        <Button
+          title={busy ? 'Working…' : 'Export backup'}
+          icon="share-outline"
+          disabled={busy}
+          onPress={() => run('Export failed', exportBackup)}
+        />
+        <Button title="Import backup" icon="download-outline" disabled={busy} onPress={restore} />
+      </View>
+
+      <Text style={styles.heading}>Privacy</Text>
+      <Text style={styles.text}>
+        Places, routes, hikes and photos stay in this {device}, and on the devices you sync with. To show the map, the app loads map images and height data for
+        the area you look at. If you search for a place on the map, the search text goes to the search service of {Platform.OS === 'web' ? 'OpenStreetMap' : 'your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions there too. If you look up trains and buses, the stops and times go to transport.opendata.ch. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the points you tap go to brouter.de, which finds
+        the way. Turn it off while planning to keep them to yourself.
+      </Text>
+
+      <Text style={styles.heading}>Safety and sources</Text>
+      <Text style={styles.text}>
+        Planned routes come from OpenStreetMap data, which can be wrong or outdated, and ignore closures, snow and weather.
+        They leave out via ferratas and paths known to be harder than SAC grade T3, but many paths have no grade. Straight
+        sections do not follow any path. Always carry a second way to navigate.
+      </Text>
+      <Text style={styles.small}>
+        Maps: © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA), OpenFreeMap, © OpenMapTiles, © swisstopo, ©
+        ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Trails: ©
+        Waymarked Trails (CC-BY-SA). Routing: BRouter. Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
+      </Text>
+    </ScrollView>
+  );
+}

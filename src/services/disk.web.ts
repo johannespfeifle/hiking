@@ -1,0 +1,83 @@
+import { useEffect, useState } from 'react';
+import { getItem, removeItem, setItem } from '../data/browserStorage';
+import type { PickedFile } from './disk';
+
+const key = (name: string) => `photo/${name}`;
+
+export function usePhotoUri(file: string): string | undefined {
+  const [uri, setUri] = useState<string>();
+  useEffect(() => {
+    let url: string | undefined;
+    let gone = false;
+    void getItem<Blob>(key(file)).then((photo) => {
+      if (!photo || gone) return;
+      url = URL.createObjectURL(photo);
+      setUri(url);
+    });
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file]);
+  return uri;
+}
+
+export async function keepPhoto(uri: string, id: string): Promise<string> {
+  const photo = await (await fetch(uri)).blob();
+  const name = `${id}.${photo.type === 'image/png' ? 'png' : 'jpg'}`;
+  await setItem(key(name), photo);
+  return name;
+}
+
+export async function readPhoto(name: string): Promise<string | null> {
+  const photo = await getItem<Blob>(key(name));
+  if (!photo) return null;
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(photo);
+  });
+  return url.slice(url.indexOf(',') + 1);
+}
+
+export async function writePhoto(name: string, base64: string) {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  await setItem(key(name), new Blob([bytes], { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg' }));
+}
+
+export function removePhoto(name: string) {
+  removeItem(key(name)).catch((e) => console.warn('Could not delete a photo:', e));
+}
+
+export async function shareFile(name: string, type: { mime: string }, parts: AsyncIterable<string>) {
+  const all: string[] = [];
+  for await (const part of parts) all.push(part);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(all, { type: type.mime }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+export function pickFile(): Promise<PickedFile | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.oncancel = () => resolve(null);
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return resolve(null);
+      resolve({
+        name: file.name,
+        text: () => file.text(),
+        async *chunks() {
+          for (let at = 0; at < file.size; at += 1 << 20) {
+            yield new Uint8Array(await file.slice(at, at + (1 << 20)).arrayBuffer());
+          }
+        },
+      });
+    };
+    input.click();
+  });
+}

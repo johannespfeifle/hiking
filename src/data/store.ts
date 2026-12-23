@@ -1,0 +1,444 @@
+import { hikeStats, type Fix } from '../lib/geo';
+import type { Day, Hike, LngLat, Photo, Place, PlaceList, Pt, Route, TrackPoint } from '../lib/types';
+
+type Param = string | number | null;
+
+/** The part of expo-sqlite used here, so that tests can run on Node's SQLite. */
+export interface Db {
+  execSync(sql: string): void;
+  runSync(sql: string, params: Param[]): unknown;
+  getAllSync<T>(sql: string, params: Param[]): T[];
+  getFirstSync<T>(sql: string, params: Param[]): T | null;
+  withTransactionSync(task: () => void): void;
+}
+
+/** Each entry upgrades the database by one version. Only ever append to this list. */
+const MIGRATIONS = [
+  `
+  CREATE TABLE lists (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, emoji TEXT NOT NULL, color TEXT NOT NULL,
+    createdAt INTEGER NOT NULL
+  );
+  CREATE TABLE places (
+    id TEXT PRIMARY KEY, listId TEXT NOT NULL REFERENCES lists(id),
+    name TEXT NOT NULL, note TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL,
+    createdAt INTEGER NOT NULL
+  );
+  CREATE TABLE photos (
+    id TEXT PRIMARY KEY, placeId TEXT NOT NULL REFERENCES places(id) ON DELETE CASCADE,
+    file TEXT NOT NULL
+  );
+  CREATE TABLE routes (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL, waypoints TEXT, points TEXT NOT NULL,
+    distance REAL NOT NULL, ascent REAL, descent REAL, createdAt INTEGER NOT NULL
+  );
+  CREATE TABLE hikes (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL, status TEXT NOT NULL,
+    startedAt INTEGER NOT NULL, endedAt INTEGER, activeMs INTEGER NOT NULL,
+    segment INTEGER NOT NULL, segmentStartedAt INTEGER NOT NULL,
+    distance REAL NOT NULL, ascent REAL NOT NULL, descent REAL NOT NULL, movingMs INTEGER NOT NULL,
+    batteryStart REAL, batteryEnd REAL
+  );
+  CREATE TABLE trackPoints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, hikeId TEXT NOT NULL REFERENCES hikes(id) ON DELETE CASCADE,
+    segment INTEGER NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, ele REAL, t INTEGER NOT NULL
+  );
+  CREATE INDEX trackPointsByHike ON trackPoints(hikeId, id);
+  CREATE INDEX photosByPlace ON photos(placeId);
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  INSERT INTO lists VALUES
+    ('favourites', 'Favourites', '❤️', '#d64545', 1),
+    ('want-to-go', 'Want to go', '🚩', '#2f7d4f', 2),
+    ('been-there', 'Been there', '⭐️', '#c98a1b', 3);
+  `,
+  `
+  ALTER TABLE routes ADD COLUMN overnight TEXT;
+  ALTER TABLE routes ADD COLUMN days TEXT;
+  `,
+  // For syncing: when each entry last changed, and what was deleted.
+  `
+  ALTER TABLE lists ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE places ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE photos ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE routes ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE hikes ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0;
+  UPDATE lists SET updatedAt = createdAt;
+  UPDATE places SET updatedAt = createdAt;
+  UPDATE routes SET updatedAt = createdAt;
+  UPDATE hikes SET updatedAt = coalesce(endedAt, startedAt);
+  CREATE TABLE deletions (kind TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, id));
+  `,
+];
+
+export function migrate(db: Db) {
+  db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version', [])!.user_version;
+  for (let v = version; v < MIGRATIONS.length; v++) {
+    db.withTransactionSync(() => {
+      db.execSync(MIGRATIONS[v]);
+      db.execSync(`PRAGMA user_version = ${v + 1}`);
+    });
+  }
+}
+
+const COLUMNS = {
+  lists: ['id', 'name', 'emoji', 'color', 'createdAt', 'updatedAt'],
+  places: ['id', 'listId', 'name', 'note', 'lat', 'lng', 'createdAt', 'updatedAt'],
+  photos: ['id', 'placeId', 'file', 'updatedAt'],
+  routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'createdAt', 'updatedAt'],
+  hikes: [
+    'id', 'name', 'note', 'status', 'startedAt', 'endedAt', 'activeMs', 'segment', 'segmentStartedAt',
+    'distance', 'ascent', 'descent', 'movingMs', 'batteryStart', 'batteryEnd', 'updatedAt',
+  ],
+} as const;
+
+export type Table = keyof typeof COLUMNS;
+/** Parents before children. */
+const TABLES = Object.keys(COLUMNS) as Table[];
+
+/** What a device has, so that another one can work out what is missing on either side. */
+export interface SyncState {
+  times: Record<Table, Record<string, number>>;
+  deletions: [Table, string, number][];
+}
+type RouteRow = Omit<Route, 'waypoints' | 'overnight' | 'days' | 'points'> & {
+  waypoints: string | null;
+  overnight: string | null;
+  days: string | null;
+  points: string;
+};
+
+function toRoute(r: RouteRow): Route {
+  const points = JSON.parse(r.points) as Pt[];
+  return {
+    ...r,
+    waypoints: r.waypoints ? (JSON.parse(r.waypoints) as LngLat[]) : null,
+    overnight: r.overnight ? (JSON.parse(r.overnight) as number[]) : [],
+    // Routes saved before multi-day planning existed have no days.
+    days: r.days
+      ? (JSON.parse(r.days) as Day[])
+      : [{ end: points.length - 1, distance: r.distance, ascent: r.ascent, descent: r.descent }],
+    points,
+  };
+}
+
+export function createStore(db: Db, newId: () => string, onChange: () => void = () => {}) {
+  /** Inserts or updates. Unlike INSERT OR REPLACE, this does not cascade deletes to child rows. */
+  function put<T extends { id: string }>(table: Table, row: T, at = nextTime(table, row.id)) {
+    const cols = COLUMNS[table];
+    const values = cols.map((c) => c === 'updatedAt' ? at : ((row as Record<string, unknown>)[c] ?? null)) as Param[];
+    const updates = cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`);
+    db.runSync(
+      `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
+       ON CONFLICT(id) DO UPDATE SET ${updates.join(', ')}`,
+      values,
+    );
+    db.runSync('DELETE FROM deletions WHERE kind = ? AND id = ?', [table, row.id]);
+  }
+
+  const timeOf = (table: Table, id: string) =>
+    db.getFirstSync<{ updatedAt: number }>(`SELECT updatedAt FROM ${table} WHERE id = ?`, [id])?.updatedAt ?? null;
+
+  const deletedAt = (table: Table, id: string) =>
+    db.getFirstSync<{ at: number }>('SELECT at FROM deletions WHERE kind = ? AND id = ?', [table, id])?.at ?? null;
+
+  /** Always later than the last change, even if the clock was set back. */
+  const nextTime = (table: Table, id: string) =>
+    Math.max(Date.now(), (timeOf(table, id) ?? -1) + 1, (deletedAt(table, id) ?? -1) + 1);
+
+  function remove(table: Table, id: string, at = nextTime(table, id)) {
+    db.runSync(`DELETE FROM ${table} WHERE id = ?`, [id]);
+    db.runSync(
+      'INSERT INTO deletions VALUES (?, ?, ?) ON CONFLICT(kind, id) DO UPDATE SET at = max(at, excluded.at)',
+      [table, id, at],
+    );
+  }
+
+  function change<T>(task: () => T): T {
+    let result!: T;
+    db.withTransactionSync(() => {
+      result = task();
+    });
+    onChange();
+    return result;
+  }
+
+  const putRoute = (r: Route, at?: number) =>
+    put('routes', {
+      ...r,
+      waypoints: r.waypoints && JSON.stringify(r.waypoints),
+      // Backups from before multi-day planning lack both.
+      overnight: r.overnight ? JSON.stringify(r.overnight) : null,
+      days: r.days ? JSON.stringify(r.days) : null,
+      points: JSON.stringify(r.points),
+    }, at);
+
+  const insertPoint = (hikeId: string, p: Omit<TrackPoint, 'id'>) =>
+    db.runSync('INSERT INTO trackPoints (hikeId, segment, lat, lng, ele, t) VALUES (?, ?, ?, ?, ?, ?)', [
+      hikeId, p.segment, p.lat, p.lng, p.ele, p.t,
+    ]);
+
+  const getHike = (id: string) => db.getFirstSync<Hike>('SELECT * FROM hikes WHERE id = ?', [id]);
+
+  const hikePoints = (hikeId: string, afterId = 0) =>
+    db.getAllSync<TrackPoint>(
+      'SELECT id, segment, lat, lng, ele, t FROM trackPoints WHERE hikeId = ? AND id > ? ORDER BY id',
+      [hikeId, afterId],
+    );
+
+  const activeHike = () =>
+    db.getFirstSync<Hike>("SELECT * FROM hikes WHERE status <> 'finished' ORDER BY startedAt DESC", []);
+
+  const closeSegment = (h: Hike, now: number) =>
+    h.status === 'recording' ? h.activeMs + Math.max(0, now - h.segmentStartedAt) : h.activeMs;
+
+  return {
+    // Places
+    lists: () => db.getAllSync<PlaceList>('SELECT * FROM lists ORDER BY createdAt', []),
+    getList: (id: string) => db.getFirstSync<PlaceList>('SELECT * FROM lists WHERE id = ?', [id]),
+    saveList(input: Omit<PlaceList, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): string {
+      const id = input.id ?? newId();
+      const old = db.getFirstSync<PlaceList>('SELECT * FROM lists WHERE id = ?', [id]);
+      change(() => put('lists', { ...input, id, createdAt: old?.createdAt ?? Date.now() }));
+      return id;
+    },
+    /** Only empty lists can go, so that deleting a list never deletes places. */
+    deleteList(id: string): boolean {
+      if (db.getFirstSync('SELECT 1 FROM places WHERE listId = ?', [id])) return false;
+      if (db.getAllSync('SELECT id FROM lists', []).length <= 1) return false;
+      change(() => remove('lists', id));
+      return true;
+    },
+    places: () => db.getAllSync<Place>('SELECT * FROM places ORDER BY createdAt DESC', []),
+    getPlace: (id: string) => db.getFirstSync<Place>('SELECT * FROM places WHERE id = ?', [id]),
+    savePlace(input: Omit<Place, 'id' | 'createdAt'> & { id?: string; createdAt?: number }): string {
+      const id = input.id ?? newId();
+      change(() => put('places', { ...input, id, createdAt: input.createdAt ?? Date.now() }));
+      return id;
+    },
+    /** Saves many places at once, each into the list with its name. Missing lists are added. */
+    addPlaces(places: { list: string; name: string; note: string; lat: number; lng: number }[]) {
+      change(() => {
+        const plain = (name: string) => name.trim().toLocaleLowerCase();
+        const ids = new Map(this.lists().map((l) => [plain(l.name), l.id]));
+        const now = Date.now();
+        for (const { list, ...place } of places) {
+          let listId = ids.get(plain(list));
+          if (!listId) {
+            listId = newId();
+            put('lists', { id: listId, name: list, emoji: '📍', color: '#1f5fbf', createdAt: now });
+            ids.set(plain(list), listId);
+          }
+          put('places', { ...place, id: newId(), listId, createdAt: now });
+        }
+      });
+    },
+    deletePlace: (id: string) => change(() => remove('places', id)),
+    photos: (placeId?: string) =>
+      placeId === undefined
+        ? db.getAllSync<Photo>('SELECT * FROM photos', [])
+        : db.getAllSync<Photo>('SELECT * FROM photos WHERE placeId = ? ORDER BY rowid', [placeId]),
+    addPhoto: (placeId: string, file: string) =>
+      change(() => {
+        put('photos', { id: newId(), placeId, file });
+        // Counts as a change of the place, so that it wins over an earlier deletion elsewhere.
+        db.runSync('UPDATE places SET updatedAt = ? WHERE id = ?', [nextTime('places', placeId), placeId]);
+      }),
+    deletePhoto: (id: string) => change(() => remove('photos', id)),
+
+    // Routes
+    routes: () => db.getAllSync<RouteRow>('SELECT * FROM routes ORDER BY createdAt DESC', []).map(toRoute),
+    getRoute(id: string): Route | null {
+      const row = db.getFirstSync<RouteRow>('SELECT * FROM routes WHERE id = ?', [id]);
+      return row && toRoute(row);
+    },
+    saveRoute(input: Omit<Route, 'id' | 'createdAt'> & { id?: string; createdAt?: number }): string {
+      const id = input.id ?? newId();
+      change(() => putRoute({ ...input, id, createdAt: input.createdAt ?? Date.now() }));
+      return id;
+    },
+    deleteRoute: (id: string) => change(() => remove('routes', id)),
+
+    // Hikes
+    hikes: () =>
+      db.getAllSync<Hike>("SELECT * FROM hikes WHERE status = 'finished' ORDER BY startedAt DESC", []),
+    getHike,
+    hikePoints,
+    activeHike,
+    saveHikeText: (id: string, name: string, note: string) =>
+      change(() => db.runSync('UPDATE hikes SET name = ?, note = ?, updatedAt = ? WHERE id = ?', [name, note, nextTime('hikes', id), id])),
+    deleteHike: (id: string) => change(() => remove('hikes', id)),
+    startHike(name: string, now: number, battery: number | null = null): string {
+      if (activeHike()) throw new Error('A hike is already being recorded.');
+      const id = newId();
+      const hike: Hike = {
+        id, name, note: '', status: 'recording', startedAt: now, endedAt: null, activeMs: 0,
+        segment: 0, segmentStartedAt: now, distance: 0, ascent: 0, descent: 0, movingMs: 0,
+        batteryStart: battery, batteryEnd: null,
+      };
+      change(() => put('hikes', hike));
+      return id;
+    },
+    pauseHike(id: string, now: number) {
+      const h = getHike(id);
+      if (h?.status !== 'recording') return;
+      change(() => put('hikes', { ...h, status: 'paused', activeMs: closeSegment(h, now) }));
+    },
+    resumeHike(id: string, now: number) {
+      const h = getHike(id);
+      if (h?.status !== 'paused') return;
+      change(() =>
+        put('hikes', { ...h, status: 'recording', segment: h.segment + 1, segmentStartedAt: now }),
+      );
+    },
+    finishHike(id: string, now: number, battery: number | null = null) {
+      const h = getHike(id);
+      if (!h || h.status === 'finished') return;
+      const stats = hikeStats(hikePoints(id));
+      change(() =>
+        put('hikes', {
+          ...h, ...stats, status: 'finished', endedAt: now, activeMs: closeSegment(h, now), batteryEnd: battery,
+        }),
+      );
+    },
+    /** Stores GPS fixes that pass `accept`. Each batch is on disk before this returns. */
+    addFixes(
+      fixes: Fix[],
+      accept: (fix: Fix, segmentStartedAt: number, previous: TrackPoint | null) => boolean,
+    ) {
+      const h = activeHike();
+      if (h?.status !== 'recording') return;
+      let previous = db.getFirstSync<TrackPoint>(
+        'SELECT id, segment, lat, lng, ele, t FROM trackPoints WHERE hikeId = ? AND segment = ? ORDER BY id DESC LIMIT 1',
+        [h.id, h.segment],
+      );
+      const good: TrackPoint[] = [];
+      for (const fix of [...fixes].sort((a, b) => a.t - b.t)) {
+        if (!accept(fix, h.segmentStartedAt, previous)) continue;
+        previous = { id: 0, segment: h.segment, lat: fix.lat, lng: fix.lng, ele: fix.ele, t: Math.round(fix.t) };
+        good.push(previous);
+      }
+      if (good.length) change(() => good.forEach((p) => insertPoint(h.id, p)));
+    },
+
+    // Settings
+    getSetting: (key: string) =>
+      db.getFirstSync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key])?.value ?? null,
+    setSetting: (key: string, value: string) =>
+      change(() => {
+        db.runSync(
+          'INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+          [key, value],
+        );
+      }),
+
+    /** Writes backup records in one go: either all of them are stored or none. */
+    restore(records: BackupRecord[]) {
+      change(() => {
+        for (const r of records) {
+          const table = `${r.type}s` as Table;
+          const { id } = rowOf(r);
+          const saved = rowOf(r).updatedAt;
+          const local = timeOf(table, id);
+          // Bringing back something deleted or newer is a new change. Anything else keeps its
+          // time, so that an old backup does not overwrite newer versions on other devices.
+          const isChange = deletedAt(table, id) !== null || (local !== null && local > (saved ?? -1));
+          putRecord(r, isChange ? nextTime(table, id) : (saved ?? 0));
+        }
+      });
+    },
+
+    // Sync
+    syncState(): SyncState {
+      const times = {} as SyncState['times'];
+      for (const table of TABLES) {
+        const rows = db.getAllSync<{ id: string; updatedAt: number }>(
+          `SELECT id, updatedAt FROM ${table} ${table === 'hikes' ? "WHERE status = 'finished'" : ''}`,
+          [],
+        );
+        times[table] = Object.fromEntries(rows.map((r) => [r.id, r.updatedAt]));
+      }
+      const deletions = db
+        .getAllSync<{ kind: Table; id: string; at: number }>('SELECT * FROM deletions', [])
+        .map((d): [Table, string, number] => [d.kind, d.id, d.at]);
+      return { times, deletions };
+    },
+    /** What the other device lacks or has in an older version. Reads each entry only when it is its turn. */
+    newerThan(other: SyncState): (() => BackupRecord | null)[] {
+      const gone = new Map(other.deletions.map(([table, id, at]) => [`${table}/${id}`, at]));
+      const mine = this.syncState().times;
+      const wanted = (table: Table, id: string) =>
+        mine[table][id] > Math.max(other.times[table][id] ?? -1, gone.get(`${table}/${id}`) ?? -1);
+      const ids = (table: Table) => Object.keys(mine[table]).filter((id) => wanted(table, id));
+
+      const places = this.places();
+      const lists = new Set(ids('lists'));
+      for (const p of places) {
+        // A place needs its list, even if that list was deleted on the other device.
+        if (wanted('places', p.id) && other.times.lists[p.listId] === undefined) lists.add(p.listId);
+      }
+      const lostPlaces = new Set(places.filter((p) => mine.places[p.id] <= (gone.get(`places/${p.id}`) ?? -1)).map((p) => p.id));
+      const photos = this.photos().filter((p) => wanted('photos', p.id) && !lostPlaces.has(p.placeId));
+      const record = <T extends BackupRecord['type']>(type: T, data: unknown) =>
+        (data === null ? null : { type, data }) as BackupRecord | null;
+      return [
+        ...[...lists].map((id) => () => record('list', this.getList(id))),
+        ...ids('places').map((id) => () => record('place', this.getPlace(id))),
+        ...photos.map((p) => () => record('photo', p)),
+        ...ids('routes').map((id) => () => record('route', this.getRoute(id))),
+        ...ids('hikes').map((id) => () => {
+          const hike = getHike(id);
+          return record('hike', hike && { hike, points: hikePoints(id) });
+        }),
+      ];
+    },
+    /** Takes over changes of another device. The newest version of each entry wins. Returns photo files to delete. */
+    merge(records: BackupRecord[], deletions: SyncState['deletions']): string[] {
+      return change(() => {
+        const before = new Set(this.photos().map((p) => p.file));
+        for (const r of records) before.add(r.type === 'photo' ? r.data.file : '');
+        before.delete('');
+        for (const r of records) {
+          const table = `${r.type}s` as Table;
+          const { id, updatedAt: at = 0 } = rowOf(r);
+          if ((timeOf(table, id) ?? -1) >= at) continue;
+          if (r.type !== 'list' && (deletedAt(table, id) ?? -1) >= at) continue;
+          if (r.type === 'photo' && timeOf('places', r.data.placeId) === null) continue;
+          putRecord(r, at);
+        }
+        const inUse = (listId: string) =>
+          db.getFirstSync('SELECT 1 FROM places WHERE listId = ?', [listId]) ||
+          db.getAllSync('SELECT id FROM lists', []).length <= 1;
+        const byKind = [...deletions].sort((a, b) => TABLES.indexOf(b[0]) - TABLES.indexOf(a[0]));
+        for (const [table, id, at] of byKind) {
+          if (!TABLES.includes(table)) continue;
+          const local = timeOf(table, id);
+          if (local !== null && (local > at || (table === 'lists' && inUse(id)))) continue;
+          remove(table, id, at);
+        }
+        for (const p of this.photos()) before.delete(p.file);
+        return [...before];
+      });
+    },
+  };
+
+  function putRecord(r: BackupRecord, at: number) {
+    if (r.type === 'route') putRoute(r.data, at);
+    else if (r.type === 'hike') {
+      put('hikes', r.data.hike, at);
+      db.runSync('DELETE FROM trackPoints WHERE hikeId = ?', [r.data.hike.id]);
+      for (const p of r.data.points) insertPoint(r.data.hike.id, p);
+    } else put(`${r.type}s` as Table, r.data, at);
+  }
+}
+
+const rowOf = (r: BackupRecord): { id: string; updatedAt?: number } => (r.type === 'hike' ? r.data.hike : r.data);
+
+export type BackupRecord =
+  | { type: 'list'; data: PlaceList }
+  | { type: 'place'; data: Place }
+  | { type: 'photo'; data: Photo }
+  | { type: 'route'; data: Route }
+  | { type: 'hike'; data: { hike: Hike; points: TrackPoint[] } };
+
+export type Store = ReturnType<typeof createStore>;

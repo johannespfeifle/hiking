@@ -1,0 +1,214 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ComponentProps, ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
+import { Alert } from './alert';
+import { Text, TextInput } from './Text';
+
+/** True black throughout, because black pixels are switched off on OLED screens. */
+export const colors = {
+  background: '#000000',
+  text: '#ececec',
+  muted: '#9b9b9b',
+  line: '#333333',
+  /** Filled buttons, switches and areas. */
+  fill: '#2c2c2c',
+  /** Only on the map, to tell a route from a walked track. */
+  route: '#4d94ff',
+  routeAlternate: '#b8d4ff',
+  track: '#ff6b3d',
+};
+
+export type IconName = ComponentProps<typeof Ionicons>['name'];
+
+type ButtonProps = {
+  title: string;
+  icon?: IconName;
+  kind?: 'primary' | 'plain';
+  disabled?: boolean;
+  onPress: () => void;
+};
+
+export function Button({ title, icon, kind = 'plain', disabled, onPress }: ButtonProps) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        kind === 'primary' && { backgroundColor: colors.fill, borderColor: colors.muted },
+        (pressed || disabled) && { opacity: 0.5 },
+      ]}
+    >
+      {icon && <Ionicons name={icon} size={18} color={colors.text} />}
+      <Text style={styles.buttonText}>{title}</Text>
+    </Pressable>
+  );
+}
+
+export function RoundButton({ icon, label, active, onPress }: {
+  icon: IconName; label: string; active?: boolean; onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.round, active && { backgroundColor: colors.text }, pressed && { opacity: 0.6 }]}
+    >
+      <Ionicons name={icon} size={22} color={active ? colors.background : colors.text} />
+    </Pressable>
+  );
+}
+
+export function Field({ label, ...props }: TextInputProps & { label: string }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={colors.muted}
+        keyboardAppearance="dark"
+        {...props}
+        style={[styles.input, props.multiline && { minHeight: 88, textAlignVertical: 'top' }]}
+      />
+    </View>
+  );
+}
+
+/** `compact` puts everything in one row, for panels on top of the map. */
+export function Stats({ items, compact }: { items: [label: string, value: string][]; compact?: boolean }) {
+  return (
+    <View style={compact ? { flexDirection: 'row', gap: 8 } : styles.stats}>
+      {items.map(([label, value]) => (
+        <View key={label} style={compact ? { flex: 1 } : { minWidth: 76 }}>
+          <Text style={[styles.value, compact && { fontSize: 17 }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+          <Text style={styles.statLabel}>{label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function Row({ title, detail, left, onPress }: {
+  title: string; detail?: string; left?: ReactNode; onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
+      {left}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
+        {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+export function Empty({ title, text }: { title: string; text: string }) {
+  return (
+    <View style={{ padding: 32, gap: 6 }}>
+      <Text style={[styles.rowTitle, { textAlign: 'center' }]}>{title}</Text>
+      <Text style={[styles.rowDetail, { textAlign: 'center' }]}>{text}</Text>
+    </View>
+  );
+}
+
+// Browsers use a green knob unless told otherwise, through a property the phone does not have.
+const WEB_KNOB = Platform.OS === 'web' ? { activeThumbColor: '#fff' } : {};
+
+export function OnOff({ label, value, onChange }: { label: string; value: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Switch
+      accessibilityLabel={label}
+      value={value}
+      trackColor={{ true: colors.muted, false: colors.line }}
+      thumbColor="#fff"
+      onValueChange={onChange}
+      {...WEB_KNOB}
+    />
+  );
+}
+
+export function Toggle({ label, detail, value, onChange }: {
+  label: string; detail?: string; value: boolean; onChange: (on: boolean) => void;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.text}>{label}</Text>
+        {!!detail && <Text style={styles.small}>{detail}</Text>}
+      </View>
+      <OnOff label={label} value={value} onChange={onChange} />
+    </View>
+  );
+}
+
+/** One choice out of several. */
+export function Choice({ label, detail, selected, onPress }: {
+  label: string; detail?: string; selected: boolean; onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}
+    >
+      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={colors.text} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.text}>{label}</Text>
+        {!!detail && <Text style={styles.small}>{detail}</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
+/** Runs an action and shows its error, if any, to the person. */
+export async function attempt(title: string, action: () => unknown) {
+  try {
+    await action();
+  } catch (e) {
+    Alert.alert(title, e instanceof Error ? e.message : String(e));
+  }
+}
+
+export function confirmDelete(what: string, onConfirm: () => void) {
+  Alert.alert(`Delete ${what}?`, 'This cannot be undone.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete', style: 'destructive', onPress: onConfirm },
+  ]);
+}
+
+export const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  // The width only matters on large screens.
+  content: { padding: 16, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  button: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44,
+    paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
+  },
+  buttonText: { fontSize: 16, fontWeight: '700', color: colors.text },
+  round: {
+    width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line,
+  },
+  label: { fontSize: 14, fontWeight: '700', color: colors.muted },
+  input: {
+    minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text,
+  },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10 },
+  value: { fontSize: 19, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 13, color: colors.muted },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+  },
+  rowTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
+  rowDetail: { fontSize: 14, color: colors.muted },
+  text: { fontSize: 16, lineHeight: 22, color: colors.text },
+  small: { fontSize: 13, lineHeight: 18, color: colors.muted },
+  heading: { fontSize: 19, fontWeight: '700', color: colors.text },
+});

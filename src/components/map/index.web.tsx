@@ -1,0 +1,211 @@
+import {
+  AttributionControl, Map as GlMap, Marker as GlMarker, NavigationControl, setWorkerUrl, type LayerSpecification,
+  type LngLatBoundsLike, type StyleSpecification,
+} from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  Children, createContext, isValidElement, useContext, useEffect, useImperativeHandle, useRef, useState,
+  type ReactElement, type ReactNode, type Ref,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+
+/** The parts of the native map library that this app uses, on top of its browser version. */
+export type LngLat = [number, number];
+export interface CameraRef {
+  jumpTo: (o: { center: LngLat; zoom?: number; bearing?: number }) => void;
+  fitBounds: (
+    box: [number, number, number, number],
+    o: { padding: { top: number; bottom: number; left: number; right: number }; duration: number },
+  ) => void;
+}
+
+setWorkerUrl(`${process.env.EXPO_BASE_URL ?? ''}/vendor/maplibre-gl-worker.mjs`);
+
+/** `version` counts loaded styles, since a new style drops all added sources. */
+const MapContext = createContext<{ map: GlMap; version: number } | null>(null);
+/** The last position, so that the first view needs no extra jump. */
+let start: { center: LngLat; zoom: number } = { center: [10.5, 47.6], zoom: 6 };
+
+type PointEvent = { nativeEvent: { lngLat: LngLat } };
+interface MapProps {
+  style?: StyleProp<ViewStyle>;
+  mapStyle: StyleSpecification | string;
+  onPress?: (e: PointEvent) => void;
+  onLongPress?: (e: PointEvent) => void;
+  onRegionWillChange?: (e: { nativeEvent: { userInteraction: boolean } }) => void;
+  onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number } }) => void;
+  onDidFinishLoadingMap?: () => void;
+  children?: ReactNode;
+  [unused: string]: unknown;
+}
+
+export function Map({ style, mapStyle, children, ...events }: MapProps) {
+  const container = useRef<HTMLDivElement>(null);
+  const latest = useRef(events);
+  const shownStyle = useRef(mapStyle);
+  const [state, setState] = useState<{ map: GlMap; version: number } | null>(null);
+  useEffect(() => {
+    latest.current = events;
+  });
+
+  useEffect(() => {
+    const map = new GlMap({
+      container: container.current!, style: shownStyle.current, ...start, attributionControl: false, fadeDuration: 0,
+    });
+    map.addControl(new AttributionControl({ compact: true }), 'top-right');
+    map.addControl(new NavigationControl({ visualizePitch: false }), 'top-right');
+    const point = (e: { lngLat: { lng: number; lat: number } }) => ({
+      nativeEvent: { lngLat: [e.lngLat.lng, e.lngLat.lat] as LngLat },
+    });
+    map.on('style.load', () => setState((s) => ({ map, version: (s?.version ?? 0) + 1 })));
+    map.once('load', () => latest.current.onDidFinishLoadingMap?.());
+    map.on('movestart', (e) => latest.current.onRegionWillChange?.({ nativeEvent: { userInteraction: !!e.originalEvent } }));
+    map.on('moveend', () => {
+      const { lng, lat } = map.getCenter();
+      start = { center: [lng, lat], zoom: map.getZoom() };
+      latest.current.onRegionDidChange?.({ nativeEvent: start });
+    });
+
+    // A long press, or a right click with a mouse.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pressed = false;
+    const cancel = () => clearTimeout(timer);
+    const press = (e: { lngLat: { lng: number; lat: number } }) => {
+      cancel();
+      pressed = false;
+      timer = setTimeout(() => {
+        pressed = true;
+        latest.current.onLongPress?.(point(e));
+      }, 500);
+    };
+    map.on('mousedown', (e) => e.originalEvent.button === 0 && press(e));
+    map.on('touchstart', (e) => (e.points.length === 1 ? press(e) : cancel()));
+    for (const type of ['mouseup', 'touchend', 'touchcancel', 'movestart'] as const) map.on(type, cancel);
+    map.on('contextmenu', (e) => !pressed && latest.current.onLongPress?.(point(e)));
+    map.on('click', (e) => {
+      if (!pressed) latest.current.onPress?.(point(e));
+      pressed = false;
+    });
+    const resize = new ResizeObserver(() => map.resize());
+    resize.observe(container.current!);
+    return () => {
+      cancel();
+      resize.disconnect();
+      map.remove();
+      setState(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!state || shownStyle.current === mapStyle) return;
+    shownStyle.current = mapStyle;
+    state.map.setStyle(mapStyle, { diff: false });
+  }, [state, mapStyle]);
+
+  return (
+    <View style={style}>
+      <div ref={container} data-testid="map" style={StyleSheet.flatten(StyleSheet.absoluteFill) as React.CSSProperties} />
+      <MapContext.Provider value={state}>{state && children}</MapContext.Provider>
+    </View>
+  );
+}
+
+export function Camera({ ref }: { ref?: Ref<CameraRef>; initialViewState?: unknown }) {
+  const map = useContext(MapContext)!.map;
+  useImperativeHandle(ref, () => ({
+    jumpTo: (o) => void map.jumpTo(o),
+    fitBounds: ([w, s, e, n], o) => {
+      const box = map.getContainer().getBoundingClientRect();
+      // The padding is made for a phone. In a small window it must not be larger than the map.
+      const padding = box.height > 420 ? o.padding : 20;
+      map.fitBounds([[w, s], [e, n]] as LngLatBoundsLike, { ...o, padding, maxZoom: w === e && s === n ? 14 : 16 });
+    },
+  }), [map]);
+  return null;
+}
+
+type LayerProps = { id: string; type: string; layout?: object; paint?: object };
+export const Layer = (_: LayerProps) => null;
+
+function useSource(id: string, source: object, children: ReactNode) {
+  const { map, version } = useContext(MapContext)!;
+  const first = useRef({ source, children });
+  useEffect(() => {
+    first.current = { source, children };
+  });
+  useEffect(() => {
+    const layers = Children.toArray(first.current.children)
+      .filter((c): c is ReactElement<LayerProps> => isValidElement(c))
+      .map((c) => ({ ...c.props, source: id }) as LayerSpecification);
+    map.addSource(id, first.current.source as Parameters<GlMap['addSource']>[1]);
+    layers.forEach((l) => map.addLayer(l));
+    return () => {
+      // After a change of style, or when the map itself is gone, there is nothing left to remove.
+      if (!map.style || !map.getSource(id)) return;
+      layers.forEach((l) => map.getLayer(l.id) && map.removeLayer(l.id));
+      map.removeSource(id);
+    };
+  }, [map, version, id]);
+  return { map, version };
+}
+
+export function GeoJSONSource({ id, data, children }: { id: string; data: GeoJSON.GeoJSON; children?: ReactNode }) {
+  const { map, version } = useSource(id, { type: 'geojson', data }, children);
+  useEffect(() => {
+    const source = map.getSource(id) as { setData?: (d: GeoJSON.GeoJSON) => void } | undefined;
+    source?.setData?.(data);
+  }, [map, version, id, data]);
+  return null;
+}
+
+export function RasterSource({ id, children, ...source }: {
+  id: string; tiles: string[]; tileSize?: number; maxzoom?: number; bounds?: [number, number, number, number];
+  attribution?: string; children?: ReactNode;
+}) {
+  useSource(id, { type: 'raster', ...source }, children);
+  return null;
+}
+
+export function Marker({ lngLat, onPress, children }: {
+  id?: string; lngLat: LngLat; onPress?: () => void; children: ReactElement;
+}) {
+  const map = useContext(MapContext)!.map;
+  const [element] = useState(() => document.createElement('div'));
+  const marker = useRef<GlMarker | null>(null);
+  const press = useRef(onPress);
+  const [lng, lat] = lngLat;
+  useEffect(() => {
+    press.current = onPress;
+  });
+  useEffect(() => {
+    const stop = (e: Event) => e.stopPropagation();
+    const click = (e: Event) => {
+      e.stopPropagation();
+      press.current?.();
+    };
+    element.addEventListener('click', click);
+    element.addEventListener('mousedown', stop);
+    element.addEventListener('touchstart', stop, { passive: true });
+    return () => {
+      element.removeEventListener('click', click);
+      element.removeEventListener('mousedown', stop);
+      element.removeEventListener('touchstart', stop);
+    };
+  }, [element]);
+  useEffect(() => {
+    if (marker.current) marker.current.setLngLat([lng, lat]);
+    else marker.current = new GlMarker({ element }).setLngLat([lng, lat]).addTo(map);
+  }, [map, element, lng, lat]);
+  useEffect(
+    () => () => {
+      marker.current?.remove();
+      marker.current = null;
+    },
+    [map],
+  );
+  return createPortal(
+    <div style={{ cursor: 'pointer', pointerEvents: onPress ? 'auto' : 'none' }}>{children}</div>,
+    element,
+  );
+}

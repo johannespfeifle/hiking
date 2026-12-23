@@ -1,1 +1,108 @@
-# hiking
+# Hiking App
+
+Plan day trips and multi-day routes along trails, be guided along them, record hikes, save places, and look up trains and
+buses. For iPhone (and Android), with a web version for planning at the computer. Built with Expo, React Native
+and MapLibre. There is no account and no server: data stays on
+your devices, which sync directly with each other.
+
+## Install on an iPhone
+
+You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) and [Node.js](https://nodejs.org) 22 or newer.
+
+1. Open Xcode once so that it can install its iOS components. Add your Apple ID under Settings > Accounts.
+2. Connect the iPhone by cable and turn on Settings > Privacy & Security > Developer Mode.
+3. In this folder, run:
+
+   ```sh
+   npm install
+   npx expo prebuild --platform ios
+   open ios/*.xcworkspace
+   ```
+
+4. In Xcode, select the project, then Signing & Capabilities, and choose your team. If the bundle identifier is taken,
+   change `bundleIdentifier` in `app.json` and run the prebuild command again.
+5. Install the finished app:
+
+   ```sh
+   npx expo run:ios --device --configuration Release
+   ```
+
+With a free Apple ID the app stops opening after 7 days. Run step 5 again **without deleting the app**, and your data stays.
+Deleting the app deletes the data, so export a backup in Settings now and then.
+
+## Web version
+
+```sh
+npm install
+npm run web          # try it at http://localhost:8081
+npm run build:web    # writes the finished site to dist/
+```
+
+To host it on GitHub Pages, make the repository public and choose Settings > Pages > Source > GitHub Actions. Each push to
+`main` then publishes the site. Anyone with the address can open the app, but everyone only sees the data in their own browser.
+
+`dist/` can also go on any other static web host. Unknown paths must lead to `index.html`, and it needs https (or localhost) for the
+camera. It plans, imports, exports and syncs, but does not record: browsers stop when the screen turns off. The data lives in
+that browser under that address. Safari deletes it after 7 days without a visit unless the site is added to the Dock or home
+screen, so sync or export regularly.
+
+The map always stays open. One line below it holds everything: Hikes, Places, Settings, search, Plan, Layers and Locate. Pages
+open on top of the map, and a second click or a click on the free map closes a list again.
+
+## Import from Google Maps
+
+Places > Import from Google Maps reads the ZIP of Google Takeout ("Saved" and "Maps (your places)"), or a CSV or JSON file out of
+it. Starred places come with their location. Lists only hold links, whose codes are up to a few kilometres off, so the app
+looks up the name around that spot, if you agree. What it cannot find is listed and not saved.
+
+## Sync
+
+Settings > Sync on both devices, in the same Wi-Fi or on the hotspot of the phone. One shows a QR code, the other scans it and
+shows its answer, the first scans that. The codes hold network addresses and key fingerprints, so the devices connect directly
+over WebRTC, encrypted, without any server. Entries merge by last change, deletions included.
+
+## Navigation
+
+- "Start walking" on a route, or on one day of it, records the hike and guides along the line. No connection is needed.
+- It shows distance and climb left, arrival at your own pace, the next km, bends, saved places ahead, and a sunset warning.
+- Three positions in a row more than 50 m off the line (more with poor signal) raise an alert, also with the screen locked.
+  With the screen locked this takes up to a minute or two.
+- "Guide me back" leads back along the walked track. "Emergency" shows the position and calls for help.
+- Bends come from the shape of the line, not from junctions or signs.
+
+## Battery
+
+- One GPS request for everything. Watching the route happens when iOS hands over points anyway, so it wakes nothing extra.
+- With the screen off, points arrive in batches: every minute with a route, every 2 minutes without, every 5 in Saver.
+- Three GPS modes. At 20 % battery the app switches to Saver (iPhone).
+- During a recording the map is unloaded and a black screen shows the numbers, unless you tap "Show map".
+- Maps of a route can be saved in advance, so that the mobile radio stays idle. Extra map layers are off by default.
+- The interface is true black, without animations or shadows. The map is dimmed by default.
+- Every hike shows how much battery the phone used, so changes can be measured.
+
+## Outside services
+
+| Service | Used for | Receives |
+| --- | --- | --- |
+| OpenTopoMap, swisstopo, basemap.at, basemap.de, IGN, OpenFreeMap, Waymarked Trails | Maps | The map area you look at |
+| Terrain Tiles on AWS | Heights | The map area of a route |
+| brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
+| Apple or Google, in the web version OpenStreetMap | Searching the map, places from Google lists | The search text, or name and rough position |
+| transport.opendata.ch | Swiss timetable | Stops, date and time |
+| geo.admin.ch | Closed trails in Switzerland | The area around the route |
+
+Only swisstopo, basemap.at, basemap.de and Plan IGN can be saved for offline use, because of their open licences.
+
+## Development
+
+```sh
+npm test            # logic tests
+npm run typecheck
+npm run lint
+```
+
+- `src/app`: screens. `src/components`: shared parts of the interface.
+- `src/lib`: pure logic without phone APIs, covered by `tests`.
+- `src/data`: the SQLite database. To change its layout, append to `MIGRATIONS` in `store.ts`.
+- `src/services`: GPS recording, navigation, files, routing, heights, saved maps, timetable and connections.
+- Files ending in `.web.ts` replace their neighbour in the browser. Give both the same ending (`.ts` or `.tsx`).

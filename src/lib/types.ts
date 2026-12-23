@@ -1,0 +1,96 @@
+export type LngLat = [number, number];
+
+export interface Pt {
+  lat: number;
+  lng: number;
+  ele: number | null;
+}
+
+export interface PlaceList {
+  id: string;
+  /** Last change, for syncing. Missing in old backups. */
+  updatedAt?: number;
+  name: string;
+  emoji: string;
+  color: string;
+  createdAt: number;
+}
+
+export interface Place {
+  id: string;
+  /** Last change, for syncing. Missing in old backups. */
+  updatedAt?: number;
+  listId: string;
+  name: string;
+  note: string;
+  lat: number;
+  lng: number;
+  createdAt: number;
+}
+
+export interface Photo {
+  id: string;
+  /** Last change, for syncing. Missing in old backups. */
+  updatedAt?: number;
+  placeId: string;
+  /** File name inside the app's photo folder. Absolute paths change on iOS updates. */
+  file: string;
+}
+
+/** One day of a route. A day trip has exactly one. */
+export interface Day {
+  /** Position of its last point in the points of the route. */
+  end: number;
+  distance: number;
+  ascent: number | null;
+  descent: number | null;
+}
+
+export interface Route {
+  id: string;
+  /** Last change, for syncing. Missing in old backups. */
+  updatedAt?: number;
+  name: string;
+  note: string;
+  /** Tapped points of a route planned in the app, or null for an imported GPX. */
+  waypoints: LngLat[] | null;
+  /** Positions in `waypoints` where a day ends. */
+  overnight: number[];
+  days: Day[];
+  points: Pt[];
+  distance: number;
+  /** Null when no height data is known. */
+  ascent: number | null;
+  descent: number | null;
+  createdAt: number;
+}
+
+export type HikeStatus = 'recording' | 'paused' | 'finished';
+
+export interface Hike {
+  id: string;
+  /** Last change, for syncing. Missing in old backups. */
+  updatedAt?: number;
+  name: string;
+  note: string;
+  status: HikeStatus;
+  startedAt: number;
+  endedAt: number | null;
+  /** Recording time of all closed segments, without pauses. */
+  activeMs: number;
+  segment: number;
+  segmentStartedAt: number;
+  distance: number;
+  ascent: number;
+  descent: number;
+  movingMs: number;
+  /** Battery level from 0 to 1, or null if unknown. */
+  batteryStart: number | null;
+  batteryEnd: number | null;
+}
+
+export interface TrackPoint extends Pt {
+  id: number;
+  segment: number;
+  t: number;
+}

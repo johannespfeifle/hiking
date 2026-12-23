@@ -1,0 +1,51 @@
+import { expect, test } from 'vitest';
+import { acceptFix, climb, densify, distance, hikeStats, pathLength, walkingTimeMs } from '../src/lib/geo';
+import type { TrackPoint } from '../src/lib/types';
+
+test('distance: one degree of latitude is about 111.2 km', () => {
+  expect(distance({ lat: 47, lng: 11 }, { lat: 48, lng: 11 })).toBeCloseTo(111195, -1);
+});
+
+test('densify keeps corners and length, and limits the sample count', () => {
+  const pts = densify([[11, 47], [11.1, 47], [11.1, 47.1]]);
+  expect(pts.length).toBeLessThanOrEqual(503);
+  expect(pts.some((p) => p.lng === 11.1 && p.lat === 47)).toBe(true);
+  expect(pathLength(pts)).toBeCloseTo(distance({ lat: 47, lng: 11 }, { lat: 47, lng: 11.1 }) + 11119.5, -1);
+});
+
+test('climb ignores noise but counts real climbs', () => {
+  expect(climb(Array.from({ length: 500 }, (_, i) => 100 + (i % 2) * 2))).toEqual({ ascent: 0, descent: 0 });
+  expect(climb([0, 50, 100, 60, 160])).toEqual({ ascent: 200, descent: 40 });
+  expect(climb([null, 5])).toBeNull();
+});
+
+const pt = (segment: number, lat: number, t: number, ele: number | null = null): TrackPoint => ({
+  id: 0, segment, lat, lng: 11, ele, t,
+});
+
+test('hikeStats skips the gap across a pause, and long rests', () => {
+  const s = hikeStats([
+    pt(0, 47, 0),
+    pt(0, 47.001, 80_000), // 111 m in 80 s
+    pt(0, 47.00105, 1_280_000), // 5 m in 20 min: a rest
+    pt(1, 47.1, 2_000_000), // 11 km away after a pause
+    pt(1, 47.101, 2_080_000),
+  ]);
+  expect(s.distance).toBeCloseTo(228, -1);
+  expect(s.movingMs).toBe(160_000);
+});
+
+test('acceptFix rejects bad, stale and impossible fixes', () => {
+  const fix = { lat: 47, lng: 11, ele: 500, accuracy: 10, t: 10_000 };
+  expect(acceptFix(fix, 9_000, null)).toBe(true);
+  expect(acceptFix({ ...fix, accuracy: 80 }, 9_000, null)).toBe(false);
+  expect(acceptFix({ ...fix, accuracy: null }, 9_000, null)).toBe(false);
+  expect(acceptFix(fix, 11_000, null)).toBe(false);
+  expect(acceptFix(fix, 0, { lat: 47.1, lng: 11, t: 9_000 })).toBe(false);
+  expect(acceptFix(fix, 0, { lat: 47, lng: 11, t: 10_000 })).toBe(false);
+});
+
+test('walking time follows DIN 33466', () => {
+  // 8 km = 2 h, 600 m up = 2 h, 500 m down = 1 h -> 3 h + half of 2 h
+  expect(walkingTimeMs(8000, 600, 500)).toBeCloseTo(4 * 3600000);
+});
