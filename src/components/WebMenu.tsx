@@ -67,11 +67,11 @@ export function PageItem({ href, onOpen, ...item }: ItemProps & { href: Href; on
   );
 }
 
-/** Just a circle, filled while the map follows the location. */
-export function LocateButton({ active, onPress }: { active: boolean; onPress: () => void }) {
+/** Just a circle, filled while the map follows the location, and gray until that is found. */
+export function LocateButton({ active, found, onPress }: { active: boolean; found: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Locate" aria-pressed={active} onPress={onPress} style={local.square}>
-      <View style={[local.circle, active && { backgroundColor: colors.text }]} />
+      <View style={[local.circle, active && { backgroundColor: found ? colors.text : colors.muted }]} />
     </Pressable>
   );
 }

@@ -1,15 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import type { PlanPoints } from '../lib/days';
-import type { MapStop } from '../lib/stops';
-import type { Article } from '../lib/wikipedia';
 
 /** What the map tab currently shows. Lives outside React so that other screens can set it. */
 export interface MapState {
   plan: ({ routeId: string | null } & PlanPoints) | null;
   shown: { type: 'route' | 'hike'; id: string } | null;
   selectedPlace: string | null;
-  /** A long-pressed or searched spot, one from Wikipedia, or a stop, that is not saved yet. */
-  candidate: { lat: number; lng: number; name: string; article?: Article; stop?: MapStop } | null;
+  /** A long-pressed or searched spot that is not saved yet. */
+  candidate: { lat: number; lng: number; name: string } | null;
   /** Keep the map centred on the current location. This is what turns GPS on. */
   follow: boolean;
   /** During a recording the map is replaced by a black screen, unless the person asks for it. */

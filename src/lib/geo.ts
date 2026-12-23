@@ -1,4 +1,4 @@
-import type { LngLat, Pt, TrackPoint } from './types';
+import type { Pt, TrackPoint } from './types';
 
 const R = 6371008.8;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -15,23 +15,6 @@ export function pathLength(points: { lat: number; lng: number }[]): number {
   let sum = 0;
   for (let i = 1; i < points.length; i++) sum += distance(points[i - 1], points[i]);
   return sum;
-}
-
-const FINGER = 22; // screen points
-
-/** The position in `points` of what a finger at this spot of the map means, or -1. Null entries are skipped. */
-export function nearest(points: ({ lat: number; lng: number } | null)[], [lng, lat]: LngLat, zoom: number): number {
-  const metresPerPoint = (78271.517 * Math.cos(rad(lat))) / 2 ** zoom;
-  let best = -1;
-  let bestDistance = FINGER * metresPerPoint;
-  points.forEach((p, i) => {
-    const d = p ? distance(p, { lng, lat }) : Infinity;
-    if (d <= bestDistance) {
-      best = i;
-      bestDistance = d;
-    }
-  });
-  return best;
 }
 
 /** Splits long legs so that heights can be read along the line, not only at its corners. */

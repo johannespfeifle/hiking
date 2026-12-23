@@ -13,7 +13,8 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 /** The parts of the native map library that this app uses, on top of its browser version. */
 export type LngLat = [number, number];
 export interface CameraRef {
-  jumpTo: (o: { center: LngLat; zoom?: number; bearing?: number }) => void;
+  /** `offset`: how far from the middle of the map, in screen points. Only in the browser. */
+  jumpTo: (o: { center: LngLat; zoom?: number; bearing?: number; offset?: [x: number, y: number] }) => void;
   fitBounds: (
     box: [number, number, number, number],
     o: { padding: { top: number; bottom: number; left: number; right: number }; duration: number },
@@ -35,7 +36,7 @@ interface MapProps {
   onLongPress?: (e: PointEvent) => void;
   onRegionWillChange?: (e: { nativeEvent: { userInteraction: boolean } }) => void;
   onRegionIsChanging?: (e: { nativeEvent: { zoom: number } }) => void;
-  onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number; bounds: [number, number, number, number] } }) => void;
+  onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number } }) => void;
   onDidFinishLoadingMap?: () => void;
   children?: ReactNode;
   [unused: string]: unknown;
@@ -60,21 +61,13 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
       nativeEvent: { lngLat: [e.lngLat.lng, e.lngLat.lat] as LngLat },
     });
     map.on('style.load', () => setState((s) => ({ map, version: (s?.version ?? 0) + 1 })));
-    const report = () => {
-      const [[w, s], [e, n]] = map.getBounds().toArray();
-      latest.current.onRegionDidChange?.({ nativeEvent: { ...start, bounds: [w, s, e, n] } });
-    };
-    map.once('load', () => {
-      latest.current.onDidFinishLoadingMap?.();
-      // Like on the phone, the first view is reported too.
-      report();
-    });
+    map.once('load', () => latest.current.onDidFinishLoadingMap?.());
     map.on('movestart', (e) => latest.current.onRegionWillChange?.({ nativeEvent: { userInteraction: !!e.originalEvent } }));
     map.on('zoom', () => latest.current.onRegionIsChanging?.({ nativeEvent: { zoom: map.getZoom() } }));
     map.on('moveend', () => {
       const { lng, lat } = map.getCenter();
       start = { center: [lng, lat], zoom: map.getZoom() };
-      report();
+      latest.current.onRegionDidChange?.({ nativeEvent: start });
     });
 
     // A long press, or a right click with a mouse.
@@ -124,7 +117,7 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
 export function Camera({ ref }: { ref?: Ref<CameraRef>; initialViewState?: unknown }) {
   const map = useContext(MapContext)!.map;
   useImperativeHandle(ref, () => ({
-    jumpTo: (o) => void map.jumpTo(o),
+    jumpTo: (o) => void map.easeTo({ ...o, duration: 0 }),
     fitBounds: ([w, s, e, n], o) => {
       const box = map.getContainer().getBoundingClientRect();
       // The sidebar may have opened or closed just now.
@@ -171,24 +164,6 @@ export function GeoJSONSource({ id, data, children }: { id: string; data: GeoJSO
     const source = map.getSource(id) as { setData?: (d: GeoJSON.GeoJSON) => void } | undefined;
     source?.setData?.(data);
   }, [map, version, id, data]);
-  return null;
-}
-
-/** Pictures for layers of the type "symbol", by name. */
-export function Images({ images }: { images: Record<string, number> }) {
-  const { map, version } = useContext(MapContext)!;
-  useEffect(() => {
-    let cancelled = false;
-    for (const [name, image] of Object.entries(images)) {
-      map.loadImage(String(image)).then(
-        ({ data }) => !cancelled && !map.hasImage(name) && map.addImage(name, data),
-        (e) => console.warn('No picture:', e),
-      );
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [map, version, images]);
   return null;
 }
 
