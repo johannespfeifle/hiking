@@ -1,7 +1,7 @@
-import { Text as NativeText, TextInput as NativeInput, type TextInputProps, type TextProps } from 'react-native';
+import { Platform, Text as NativeText, TextInput as NativeInput, type TextInputProps, type TextProps } from 'react-native';
 
-/** Part of iOS, so nothing has to be loaded. Android uses its own sans serif instead. */
-export const font = 'Helvetica';
+/** Helvetica is part of iOS, so nothing has to be loaded. Android uses its own sans serif instead. The website brings its own font. */
+export const font = Platform.OS === 'web' ? "'Host Grotesk', Helvetica, Arial, sans-serif" : 'Helvetica';
 
 export function Text({ style, ...props }: TextProps) {
   return <NativeText {...props} style={[{ fontFamily: font }, style]} />;

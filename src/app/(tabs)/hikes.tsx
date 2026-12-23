@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
-import { Text } from '../../components/Text';
-import { attempt, Button, colors, Empty, Row, Stats, styles } from '../../components/ui';
+import { FlatList, View } from 'react-native';
+import { attempt, Button, Empty, Row, Stats, styles, Tab } from '../../components/ui';
 import { useStore } from '../../data';
 import { formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
 import { walkingTimeMs } from '../../lib/geo';
@@ -18,15 +17,7 @@ export default function Hikes() {
     <View style={styles.screen}>
       <View style={{ flexDirection: 'row', paddingHorizontal: 16, gap: 8 }}>
         {(Object.keys(TABS) as (keyof typeof TABS)[]).map((key) => (
-          <Pressable
-            key={key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: key === tab }}
-            onPress={() => setTab(key)}
-            style={[styles.button, { flex: 1 }, key === tab && { borderColor: colors.text }]}
-          >
-            <Text style={[styles.buttonText, { color: key === tab ? colors.text : colors.muted }]}>{TABS[key]}</Text>
-          </Pressable>
+          <Tab key={key} title={TABS[key]} selected={key === tab} onPress={() => setTab(key)} />
         ))}
       </View>
       {tab === 'planned' ? <Planned /> : <Walked />}

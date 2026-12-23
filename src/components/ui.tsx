@@ -4,14 +4,18 @@ import { Platform, Pressable, StyleSheet, Switch, View, type TextInputProps } fr
 import { Alert } from './alert';
 import { Text, TextInput } from './Text';
 
+const WEB = Platform.OS === 'web';
+/** The web version takes the colors from index.html, where they follow the bright or dark mode. */
+const themed = (name: string, color: string) => (WEB ? `var(--${name})` : color);
+
 /** True black throughout, because black pixels are switched off on OLED screens. */
 export const colors = {
-  background: '#000000',
-  text: '#ececec',
-  muted: '#9b9b9b',
-  line: '#333333',
+  background: themed('background', '#000000'),
+  text: themed('text', '#ececec'),
+  muted: themed('muted', '#9b9b9b'),
+  line: themed('line', '#333333'),
   /** Filled buttons, switches and areas. */
-  fill: '#2c2c2c',
+  fill: themed('fill', '#2c2c2c'),
   /** Only on the map, to tell a route from a walked track. */
   route: '#4d94ff',
   routeAlternate: '#b8d4ff',
@@ -19,10 +23,10 @@ export const colors = {
 };
 
 /** The route on the map and its legend. Also told apart by people who see colors differently. */
-export const groundColors = { path: colors.route, gravel: '#ffc53d', paved: '#e4e4e4', unknown: '#ff7ab8' };
+export const groundColors = { path: colors.route, gravel: '#ffc53d', paved: '#a3a9b1', unknown: '#ff7ab8' };
 
-/** The web version has square corners. */
-export const corner = (radius: number) => (Platform.OS === 'web' ? 0 : radius);
+/** The web version has square corners. Only buttons are round. */
+export const corner = (radius: number) => (WEB ? 0 : radius);
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -34,7 +38,12 @@ type ButtonProps = {
   onPress: () => void;
 };
 
+/** In the web version the most important button is filled with the color of the text. */
+const PRIMARY = WEB ? { backgroundColor: colors.text } : { backgroundColor: colors.fill, borderColor: colors.muted };
+const ON_PRIMARY = WEB ? colors.background : colors.text;
+
 export function Button({ title, icon, kind = 'plain', disabled, onPress }: ButtonProps) {
+  const color = kind === 'primary' ? ON_PRIMARY : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -42,12 +51,26 @@ export function Button({ title, icon, kind = 'plain', disabled, onPress }: Butto
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        kind === 'primary' && { backgroundColor: colors.fill, borderColor: colors.muted },
+        kind === 'primary' && PRIMARY,
         (pressed || disabled) && { opacity: 0.5 },
       ]}
     >
-      {icon && <Ionicons name={icon} size={18} color={colors.text} />}
-      <Text style={styles.buttonText}>{title}</Text>
+      {icon && <Ionicons name={icon} size={18} color={color} />}
+      <Text style={[styles.buttonText, { color }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** One of several views next to each other. */
+export function Tab({ title, selected, onPress }: { title: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.button, { flex: 1 }, selected && { borderColor: colors.text }]}
+    >
+      <Text style={[styles.buttonText, { color: selected ? colors.text : colors.muted }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -121,7 +144,7 @@ export function Empty({ title, text }: { title: string; text: string }) {
 }
 
 // Browsers use a green knob unless told otherwise, through a property the phone does not have.
-const WEB_KNOB = Platform.OS === 'web' ? { activeThumbColor: '#fff' } : {};
+const WEB_KNOB = WEB ? { activeThumbColor: '#fff' } : {};
 
 export function OnOff({ label, value, onChange }: { label: string; value: boolean; onChange: (on: boolean) => void }) {
   return (
@@ -193,9 +216,11 @@ export const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44,
-    paddingHorizontal: 14, borderRadius: corner(10), borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
+    ...(WEB
+      ? { paddingHorizontal: 14, borderRadius: 99, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.fill }
+      : { paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background }),
   },
-  buttonText: { fontSize: 16, fontWeight: '700', color: colors.text },
+  buttonText: { fontSize: 16, fontWeight: WEB ? '400' : '700', color: colors.text },
   round: {
     width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line,

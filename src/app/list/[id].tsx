@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { Text } from '../../components/Text';
-import { Button, confirmDelete, corner, Empty, Field, styles } from '../../components/ui';
+import { Button, colors, confirmDelete, Empty, Field, styles } from '../../components/ui';
 import { store } from '../../data';
 import { useUnsaved } from '../../services/useUnsaved';
 
@@ -62,7 +62,7 @@ export default function ListScreen() {
             accessibilityLabel={`Color ${i + 1}`}
             accessibilityState={{ checked: c === color }}
             onPress={() => setColor(c)}
-            style={{ width: 44, height: 44, borderRadius: corner(22), backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: '#fff' }}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: colors.text }}
           />
         ))}
       </View>

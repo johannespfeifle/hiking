@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Platform, ScrollView, View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { Text } from '../../components/Text';
+import { Appearance } from '../../components/Appearance';
 import { MapChoices } from '../../components/LayersPanel';
 import { attempt, Button, Choice, styles, Toggle } from '../../components/ui';
 import { store, useStore } from '../../data';
@@ -42,6 +43,7 @@ export default function Settings() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <Appearance />
       <Text style={styles.heading}>Map</Text>
       <MapChoices />
       <Toggle label="Dim the map" detail={Platform.OS === 'web' ? 'More pleasant in the dark.' : 'Saves battery. Turn it off if the map is hard to read in the sun.'} value={dim} onChange={setOnOff('dimMap')} />

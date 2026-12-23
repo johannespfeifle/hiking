@@ -51,6 +51,9 @@ What you choose opens in a sidebar between the menu and the map, and a second cl
 over the map instead. A route you are planning stays open next to everything else, even after a reload, until you save or
 cancel it. A page with unsaved text asks before it closes.
 
+It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font is
+[Host Grotesk](https://github.com/Element-Type/HostGrotesk), under the SIL Open Font License (`public/fonts/LICENSE.txt`).
+
 ## Ground
 
 With "Follow trails" on, the plan and the saved route show how much is path, gravel and asphalt, and which types of ways it uses.
@@ -87,7 +90,7 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 - Three GPS modes. At 20 % battery the app switches to Saver (iPhone).
 - During a recording the map is unloaded and a black screen shows the numbers, unless you tap "Show map".
 - Maps of a route can be saved in advance, so that the mobile radio stays idle. Extra map layers are off by default.
-- The interface is true black, without animations or shadows. The map is dimmed by default, except in the web version.
+- On the phone, the interface is true black, without animations or shadows, and the map is dimmed by default.
 - Every hike shows how much battery the phone used, so changes can be measured.
 
 ## Outside services

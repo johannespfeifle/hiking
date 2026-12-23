@@ -3,7 +3,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../components/Text';
-import { attempt, Button, Choice, colors, Empty, Field, styles } from '../components/ui';
+import { attempt, Button, Choice, colors, Empty, Field, styles, Tab } from '../components/ui';
 import { store, useStore } from '../data';
 import { dayPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatTime } from '../lib/format';
@@ -93,17 +93,7 @@ export default function Transport() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(['there', 'home'] as const).map((key) => (
-          <Pressable
-            key={key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: key === way }}
-            onPress={() => setWay(key)}
-            style={[styles.button, { flex: 1 }, key === way && { borderColor: colors.text }]}
-          >
-            <Text style={[styles.buttonText, { color: key === way ? colors.text : colors.muted }]}>
-              {key === 'there' ? 'To the start' : 'Home from the end'}
-            </Text>
-          </Pressable>
+          <Tab key={key} title={key === 'there' ? 'To the start' : 'Home from the end'} selected={key === way} onPress={() => setWay(key)} />
         ))}
       </View>
 
