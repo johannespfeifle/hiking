@@ -6,6 +6,7 @@ import { ElevationProfile } from '../../components/ElevationProfile';
 import { RouteDays } from '../../components/RouteDays';
 import { Text } from '../../components/Text';
 import { attempt, Button, confirmDelete, Empty, Field, Stats, styles } from '../../components/ui';
+import { WaySummary } from '../../components/WaySummary';
 import { store, useStore } from '../../data';
 import { dayPoints } from '../../lib/days';
 import { closuresUrl, parseClosures, type Closure } from '../../lib/closures';
@@ -182,6 +183,7 @@ export default function RouteScreen() {
           <ElevationProfile points={route.points} />
         </>
       )}
+      <WaySummary days={dayPoints(route.points, route.days)} />
       {route.ascent === null && (
         <Button title={loading ? 'Loading heights…' : 'Load heights'} icon="trending-up-outline" disabled={loading} onPress={loadHeights} />
       )}

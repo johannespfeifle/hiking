@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { joinLegs, NoPathError, parseRoute, routeUrl } from '../lib/brouter';
 import { measure, splitDays, type Measured } from '../lib/days';
 import { densify } from '../lib/geo';
-import type { LngLat } from '../lib/types';
+import type { LngLat, Pt } from '../lib/types';
 import { measureWithHeights } from './heights';
 
-type Leg = LngLat[] | 'no-path';
+type Leg = Pt[] | 'no-path';
 const legs = new Map<string, Leg>();
 const legKey = (a: LngLat, b: LngLat) => `${a}|${b}`;
 
@@ -26,7 +26,7 @@ async function fetchLeg(a: LngLat, b: LngLat): Promise<Leg> {
 
 export interface PlannedRoute {
   /** The line on the map, one for each day. */
-  paths: LngLat[][];
+  paths: Pt[][];
   measured: Measured;
   status: 'routing' | 'heights' | 'done';
   problem: string | null;
@@ -37,7 +37,7 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
   // Counts loaded sections, so that each one appears on the map as soon as it arrives.
   const [loaded, setLoaded] = useState(0);
   const [routed, setRouted] = useState<{ for: LngLat[]; offline: boolean } | null>(null);
-  const [heights, setHeights] = useState<{ for: LngLat[][]; measured: Measured | null } | null>(null);
+  const [heights, setHeights] = useState<{ for: Pt[][]; measured: Measured | null } | null>(null);
 
   useEffect(() => {
     if (!followTrails || waypoints.length < 2) return;
@@ -49,7 +49,12 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
         const key = legKey(waypoints[i - 1], waypoints[i]);
         if (legs.has(key)) continue;
         try {
-          legs.set(key, await fetchLeg(waypoints[i - 1], waypoints[i]));
+          const ask = () => fetchLeg(waypoints[i - 1], waypoints[i]);
+          const leg = await ask().catch(async () => {
+            await new Promise((ok) => setTimeout(ok, 1500));
+            return ask();
+          });
+          legs.set(key, leg);
           if (!cancelled) setLoaded((n) => n + 1);
         } catch {
           offline = true;

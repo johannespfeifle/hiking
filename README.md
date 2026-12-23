@@ -51,6 +51,14 @@ What you choose opens in a sidebar between the menu and the map, and a second cl
 over the map instead. A route you are planning stays open next to everything else, even after a reload, until you save or
 cancel it. A page with unsaved text asks before it closes.
 
+## Ground
+
+With "Follow trails" on, the plan and the saved route show how much is path, gravel and asphalt, and which types of ways it uses.
+Routes prefer paths to gravel, and gravel to asphalt, if the way round is short. The line on the map has the same colors: blue for path, yellow for gravel, white for asphalt and pink where nothing is known. This
+comes from OpenStreetMap. Where nobody entered the surface, the type of way decides: a track counts as gravel, a road as asphalt
+and a trail as path. Routes saved before this existed show it after "Edit points" and
+saving again. Imported routes do not show it.
+
 ## Import from Google Maps
 
 Places > Import from Google Maps reads the ZIP of Google Takeout ("Saved" and "Maps (your places)"), or a CSV or JSON file out of

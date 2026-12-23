@@ -1,9 +1,19 @@
 export type LngLat = [number, number];
 
+/** What is under the feet. A path is a trail or other natural ground. */
+export type Ground = 'path' | 'gravel' | 'paved';
+export type WayType = 'trail' | 'mountain' | 'foot' | 'track' | 'minor' | 'road' | 'main';
+export interface Way {
+  ground: Ground;
+  type: WayType;
+}
+
 export interface Pt {
   lat: number;
   lng: number;
   ele: number | null;
+  /** What leads from the point before to this one, if known. */
+  way?: Way;
 }
 
 export interface PlaceList {

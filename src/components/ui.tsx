@@ -18,6 +18,9 @@ export const colors = {
   track: '#ff6b3d',
 };
 
+/** The route on the map and its legend. Also told apart by people who see colors differently. */
+export const groundColors = { path: colors.route, gravel: '#ffc53d', paved: '#e4e4e4', unknown: '#ff7ab8' };
+
 /** The web version has square corners. */
 export const corner = (radius: number) => (Platform.OS === 'web' ? 0 : radius);
 

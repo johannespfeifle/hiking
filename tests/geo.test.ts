@@ -7,7 +7,7 @@ test('distance: one degree of latitude is about 111.2 km', () => {
 });
 
 test('densify keeps corners and length, and limits the sample count', () => {
-  const pts = densify([[11, 47], [11.1, 47], [11.1, 47.1]]);
+  const pts = densify([[11, 47], [11.1, 47], [11.1, 47.1]].map(([lng, lat]) => ({ lng, lat, ele: null })));
   expect(pts.length).toBeLessThanOrEqual(503);
   expect(pts.some((p) => p.lng === 11.1 && p.lat === 47)).toBe(true);
   expect(pathLength(pts)).toBeCloseTo(distance({ lat: 47, lng: 11 }, { lat: 47, lng: 11.1 }) + 11119.5, -1);

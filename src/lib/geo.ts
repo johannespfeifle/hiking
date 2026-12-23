@@ -1,4 +1,4 @@
-import type { LngLat, Pt, TrackPoint } from './types';
+import type { Pt, TrackPoint } from './types';
 
 const R = 6371008.8;
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -18,10 +18,9 @@ export function pathLength(points: { lat: number; lng: number }[]): number {
 }
 
 /** Splits long legs so that heights can be read along the line, not only at its corners. */
-export function densify(waypoints: LngLat[], maxSamples = 500, minStep = 30): Pt[] {
-  const pts = waypoints.map(([lng, lat]) => ({ lng, lat, ele: null }));
+export function densify(pts: Pt[], maxSamples = 500, minStep = 30): Pt[] {
   const step = Math.max(minStep, pathLength(pts) / maxSamples);
-  const out: Pt[] = pts.slice(0, 1);
+  const out = pts.slice(0, 1);
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];
@@ -31,6 +30,7 @@ export function densify(waypoints: LngLat[], maxSamples = 500, minStep = 30): Pt
         lat: a.lat + ((b.lat - a.lat) * k) / n,
         lng: a.lng + ((b.lng - a.lng) * k) / n,
         ele: null,
+        ...(b.way && { way: b.way }),
       });
     }
   }

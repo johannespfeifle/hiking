@@ -1,42 +1,79 @@
-import type { LngLat } from './types';
+import { distance, pathLength } from './geo';
+import type { LngLat, Pt, Way } from './types';
+import { readWay } from './ways';
 
 /** The router found no walkable connection. Asking again would give the same answer. */
 export class NoPathError extends Error {}
 
 /** Leaves out paths above SAC grade T3 and all via ferratas. */
 const PROFILE = 'hiking-mountain';
+/** Paths before gravel before asphalt. Stronger values made some routes worse, with more road or a long way round. */
+const PREFER_PATHS = 3;
 
 export function routeUrl(from: LngLat, to: LngLat): string {
   const lonlats = [from, to].map((p) => p.map((v) => v.toFixed(6)).join(',')).join('|');
-  return `https://brouter.de/brouter?lonlats=${encodeURIComponent(lonlats)}&profile=${PROFILE}&alternativeidx=0&format=geojson`;
+  return `https://brouter.de/brouter?lonlats=${encodeURIComponent(lonlats)}&profile=${PROFILE}&alternativeidx=0&format=geojson&profile:path_preference=${PREFER_PATHS}`;
+}
+
+/** The ways along a route: each entry ends that many metres after the start. */
+function readWays(messages: unknown): { end: number; way: Way | null }[] {
+  if (!Array.isArray(messages) || !Array.isArray(messages[0])) return [];
+  const [names, ...rows] = messages as unknown[][];
+  const length = names.indexOf('Distance');
+  const tags = names.indexOf('WayTags');
+  if (length < 0 || tags < 0) return [];
+  let end = 0;
+  return rows.map((row) => ({ end: (end += Number(row[length]) || 0), way: readWay(String(row[tags])) }));
 }
 
 /** Reads an answer of the server. Errors arrive as plain text, not as JSON. */
-export function parseRoute(body: string): LngLat[] {
-  let coordinates: unknown;
+export function parseRoute(body: string): Pt[] {
+  let feature: { geometry?: { coordinates?: unknown }; properties?: { messages?: unknown } } | undefined;
   try {
-    coordinates = JSON.parse(body)?.features?.[0]?.geometry?.coordinates;
+    feature = JSON.parse(body)?.features?.[0];
   } catch {
+    // The server stops work when it is busy. Asking again helps.
+    if (body.includes('operation killed')) throw new Error('The router is busy');
     throw new NoPathError(body.trim().slice(0, 200) || 'Empty answer');
   }
+  const coordinates = feature?.geometry?.coordinates;
   if (!Array.isArray(coordinates) || coordinates.length === 0) throw new NoPathError('No route in the answer');
-  return coordinates.map(([lng, lat]) => {
+  const points = coordinates.map(([lng, lat]): Pt => {
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) throw new NoPathError('Unreadable route');
-    return [lng, lat];
+    return { lng, lat, ele: null };
+  });
+  const ways = readWays(feature?.properties?.messages);
+  if (ways.length === 0) return points;
+  // The server rounds and measures a little differently, so its lengths are fitted to the line.
+  const scale = ways[ways.length - 1].end / (pathLength(points) || 1);
+  let at = 0;
+  let next = 0;
+  return points.map((p, i) => {
+    if (i === 0) return p;
+    const step = distance(points[i - 1], p) * scale;
+    while (next < ways.length - 1 && ways[next].end < at + step / 2) next++;
+    at += step;
+    const { way } = ways[next];
+    return way ? { ...p, way } : p;
   });
 }
 
+const NEAR = 30; // metres
+
 /** Joins the sections of a route. Sections without a trail become straight lines. */
-export function joinLegs(waypoints: LngLat[], legs: (LngLat[] | null)[]): LngLat[] {
-  const path: LngLat[] = waypoints.slice(0, 1);
-  const add = (p: LngLat) => {
+export function joinLegs(waypoints: LngLat[], legs: (Pt[] | null)[]): Pt[] {
+  const spots = waypoints.map(([lng, lat]): Pt => ({ lng, lat, ele: null }));
+  const path = spots.slice(0, 1);
+  // The trail may start and end a few metres from the tapped points, so always connect them.
+  const add = (p: Pt, way = p.way) => {
     const last = path[path.length - 1];
-    if (last[0] !== p[0] || last[1] !== p[1]) path.push(p);
+    const d = distance(last, p);
+    if (last.lat !== p.lat || last.lng !== p.lng) path.push(way && (p.way || d <= NEAR) ? { ...p, way } : p);
   };
-  for (let i = 1; i < waypoints.length; i++) {
-    legs[i - 1]?.forEach(add);
-    // The trail may end a few metres from the tapped point, so always connect the two.
-    add(waypoints[i]);
+  for (let i = 1; i < spots.length; i++) {
+    const leg = legs[i - 1];
+    leg?.forEach((p, k) => add(p, k === 0 ? leg[1]?.way : p.way));
+    add(spots[i], leg?.[leg.length - 1].way);
   }
   return path;
 }

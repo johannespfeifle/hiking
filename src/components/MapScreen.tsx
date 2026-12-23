@@ -9,31 +9,45 @@ import { Camera, GeoJSONSource, Layer, Map as MapView, Marker, RasterSource, typ
 import { PlanPanel } from './PlanPanel';
 import { RecordPanel, RecordScreen } from './RecordPanel';
 import { closePages, SideTitle, WebMenu } from './WebMenu';
-import { attempt, Button, colors, corner, RoundButton, styles } from './ui';
+import { attempt, Button, colors, corner, groundColors, RoundButton, styles } from './ui';
 import { store, useStore } from '../data';
 import { dayPoints, tap } from '../lib/days';
 import { bounds, segments } from '../lib/geo';
-import type { Hike, TrackPoint } from '../lib/types';
+import type { Hike, Pt, TrackPoint } from '../lib/types';
+import { groundParts, wayLengths } from '../lib/ways';
 import { getMap, setMap, useMapState, type MapState } from '../services/mapState';
 import { isDim, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
 import { findPlace } from '../services/search';
 import { usePlannedRoute } from '../services/usePlannedRoute';
 import { useVisible } from '../services/useVisible';
 
-const lines = (parts: { lat: number; lng: number }[][]): GeoJSON.Feature => ({
-  type: 'Feature',
-  properties: {},
-  geometry: {
-    type: 'MultiLineString',
-    coordinates: parts.filter((p) => p.length > 1).map((p) => p.map((q) => [q.lng, q.lat])),
-  },
+type Line = { color: string; points: { lat: number; lng: number }[] };
+const lines = (parts: Line[]): GeoJSON.FeatureCollection => ({
+  type: 'FeatureCollection',
+  features: parts.filter((p) => p.points.length > 1).map(({ color, points }) => ({
+    type: 'Feature',
+    properties: { color },
+    geometry: { type: 'LineString', coordinates: points.map((q) => [q.lng, q.lat]) },
+  })),
 });
+const walked = (parts: Line['points'][]) => lines(parts.map((points) => ({ color: colors.track, points })));
 
-function RouteLine({ id, data, color }: { id: string; data: GeoJSON.Feature; color: string }) {
+/** Colored by the ground. If it is not known, as for imported routes, the days alternate between two colors. */
+const routeLines = (days: Pt[][], routing = false) =>
+  lines(
+    wayLengths(days)
+      ? groundParts(days).map(({ ground, points }) => ({
+          color: ground === 'unknown' && routing ? colors.route : groundColors[ground],
+          points,
+        }))
+      : days.map((points, i) => ({ color: i % 2 ? colors.routeAlternate : colors.route, points })),
+  );
+
+function RouteLine({ id, data }: { id: string; data: GeoJSON.FeatureCollection }) {
   return (
     <GeoJSONSource id={id} data={data}>
       <Layer id={`${id}-casing`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#000', 'line-width': 8 }} />
-      <Layer id={`${id}-line`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': color, 'line-width': 4.5 }} />
+      <Layer id={`${id}-line`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
     </GeoJSONSource>
   );
 }
@@ -46,10 +60,6 @@ const NO_TRACK: TrackPoint[] = [];
 const BUSY = ['/sync', '/import', '/transport'];
 const SIDEBAR = 400;
 const DRAFT = 'draftPlan';
-
-/** Days alternate between two colors. */
-const alternate = (days: { lat: number; lng: number }[][]) =>
-  [0, 1].map((rest) => lines(days.filter((_, i) => i % 2 === rest)));
 
 /** Places are small on an overview and grow while zooming in. */
 const iconSize = (zoom: number) => Math.min(22, Math.max(8, Math.round(zoom * 1.5 - 4)));
@@ -128,13 +138,13 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
     return past && { name: past.name, parts: segments(s.hikePoints(shown.id)) };
   }, shownKey);
 
-  const trackLine = useMemo(() => lines(segments(track)), [track]);
-  const shownLines = useMemo(() => alternate(shown?.type === 'hike' ? [] : (shownItem?.parts ?? [])), [shownItem, shown?.type]);
-  const pastLine = useMemo(() => lines(shown?.type === 'hike' ? (shownItem?.parts ?? []) : []), [shownItem, shown?.type]);
-  const planLines = useMemo(
-    () => alternate(planned.paths.map((day) => day.map(([lng, lat]) => ({ lng, lat })))),
-    [planned.paths],
+  const trackLine = useMemo(() => walked(segments(track)), [track]);
+  const shownLine = useMemo(
+    () => (shown?.type === 'hike' ? walked : routeLines)(shownItem?.parts ?? []),
+    [shownItem, shown?.type],
   );
+  const routing = planned.status === 'routing';
+  const planLine = useMemo(() => routeLines(planned.paths, routing), [planned.paths, routing]);
   const planDots = useMemo<GeoJSON.Feature>(
     () => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: plan?.waypoints ?? [] } }),
     [plan?.waypoints],
@@ -405,12 +415,9 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
           </RasterSource>
         );
       })}
-      {shownItem && <RouteLine id="past" data={pastLine} color={colors.track} />}
-      {shownItem && <RouteLine id="shown-even" data={shownLines[1]} color={colors.routeAlternate} />}
-      {shownItem && <RouteLine id="shown-odd" data={shownLines[0]} color={colors.route} />}
-      {hike && <RouteLine id="track" data={trackLine} color={colors.track} />}
-      {plan && <RouteLine id="plan-even" data={planLines[1]} color={colors.routeAlternate} />}
-      {plan && <RouteLine id="plan-odd" data={planLines[0]} color={colors.route} />}
+      {shownItem && <RouteLine id="shown" data={shownLine} />}
+      {hike && <RouteLine id="track" data={trackLine} />}
+      {plan && <RouteLine id="plan" data={planLine} />}
       {plan && (
         <GeoJSONSource id="plan-dots" data={planDots}>
           <Layer

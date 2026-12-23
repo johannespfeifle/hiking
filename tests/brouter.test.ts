@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest';
+import { densify } from '../src/lib/geo';
 import { joinLegs, NoPathError, parseRoute, routeUrl } from '../src/lib/brouter';
+import type { Ground, Way } from '../src/lib/types';
+import { groundParts, readWay, wayLengths } from '../src/lib/ways';
+
+const way = (ground: Ground): Way => ({ ground, type: 'trail' });
 
 // Same layout as FormatJson.java of the BRouter server writes it.
 const answer = `{
@@ -15,20 +20,88 @@ const answer = `{
 
 test('builds the request', () => {
   expect(routeUrl([11, 47], [11.1234567, 47.5])).toBe(
-    'https://brouter.de/brouter?lonlats=11.000000%2C47.000000%7C11.123457%2C47.500000&profile=hiking-mountain&alternativeidx=0&format=geojson',
+    'https://brouter.de/brouter?lonlats=11.000000%2C47.000000%7C11.123457%2C47.500000&profile=hiking-mountain&alternativeidx=0&format=geojson&profile:path_preference=3',
   );
 });
 
 test('reads routes, and treats plain text errors as "no path"', () => {
-  expect(parseRoute(answer)).toEqual([[11.0001, 47.0001], [11.001, 47.002]]);
+  expect(parseRoute(answer)).toEqual([{ lng: 11.0001, lat: 47.0001, ele: null }, { lng: 11.001, lat: 47.002, ele: null }]);
   for (const bad of ['target island detected for section 0', '', '{}', 'null', '{"features":[]}']) {
     expect(() => parseRoute(bad)).toThrow(NoPathError);
   }
+  // A busy server is not the same as "no path", which would never be asked again.
+  let error: unknown;
+  try {
+    parseRoute('operation killed by thread-priority-watchdog after 0 seconds');
+  } catch (e) {
+    error = e;
+  }
+  expect(error).toBeInstanceOf(Error);
+  expect(error).not.toBeInstanceOf(NoPathError);
 });
 
 test('joins sections, connects the tapped points and bridges gaps', () => {
-  expect(joinLegs([[0, 0], [1, 0], [2, 0]], [[[0, 0], [0.5, 1], [0.9, 0]], null])).toEqual([
-    [0, 0], [0.5, 1], [0.9, 0], [1, 0], [2, 0],
-  ]);
+  const leg = [[0, 0], [0.5, 1], [0.9, 0]].map(([lng, lat]) => ({ lng, lat, ele: null, way: way('path') }));
+  const joined = joinLegs([[0, 0], [1, 0], [2, 0]], [leg, null]);
+  expect(joined.map((p) => [p.lng, p.lat])).toEqual([[0, 0], [0.5, 1], [0.9, 0], [1, 0], [2, 0]]);
+  // A long way from the trail to the tapped point is not known, and neither is a straight line.
+  expect(joined.map((p) => p.way?.ground)).toEqual([undefined, 'path', 'path', undefined, undefined]);
   expect(joinLegs([], [])).toEqual([]);
 });
+
+test('a few metres next to the trail count as the trail', () => {
+  const leg = [[11.0001, 47], [11.01, 47], [11.02, 47]].map(([lng, lat], i) => ({ lng, lat, ele: null, ...(i && { way: way(i === 1 ? 'gravel' : 'path') }) }));
+  expect(joinLegs([[11, 47], [11.0202, 47]], [leg]).map((p) => p.way?.ground)).toEqual([undefined, 'gravel', 'gravel', 'path', 'path']);
+});
+
+test('reads the ground of each stretch', () => {
+  // About 76 m between two points. The server says 80, 160 and 70.
+  const body = JSON.stringify({
+    features: [{
+      properties: {
+        messages: [
+          ['Longitude', 'Latitude', 'Distance', 'WayTags'],
+          ['11001000', '47000000', '80', 'highway=residential surface=asphalt'],
+          ['11003000', '47000000', '160', 'reversedirection=yes highway=track tracktype=grade2'],
+          ['11004000', '47000000', '70', 'highway=path surface=ground sac_scale=mountain_hiking'],
+        ],
+      },
+      geometry: { coordinates: [11, 11.001, 11.002, 11.003, 11.004].map((lng) => [lng, 47, 500]) },
+    }],
+  });
+  const points = parseRoute(body);
+  expect(points.map((p) => p.way?.ground)).toEqual([undefined, 'paved', 'gravel', 'gravel', 'path']);
+  // The parts in between get the same ground, for heights and for the map.
+  const dense = densify(points);
+  expect(dense.length).toBeGreaterThan(points.length);
+  const lengths = wayLengths([dense])!;
+  expect(lengths.type.mountain).toBeCloseTo(lengths.ground.path, 6);
+  expect(lengths.ground.gravel / lengths.ground.paved).toBeCloseTo(2, 1);
+  expect(lengths.unknown).toBe(0);
+  expect(groundParts([dense]).map((p) => p.ground)).toEqual(['paved', 'gravel', 'path']);
+  expect(wayLengths([[{ lng: 0, lat: 0, ele: null }, { lng: 1, lat: 0, ele: null }]])).toBeNull();
+});
+
+test.each([
+  ['highway=path', 'trail path'],
+  ['highway=path surface=gravel sac_scale=hiking', 'trail path'],
+  ['highway=path surface=asphalt', 'trail paved'],
+  ['highway=path surface=compacted', 'trail gravel'],
+  ['reversedirection=yes highway=path sac_scale=alpine_hiking', 'mountain path'],
+  ['highway=footway', 'foot path'],
+  ['highway=footway footway=sidewalk', 'foot paved'],
+  ['highway=cycleway', 'foot paved'],
+  ['highway=track', 'track gravel'],
+  ['highway=track tracktype=grade1', 'track paved'],
+  ['highway=track tracktype=grade5', 'track path'],
+  ['highway=track surface=grass', 'track path'],
+  ['highway=unclassified', 'minor paved'],
+  ['highway=service surface=unpaved', 'minor gravel'],
+  ['highway=tertiary_link', 'road paved'],
+  ['highway=primary', 'main paved'],
+])('%s is %s', (tags, expected) => {
+  const { type, ground } = readWay(tags)!;
+  expect(`${type} ${ground}`).toBe(expected);
+});
+
+test('a ferry is no way to walk on', () => expect(readWay('route=ferry')).toBeNull());

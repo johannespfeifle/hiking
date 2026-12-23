@@ -10,6 +10,7 @@ import { setMap, type MapState } from '../services/mapState';
 import type { PlannedRoute } from '../services/usePlannedRoute';
 import { DayStrip } from './DayStrip';
 import { Button, OnOff, Stats, styles } from './ui';
+import { WaySummary } from './WaySummary';
 
 export function PlanPanel({ plan, route, followTrails }: {
   plan: NonNullable<MapState['plan']>;
@@ -65,6 +66,7 @@ export function PlanPanel({ plan, route, followTrails }: {
           {waypoints.length === 0 ? 'Tap the map where you want to start.' : 'Tap where you want to go next.'}
         </Text>
       )}
+      {enough && <WaySummary compact days={route.paths} routing={status === 'routing'} />}
       {dayEnded && <Text style={styles.small}>The day ends here. Tap the map to plan the next one.</Text>}
       {waypoints.length > 2 && overnight.length === 0 && (
         <Text style={styles.small}>More than one day? Tap any point to stay overnight there.</Text>
