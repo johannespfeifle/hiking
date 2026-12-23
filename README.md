@@ -46,8 +46,8 @@ camera. It plans, imports, exports and syncs, but does not record: browsers stop
 that browser under that address. Safari deletes it after 7 days without a visit unless the site is added to the Dock or home
 screen, so sync or export regularly.
 
-The map always fills the window. The menu floats at its bottom left: one line with Settings, Layers, the search and a circle
-that follows your location, and above it Places, Hikes and Plan. What you choose opens in a sidebar that is only as tall as its
+The map always fills the window. The menu floats at its bottom left in one line: Settings and Layers as icons, Places,
+Hikes, Plan, the search and a circle that follows your location. What you choose opens in a sidebar that is only as tall as its
 content, and a second click closes it again. On a narrow screen it lies above the menu. A route you are planning stays open next
 to everything else, even after a reload, until you save or cancel it. On a narrow screen it shrinks to one line meanwhile.
 A page with unsaved text asks before it closes.

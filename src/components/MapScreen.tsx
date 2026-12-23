@@ -59,8 +59,8 @@ const NO_TRACK: TrackPoint[] = [];
 
 /** Pages where work would be lost, so a click on a place does not leave them. */
 const BUSY = ['/sync', '/import', '/transport'];
-const SIDEBAR = 380;
-const MENU = 84;
+/** The width of the menu and the sidebar in the web version. */
+const SIDEBAR = 440;
 const DRAFT = 'draftPlan';
 
 /** Places are small on an overview and grow while zooming in. */
@@ -107,7 +107,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   const pageOpen = web && path !== '/';
   const { width, height } = useWindowDimensions();
   const wide = width >= 560;
-  const sidebar = Math.min(SIDEBAR, width * 0.45);
+  const sidebar = Math.min(SIDEBAR, width * 0.5);
   const insets = useSafeAreaInsets();
   const camera = useRef<CameraRef>(null);
   /** The next position after a tap on "follow" also zooms in. */
@@ -118,6 +118,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   const visible = useVisible();
   const [watched, setWatched] = useState<{ lat: number; lng: number } | null>(null);
   const [query, setQuery] = useState('');
+  const [typing, setTyping] = useState(false);
 
   const basemap = toBasemap(useStore((s) => s.getSetting('basemap')));
   const overlays = useStore((s) => (Object.keys(OVERLAYS) as Overlay[]).filter((key) => s.getSetting(overlaySetting(key)) === 'on'));
@@ -187,7 +188,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
         const padding = !web
           ? { top: 80, bottom: 260, left: 40, right: 40 }
           : wide
-            ? { top: 40, bottom: 80, left: sidebar + MENU + 60, right: 60 }
+            ? { top: 40, bottom: 80, left: sidebar + 50, right: 60 }
             : { top: 50, bottom: height * 0.5, left: 40, right: 60 };
         camera.current?.fitBounds(box, { padding, duration: 0 });
       }
@@ -503,12 +504,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
       <View style={styles.screen}>
         {map}
         <View style={local.over} pointerEvents="box-none">
-          <View style={[local.upper, wide ? { flexDirection: 'row' } : { flexDirection: 'column-reverse', alignItems: 'flex-start' }]} pointerEvents="box-none">
-            <View role="navigation" aria-label="Pages" style={[styles.card, { width: MENU, padding: 4 }]}>
-              <PageItem href="/places" label="Places" onOpen={closeLayers} />
-              <PageItem href="/hikes" label="Hikes" onOpen={closeLayers} />
-              <MenuItem label="Plan" active={!!plan} onPress={openPlan} />
-            </View>
+          <View style={local.upper} pointerEvents="box-none">
             <View style={[styles.card, wide ? { width: sidebar, maxHeight: '100%' } : local.sheet, empty && { display: 'none' }]}>
               {planning}
               {/* Stays mounted while closed, because it holds the navigation. */}
@@ -524,22 +520,33 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
               {details && <View key="details" style={local.part}>{details}</View>}
             </View>
           </View>
-          <View role="navigation" aria-label="Map" style={[styles.card, local.bar, { width: wide ? MENU + 12 + sidebar : '100%' }]}>
-            <PageItem href="/settings" label="Settings" onOpen={closeLayers} />
+          <View role="navigation" style={[styles.card, local.bar, { width: wide ? SIDEBAR : '100%' }]}>
+            <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeLayers} />
             <MenuItem
               label="Layers"
+              icon="layers-outline"
               active={layers}
               onPress={() => {
                 if (pageOpen) closePages();
                 setLayersOpen(!layers);
               }}
             />
+            {/* A narrow screen has no room for words next to what is typed. */}
+            {(wide || !typing) && (
+              <>
+                <PageItem href="/places" label="Places" small={!wide} onOpen={closeLayers} />
+                <PageItem href="/hikes" label="Hikes" small={!wide} onOpen={closeLayers} />
+                <MenuItem label="Plan" small={!wide} active={!!plan} onPress={openPlan} />
+              </>
+            )}
             <TextInput
               accessibilityLabel="Search the map"
               placeholder="Search"
               placeholderTextColor={colors.muted}
               value={query}
               onChangeText={setQuery}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
               onSubmitEditing={search}
               returnKeyType="search"
               selectTextOnFocus
@@ -574,9 +581,9 @@ const local = StyleSheet.create({
   bottom: { position: 'absolute', left: 12, right: 12, bottom: 12, gap: 12, maxWidth: 460 },
   /** In the web version, the menu and the sidebar float over the map and are only as tall as their content. */
   over: { position: 'absolute', top: 12, left: 12, right: 12, bottom: 12, gap: 12, alignItems: 'flex-start' },
-  upper: { flex: 1, width: '100%', gap: 12, alignItems: 'flex-end' },
+  upper: { flex: 1, width: '100%', justifyContent: 'flex-end' },
   /** Leaves a part of the map free on a narrow screen. */
-  sheet: { width: '100%', maxHeight: '62%' },
+  sheet: { width: '100%', maxHeight: '65%' },
   bar: { flexDirection: 'row', alignItems: 'center', padding: 4 },
   search: { flex: 1, minWidth: 0, height: CONTROL, marginHorizontal: 4, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
   part: { padding: 14, gap: 8 },
