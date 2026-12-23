@@ -4,22 +4,28 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text, TextInput } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArticlePanel } from './ArticlePanel';
 import { LayersPanel, MapChips, MapChoices } from './LayersPanel';
-import { Camera, GeoJSONSource, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
+import { Camera, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
 import { PlanPanel } from './PlanPanel';
 import { RecordPanel, RecordScreen } from './RecordPanel';
+import { ICON_SCALE, STOP_ICONS } from './stopIcons';
+import { StopPanel } from './StopPanel';
 import { closePages, LocateButton, MenuItem, PageItem, SideTitle } from './WebMenu';
 import { attempt, Button, colors, CONTROL, groundColors, RoundButton, Row, styles } from './ui';
 import { store, useStore } from '../data';
-import { dayPoints, tap, undo } from '../lib/days';
+import { dayPoints, tap, tappedPoint, undo } from '../lib/days';
 import { formatDistance } from '../lib/format';
-import { bounds, segments } from '../lib/geo';
+import { bounds, nearest, segments } from '../lib/geo';
+import { stopColors, type MapStop } from '../lib/stops';
 import type { Hike, Pt, TrackPoint } from '../lib/types';
 import { groundParts, wayLengths } from '../lib/ways';
 import { getMap, setMap, useMapState, type MapState } from '../services/mapState';
 import { isDim, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
 import { findPlace } from '../services/search';
+import { useArticles, useWikipediaSetting } from '../services/useArticles';
 import { usePlannedRoute } from '../services/usePlannedRoute';
+import { useDepartures, useStops, useStopsSetting } from '../services/useStops';
 import { useVisible } from '../services/useVisible';
 
 type Line = { color: string; points: { lat: number; lng: number }[] };
@@ -122,6 +128,11 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
 
   const basemap = toBasemap(useStore((s) => s.getSetting('basemap')));
   const overlays = useStore((s) => (Object.keys(OVERLAYS) as Overlay[]).filter((key) => s.getSetting(overlaySetting(key)) === 'on'));
+  const wikipedia = useWikipediaSetting();
+  const { articles, hint: articlesHint, look: lookForArticles } = useArticles(wikipedia.on ? wikipedia.language : null);
+  const showsStops = useStopsSetting();
+  const { stops, hint: stopsHint, look: lookForStops } = useStops(showsStops);
+  const hint = [articlesHint, stopsHint].filter(Boolean).join('\n');
   const [layersOpen, setLayersOpen] = useState(false);
   /** Only the map and a small bar, to plan with the whole map in view. */
   const [bare, setBare] = useState(false);
@@ -155,6 +166,27 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
     () => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: plan?.waypoints ?? [] } }),
     [plan?.waypoints],
   );
+  const articleDots = useMemo<GeoJSON.Feature>(
+    () => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: articles.map((a) => [a.lng, a.lat]) } }),
+    [articles],
+  );
+
+  const stopIcons = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: stops.map((s) => ({ type: 'Feature', properties: { kind: s.kind }, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } })),
+    }),
+    [stops],
+  );
+  const stop = candidate?.stop ?? null;
+  const { lines: departures, problem: noDepartures, tracks } = useDepartures(stop, visible);
+  /** One line of the stop that is shown alone. */
+  const [chosen, setChosen] = useState<{ stop: MapStop; line: string } | null>(null);
+  const chosenLine = chosen?.stop === stop ? (chosen?.line ?? null) : null;
+  const stopLines = useMemo(() => {
+    const ways = [...(tracks ?? [])].flatMap(([line, parts]) => (!chosenLine || line === chosenLine ? parts : []));
+    return lines(ways.map(({ kind, points }) => ({ color: stopColors[kind], points })));
+  }, [tracks, chosenLine]);
 
   const recording = hike?.status === 'recording';
 
@@ -278,8 +310,21 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   };
   const pressMap = ([lng, lat]: LngLat) => {
     Keyboard.dismiss();
-    const current = getMap().plan;
-    if (current) tapPlan([lng, lat]);
+    const { plan: current, candidate: open } = getMap();
+    const zoom = lastView?.zoom ?? 14;
+    const spots = [
+      ...stops.map((s) => ({ lat: s.lat, lng: s.lng, name: s.name, stop: s })),
+      ...articles.map((a) => ({ lat: a.lat, lng: a.lng, name: a.title, article: a })),
+    ];
+    const spot = spots[nearest(spots, [lng, lat], zoom)];
+    // Points of the plan come first, since they can be at the same spot.
+    if (spot && !(current && tappedPoint(current, [lng, lat], zoom) > 0)) {
+      // A page that is hidden while planning stays as it is.
+      if (!(bare && current) && !leavePage()) return;
+      setLayersOpen(false);
+      setMap({ selectedPlace: null, candidate: spot });
+      // On the phone its panel covers the plan, so a tap next to it only closes it.
+    } else if (current && (web || !open)) tapPlan([lng, lat]);
     // In the web version nothing closes by clicking next to it.
     else if (!web) {
       setMap({ selectedPlace: null, candidate: null });
@@ -332,12 +377,45 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
       icon="chevron-down"
       onPress={() => {
         setLayersOpen(false);
+        setMap({ candidate: null });
         setBare(true);
       }}
     />
   );
+  const addToPlan = () => {
+    if (!candidate) return;
+    startPlan();
+    const current = getMap().plan!;
+    setMap({ plan: { ...current, waypoints: [...current.waypoints, [candidate.lng, candidate.lat]] }, candidate: null });
+  };
+  /** What is known about the spot from Wikipedia or a timetable. */
+  let about: ReactNode = null;
+  if (candidate && (candidate.article || stop)) {
+    const buttons = (
+      <>
+        {plan ? <Button title="Add to route" onPress={addToPlan} /> : <Button title="Save place" onPress={saveCandidate} />}
+        <Button title="Close" onPress={() => setMap({ candidate: null })} />
+      </>
+    );
+    about = stop ? (
+      <StopPanel
+        stop={stop}
+        lines={departures}
+        problem={noDepartures}
+        chosen={chosenLine}
+        onChoose={(line) => setChosen(line === null ? null : { stop, line })}
+      >
+        {!plan && !hike && <Button title="Plan from here" kind="primary" onPress={addToPlan} />}
+        {buttons}
+      </StopPanel>
+    ) : (
+      <ArticlePanel article={candidate.article!}>{buttons}</ArticlePanel>
+    );
+  }
   let panel: ReactNode = null;
   if (layersOpen && !web) panel = <LayersPanel onClose={() => setLayersOpen(false)} />;
+  // The web version has room for the plan and this.
+  else if (about && !(web && plan)) panel = about;
   else if (plan) panel = <PlanPanel plan={plan} route={planned} followTrails={followTrails} corner={web && !wide && hide} />;
   else if (candidate) {
     panel = (
@@ -415,8 +493,11 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
         if (getMap().follow) setMap({ follow: false });
       }}
       onRegionDidChange={(e) => {
-        lastView = { center: e.nativeEvent.center, zoom: e.nativeEvent.zoom };
-        setIcon(iconSize(e.nativeEvent.zoom));
+        const { center, zoom, bounds: box } = e.nativeEvent;
+        lastView = { center, zoom };
+        setIcon(iconSize(zoom));
+        lookForArticles(box, zoom);
+        lookForStops(box, zoom);
       }}
       // On the phone the size changes only after zooming, because this would wake the app for every frame.
       {...(web && { onRegionIsChanging: (e: { nativeEvent: { zoom: number } }) => setIcon(iconSize(e.nativeEvent.zoom)) })}
@@ -434,9 +515,33 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
           </RasterSource>
         );
       })}
+      {/* Below the route, and always there, because new layers go on top. */}
+      <GeoJSONSource id="stop-lines" data={stopLines}>
+        <Layer id="stop-lines-edge" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#fff', 'line-width': 6 }} />
+        <Layer id="stop-lines" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3.5 }} />
+      </GeoJSONSource>
       {shownItem && <RouteLine id="shown" data={shownLine} />}
       {hike && <RouteLine id="track" data={trackLine} />}
       {plan && <RouteLine id="plan" data={planLine} />}
+      {wikipedia.on && (
+        <GeoJSONSource id="articles" data={articleDots}>
+          <Layer
+            id="articles"
+            type="circle"
+            paint={{ 'circle-radius': 7, 'circle-color': colors.article, 'circle-stroke-color': '#000', 'circle-stroke-width': 3 }}
+          />
+        </GeoJSONSource>
+      )}
+      {showsStops && <Images images={STOP_ICONS} />}
+      {showsStops && (
+        <GeoJSONSource id="stops" data={stopIcons}>
+          <Layer
+            id="stops"
+            type="symbol"
+            layout={{ 'icon-image': ['get', 'kind'], 'icon-size': ICON_SCALE, 'icon-allow-overlap': true, 'icon-ignore-placement': true }}
+          />
+        </GeoJSONSource>
+      )}
       {plan && (
         <GeoJSONSource id="plan-dots" data={planDots}>
           <Layer
@@ -480,7 +585,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
       ))}
       {candidate && (
         <Marker id="candidate" lngLat={[candidate.lng, candidate.lat]}>
-          <View style={local.candidate} />
+          <View style={stop ? local.stop : local.candidate} />
         </Marker>
       )}
       {me && (
@@ -498,12 +603,13 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
     const openPlan = () => {
       if (pageOpen) closePages();
       setLayersOpen(false);
+      setMap({ candidate: null });
       startPlan();
     };
     // The plan stays, whatever else is open. On a narrow screen there is only room for one line of it.
     const planning =
       plan && !hidden &&
-      (!wide && (pageOpen || layers) ? (
+      (!wide && (pageOpen || layers || about) ? (
         <Row title="Plan a route" detail={formatDistance(planned.measured.distance)} onPress={openPlan} />
       ) : (
         <ScrollView key="plan" style={local.plan} contentContainerStyle={local.part}>
@@ -511,7 +617,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
           {panel}
         </ScrollView>
       ));
-    const details = !plan && !pageOpen && !layers && panel;
+    const details = !pagesShown && !layers && (plan ? about : panel);
     const empty = !planning && !pagesShown && !layers && !details;
     const closeLayers = () => setLayersOpen(false);
     const layersItem = (
@@ -530,6 +636,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
         {map}
         <View style={local.over} pointerEvents="box-none">
           <View style={local.upper} pointerEvents="box-none">
+            {hint && !details && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
             <View style={[styles.card, wide ? { width: sidebar, maxHeight: '100%' } : local.sheet, empty && { display: 'none' }]}>
               {planning}
               {/* Stays mounted while closed, because it holds the navigation. */}
@@ -603,6 +710,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
           />
           <RoundButton icon={turning ? 'compass' : 'locate'} label="Follow my location" active={follow} onPress={locate} />
         </View>
+        {hint && !layersOpen && !candidate && <Text style={[styles.small, local.hint]}>{hint}</Text>}
         <View style={local.panel}>{panel}</View>
       </View>
     </KeyboardAvoidingView>
@@ -613,7 +721,7 @@ const local = StyleSheet.create({
   bottom: { position: 'absolute', left: 12, right: 12, bottom: 12, gap: 12, maxWidth: 460 },
   /** In the web version, the menu and the sidebar float over the map and are only as tall as their content. */
   over: { position: 'absolute', top: 12, left: 12, right: 12, bottom: 12, gap: 12, alignItems: 'flex-start' },
-  upper: { flex: 1, width: '100%', justifyContent: 'flex-end' },
+  upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
   /** Leaves a part of the map free on a narrow screen. */
   sheet: { width: '100%', maxHeight: '65%' },
   bar: { flexDirection: 'row', alignItems: 'center', padding: 4 },
@@ -624,10 +732,13 @@ const local = StyleSheet.create({
   /** useFit sets the height to that of the page. */
   pages: { height: 600, minHeight: 200, flexShrink: 1000, overflow: 'hidden' },
   tools: { alignSelf: 'flex-end', gap: 10 },
+  hint: { alignSelf: 'flex-start', backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
   panel: { backgroundColor: colors.background, borderRadius: 16, padding: 14 },
   /** Larger than the icon, so that it is easy to hit. */
   pin: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   me: { width: 20, height: 20, borderRadius: 10, borderWidth: 3, borderColor: '#fff', backgroundColor: '#1a73e8' },
   night: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#000', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  /** A frame around its symbol. */
+  stop: { width: 34, height: 34, borderRadius: 11, borderWidth: 4, borderColor: '#000' },
   candidate: { width: 20, height: 20, borderRadius: 10, borderWidth: 4, borderColor: '#fff', backgroundColor: '#000' },
 });

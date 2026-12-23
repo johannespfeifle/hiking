@@ -1,4 +1,4 @@
-import { climb, distance, pathLength } from './geo';
+import { climb, nearest, pathLength } from './geo';
 import type { Day, LngLat, Pt } from './types';
 
 /** Cuts a list at the overnight stops. A stop belongs to both days, as end and as start. */
@@ -66,21 +66,12 @@ export function undo(plan: PlanPoints): PlanPoints {
   return { waypoints: plan.waypoints.slice(0, -1), overnight: plan.overnight };
 }
 
-const FINGER = 22; // screen points
-
 /** A tap on an existing point starts or ends a night there. Any other tap adds a point. */
 export function tap(plan: PlanPoints, at: LngLat, zoom: number): PlanPoints {
-  const [lng, lat] = at;
-  const metresPerPoint = (78271.517 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
-  let best = -1;
-  let bestDistance = FINGER * metresPerPoint;
-  // The start is left out, so that tapping it closes a loop.
-  for (let i = 1; i < plan.waypoints.length; i++) {
-    const d = distance({ lng: plan.waypoints[i][0], lat: plan.waypoints[i][1] }, { lng, lat });
-    if (d <= bestDistance) {
-      best = i;
-      bestDistance = d;
-    }
-  }
-  return best > 0 ? toggleOvernight(plan, best) : { ...plan, waypoints: [...plan.waypoints, at] };
+  const hit = tappedPoint(plan, at, zoom);
+  return hit > 0 ? toggleOvernight(plan, hit) : { ...plan, waypoints: [...plan.waypoints, at] };
 }
+
+/** The point of the plan under a finger, or -1. The start is left out, so that tapping it closes a loop. */
+export const tappedPoint = (plan: PlanPoints, at: LngLat, zoom: number): number =>
+  nearest(plan.waypoints.map(([lng, lat], i) => (i === 0 ? null : { lng, lat })), at, zoom);
