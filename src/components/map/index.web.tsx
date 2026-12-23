@@ -34,6 +34,7 @@ interface MapProps {
   onPress?: (e: PointEvent) => void;
   onLongPress?: (e: PointEvent) => void;
   onRegionWillChange?: (e: { nativeEvent: { userInteraction: boolean } }) => void;
+  onRegionIsChanging?: (e: { nativeEvent: { zoom: number } }) => void;
   onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number } }) => void;
   onDidFinishLoadingMap?: () => void;
   children?: ReactNode;
@@ -61,6 +62,7 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
     map.on('style.load', () => setState((s) => ({ map, version: (s?.version ?? 0) + 1 })));
     map.once('load', () => latest.current.onDidFinishLoadingMap?.());
     map.on('movestart', (e) => latest.current.onRegionWillChange?.({ nativeEvent: { userInteraction: !!e.originalEvent } }));
+    map.on('zoom', () => latest.current.onRegionIsChanging?.({ nativeEvent: { zoom: map.getZoom() } }));
     map.on('moveend', () => {
       const { lng, lat } = map.getCenter();
       start = { center: [lng, lat], zoom: map.getZoom() };
@@ -117,6 +119,8 @@ export function Camera({ ref }: { ref?: Ref<CameraRef>; initialViewState?: unkno
     jumpTo: (o) => void map.jumpTo(o),
     fitBounds: ([w, s, e, n], o) => {
       const box = map.getContainer().getBoundingClientRect();
+      // The sidebar may have opened or closed just now.
+      map.resize();
       // The padding is made for a phone. In a small window it must not be larger than the map.
       const padding = box.height > 420 ? o.padding : 20;
       map.fitBounds([[w, s], [e, n]] as LngLatBoundsLike, { ...o, padding, maxZoom: w === e && s === n ? 14 : 16 });

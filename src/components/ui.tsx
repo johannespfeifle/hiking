@@ -18,6 +18,9 @@ export const colors = {
   track: '#ff6b3d',
 };
 
+/** The web version has square corners. */
+export const corner = (radius: number) => (Platform.OS === 'web' ? 0 : radius);
+
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 type ButtonProps = {
@@ -187,7 +190,7 @@ export const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44,
-    paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
+    paddingHorizontal: 14, borderRadius: corner(10), borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
   },
   buttonText: { fontSize: 16, fontWeight: '700', color: colors.text },
   round: {
@@ -196,7 +199,7 @@ export const styles = StyleSheet.create({
   },
   label: { fontSize: 14, fontWeight: '700', color: colors.muted },
   input: {
-    minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
+    minHeight: 44, borderRadius: corner(10), borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
     paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text,
   },
   stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10 },

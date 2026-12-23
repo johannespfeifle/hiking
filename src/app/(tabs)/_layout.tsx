@@ -5,7 +5,7 @@ import { useRef } from 'react';
 import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font } from '../../components/Text';
-import { CloseButton } from '../../components/WebBar';
+import { CloseButton } from '../../components/WebMenu';
 import { attempt, colors, type IconName } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { getMap, setMap } from '../../services/mapState';
@@ -16,7 +16,7 @@ const icon = (name: IconName) =>
     return <Ionicons name={name} size={size} color={color as string} />;
   };
 
-/** The web version has one bar above the map instead. */
+/** The web version has a menu at the left edge instead. */
 const WEB = Platform.OS === 'web';
 
 export default function TabLayout() {

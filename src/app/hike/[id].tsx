@@ -8,6 +8,7 @@ import { store, useStore } from '../../data';
 import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
 import { shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
+import { useUnsaved } from '../../services/useUnsaved';
 
 export default function HikeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -16,10 +17,12 @@ export default function HikeScreen() {
   const [name, setName] = useState(hike?.name ?? '');
   const [note, setNote] = useState(hike?.note ?? '');
 
+  const changed = !!hike && (name.trim() !== hike.name || note.trim() !== hike.note);
+  const release = useUnsaved(changed);
+
   if (!hike) return <Empty title="Hike not found" text="It may have been deleted." />;
 
   const hours = hike.movingMs / 3600000;
-  const changed = name.trim() !== hike.name || note.trim() !== hike.note;
   const battery = formatBattery(hike.batteryStart, hike.batteryEnd, (hike.endedAt ?? hike.startedAt) - hike.startedAt);
   const show = () => {
     setMap({ shown: { type: 'hike', id }, selectedPlace: null, focus: points });
@@ -61,6 +64,7 @@ export default function HikeScreen() {
         onPress={() =>
           confirmDelete('this hike', () => {
             if (getMap().shown?.id === id) setMap({ shown: null });
+            release();
             router.back();
             store.deleteHike(id);
           })

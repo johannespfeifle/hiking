@@ -46,8 +46,10 @@ camera. It plans, imports, exports and syncs, but does not record: browsers stop
 that browser under that address. Safari deletes it after 7 days without a visit unless the site is added to the Dock or home
 screen, so sync or export regularly.
 
-The map always stays open. One line below it holds everything: Hikes, Places, Settings, search, Plan, Layers and Locate. Pages
-open on top of the map, and a second click or a click on the free map closes a list again.
+The map always stays open. A menu at the left edge holds everything: Search, Plan, Layers, Locate, Hikes, Places and Settings.
+What you choose opens in a sidebar between the menu and the map, and a second click closes it again. In a narrow window it lies
+over the map instead. A route you are planning stays open next to everything else, even after a reload, until you save or
+cancel it. A page with unsaved text asks before it closes.
 
 ## Import from Google Maps
 

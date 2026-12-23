@@ -2,15 +2,16 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../../components/Text';
-import { attempt, Button, colors, confirmDelete, Empty, Field, styles } from '../../components/ui';
+import { attempt, Button, colors, confirmDelete, corner, Empty, Field, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { deletePhoto, deletePlace, pickPhotos } from '../../services/files';
 import { usePhotoUri } from '../../services/disk';
 import { setMap } from '../../services/mapState';
+import { useUnsaved } from '../../services/useUnsaved';
 
 function Thumbnail({ file }: { file: string }) {
   const uri = usePhotoUri(file);
-  return <Image source={uri ? { uri } : undefined} style={{ width: 104, height: 104, borderRadius: 8, backgroundColor: colors.line }} />;
+  return <Image source={uri ? { uri } : undefined} style={{ width: 104, height: 104, borderRadius: corner(8), backgroundColor: colors.line }} />;
 }
 
 /** Shows a saved place, or a new one at ?lat&lng when the id is "new". */
@@ -28,11 +29,14 @@ export default function PlaceScreen() {
   const [note, setNote] = useState(place?.note ?? '');
   const [listId, setListId] = useState(place?.listId || lists[0].id);
 
+  const release = useUnsaved(!!place && (name !== place.name || note !== place.note || (!isNew && listId !== place.listId)));
+
   if (!place) return <Empty title="Place not found" text="It may have been deleted." />;
 
   const save = () => {
     const id = store.savePlace({ ...place, listId, name: name.trim() || 'Unnamed place', note: note.trim() });
     setMap({ selectedPlace: id, candidate: null });
+    release();
     router.back();
   };
   const directions = () =>
@@ -94,6 +98,7 @@ export default function PlaceScreen() {
               onPress={() =>
                 confirmDelete('this place', () => {
                   setMap({ selectedPlace: null });
+                  release();
                   router.back();
                   deletePlace(params.id);
                 })

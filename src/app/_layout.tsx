@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { font } from '../components/Text';
 import { WebMap } from '../components/MapScreen';
-import { CloseButton } from '../components/WebBar';
+import { CloseButton } from '../components/WebMenu';
 import { colors } from '../components/ui';
 import { recoverHike } from '../services/recording';
 

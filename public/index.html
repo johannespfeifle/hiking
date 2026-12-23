@@ -12,6 +12,8 @@
       body { overflow: hidden; }
       #root { display: flex; }
       .maplibregl-ctrl { filter: invert(1); }
+      /* Square corners, like everything else. */
+      .maplibregl-ctrl, .maplibregl-ctrl button, .maplibregl-ctrl summary, div:has(> [role='switch']) > div { border-radius: 0 !important; }
     </style>
   </head>
   <body>

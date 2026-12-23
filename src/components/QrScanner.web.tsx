@@ -41,5 +41,5 @@ export function QrScanner({ onCode }: { onCode: (text: string) => void }) {
     return stop;
   }, []);
   if (problem) return <Text style={styles.text}>The camera cannot be used here. Paste the code below instead.</Text>;
-  return <video ref={video} muted playsInline style={{ width: '100%', height: 300, objectFit: 'cover', borderRadius: 10 }} />;
+  return <video ref={video} muted playsInline style={{ width: '100%', height: 300, objectFit: 'cover' }} />;
 }

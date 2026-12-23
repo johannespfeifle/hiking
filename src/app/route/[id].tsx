@@ -22,6 +22,7 @@ import { allowNotifications } from '../../services/notify';
 import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/offlineMaps';
 import { canRecord, startHike, updateGps } from '../../services/recording';
 import { getJson } from '../../services/request';
+import { useUnsaved } from '../../services/useUnsaved';
 
 /** Records a hike and guides along the route. */
 const walk = (target: Target) =>
@@ -120,10 +121,12 @@ export default function RouteScreen() {
   const [note, setNote] = useState(route?.note ?? '');
   const [loading, setLoading] = useState(false);
 
+  const changed = !!route && (name.trim() !== route.name || note.trim() !== route.note);
+  const release = useUnsaved(changed);
+
   if (!route) return <Empty title="Route not found" text="It may have been deleted." />;
 
   const saveText = () => store.saveRoute({ ...route, name: name.trim() || route.name, note: note.trim() });
-  const changed = name.trim() !== route.name || note.trim() !== route.note;
 
   const loadHeights = async () => {
     setLoading(true);
@@ -205,6 +208,7 @@ export default function RouteScreen() {
         onPress={() =>
           confirmDelete('this route', () => {
             if (getMap().shown?.id === id) setMap({ shown: null });
+            release();
             router.back();
             store.deleteRoute(id);
             removeMap(id).catch((e) => console.warn('Saved map:', e));

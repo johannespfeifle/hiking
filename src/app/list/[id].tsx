@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { Text } from '../../components/Text';
-import { Button, confirmDelete, Empty, Field, styles } from '../../components/ui';
+import { Button, confirmDelete, corner, Empty, Field, styles } from '../../components/ui';
 import { store } from '../../data';
+import { useUnsaved } from '../../services/useUnsaved';
 
 const EMOJI = ['❤️', '🚩', '⭐️', '⛰️', '🛖', '⛺️', '💧', '🌲', '🍽️', '🏖️', '🏛️', '📷', '🚗', '🛏️'];
 const COLORS = ['#d64545', '#2f7d4f', '#c98a1b', '#1f5fbf', '#7a4bb5', '#0f8a8a', '#5f6b64'];
@@ -17,16 +18,21 @@ export default function ListScreen() {
   const [emoji, setEmoji] = useState(list?.emoji ?? '');
   const [color, setColor] = useState(list?.color ?? '');
 
+  const release = useUnsaved(!!list && (name !== list.name || emoji !== list.emoji || color !== list.color));
+
   if (!list) return <Empty title="List not found" text="It may have been deleted." />;
 
   const save = () => {
     store.saveList({ id: isNew ? undefined : id, name: name.trim() || 'Unnamed list', emoji, color });
+    release();
     router.back();
   };
   const remove = () =>
     confirmDelete('this list', () => {
-      if (store.deleteList(id)) router.back();
-      else Alert.alert('List not deleted', 'Move or delete its places first. The last list always stays.');
+      if (store.deleteList(id)) {
+        release();
+        router.back();
+      } else Alert.alert('List not deleted', 'Move or delete its places first. The last list always stays.');
     });
 
   return (
@@ -56,7 +62,7 @@ export default function ListScreen() {
             accessibilityLabel={`Color ${i + 1}`}
             accessibilityState={{ checked: c === color }}
             onPress={() => setColor(c)}
-            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: '#fff' }}
+            style={{ width: 44, height: 44, borderRadius: corner(22), backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: '#fff' }}
           />
         ))}
       </View>
