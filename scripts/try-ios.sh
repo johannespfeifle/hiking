@@ -38,8 +38,28 @@ tap() {
   fi
 }
 picture() { step "waitForAnimationToEnd: { timeout: ${2:-1500} }"; step "takeScreenshot: '$1'"; }
+# Writes each step as it happens. If one takes forever, it shows what the app does meanwhile and goes on.
 tapAll() {
-  (cd "$out" && maestro --device "$phone" test "$flow" 2>&1 | grep -vE '^ *$' | tail -"${1:-150}")
+  local log=$out/steps.txt waited=0 pid follow app_pid
+  : > "$log"
+  (cd "$out" && exec maestro --device "$phone" test "$flow") > "$log" 2>&1 &
+  pid=$!
+  tail -f "$log" | while IFS= read -r line; do [ -n "${line// /}" ] && echo "$(date +%T) $line"; done &
+  follow=$!
+  while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt "${LIMIT:-1200}" ]; do sleep 5; waited=$((waited + 5)); done
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "##[error]Still busy after $waited seconds, stopped."
+    app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
+    if [ -n "$app_pid" ]; then
+      ps -o %cpu=,time=,state= -p "$app_pid"
+      sample "$app_pid" 3 2>/dev/null | sed -n '/Call graph/,/Binary Images/p' | cut -c1-200 | head -120
+    fi
+    show stuck
+    pkill -P "$pid"; kill "$pid" 2>/dev/null; pkill -f maestro.cli
+    failed=1
+  fi
+  sleep 1
+  kill "$follow" 2>/dev/null; pkill -f "tail -f $log"
   find ~/.maestro/tests -name 'look-*.png' -exec cp {} "$out/" \; # Where newer versions put them.
   for file in "$out"/look-*.png; do [ -f "$file" ] && show "$(basename "$file" .png)"; done
 }
@@ -52,7 +72,7 @@ errors() {
 running() { pgrep -f 'HikingApp.app/HikingApp' > /dev/null; }
 # Fails the test if the app is no longer there, with what it said last.
 alive() {
-  running && return
+  if running; then return "${failed:-0}"; fi
   echo '##[error]The app closed by itself.'
   xcrun simctl spawn "$phone" log show --style compact --last 20m --predicate "process == 'HikingApp' AND eventMessage CONTAINS 'Unhandled JS'" 2>/dev/null | tail -5
   exit 1
@@ -117,7 +137,7 @@ if [ "$test" = look ]; then
   tapAll
   errors 15m
   alive
-  exit
+  exit $?
 fi
 tap Record 'Show the recording'
 tapAll
