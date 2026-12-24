@@ -103,17 +103,23 @@ const raster = (id: string, dim: boolean, zooms: { minzoom?: number; maxzoom?: n
   paint: { 'raster-brightness-max': dim ? BRIGHTNESS : 1, 'raster-fade-duration': 0 },
 });
 
+/** The photos of the world are very dark, twice as much as those of the countries. */
+const world = (id: string, dim: boolean, zooms?: { maxzoom: number }): RasterLayerSpecification => {
+  const layer = raster(id, dim, zooms);
+  return dim ? layer : { ...layer, paint: { ...layer.paint, 'raster-brightness-min': 0.2, 'raster-saturation': 0.25 } };
+};
+
 /** At any zoom only one of the two sources is visible, so only that one is loaded. */
 function satelliteStyle(area: PhotoArea | null, dim: boolean): StyleSpecification {
-  const world = { ...WORLD, type: 'raster', tileSize: 256 } as const;
-  if (!area) return { version: 8, sources: { base: { ...world, maxzoom: WORLD_ZOOM } }, layers: [background(dim), raster('base', dim)] };
+  const source = { ...WORLD, type: 'raster', tileSize: 256 } as const;
+  if (!area) return { version: 8, sources: { base: { ...source, maxzoom: WORLD_ZOOM } }, layers: [background(dim), world('base', dim)] };
   return {
     version: 8,
     sources: {
-      far: { ...world, maxzoom: SHARP_ZOOM },
+      far: { ...source, maxzoom: SHARP_ZOOM },
       base: { ...COUNTRY[area], type: 'raster', tileSize: 256, minzoom: SHARP_ZOOM, maxzoom: 18 },
     },
-    layers: [background(dim), raster('far', dim, { maxzoom: SHARP_ZOOM }), raster('base', dim, { minzoom: SHARP_ZOOM })],
+    layers: [background(dim), world('far', dim, { maxzoom: SHARP_ZOOM }), raster('base', dim, { minzoom: SHARP_ZOOM })],
   };
 }
 
