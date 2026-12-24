@@ -1,10 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, View } from 'react-native';
 import { Page } from '../components/Page';
 import { Text } from '../components/Text';
-import { attempt, Button, Choice, colors, Empty, Field, styles, Tab } from '../components/ui';
+import { attempt, Button, Choice, colors, Empty, Field, Icon, styles, Tab } from '../components/ui';
 import { store, useStore } from '../data';
 import { dayPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatTime } from '../lib/format';
@@ -186,7 +185,7 @@ function ConnectionRow({ connection: c }: { connection: Connection }) {
             {formatDuration(c.arrival - c.departure)}, {rides.map((l) => l.line).join(', ')}
           </Text>
         </View>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
       </Pressable>
       {open && c.legs.map((l, i) => (
         <Text key={i} style={styles.text}>

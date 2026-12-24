@@ -60,8 +60,6 @@ if [ "$test" = look ]; then
   tap Settings 'Satellite.*'
   picture look-01-settings
   tap 'Satellite.*'
-  scroll 'Swiss trails.*'
-  tap 'Swiss trails.*'
   tap Close
   picture look-02-satellite 8000
   tap Settings 'OpenTopoMap.*'
@@ -77,7 +75,8 @@ if [ "$test" = look ]; then
   picture look-05-plan 6000
   tap 'Hide all windows' 'Show all windows'
   tap Layers 'Swiss trails.*'
-  picture look-06-plan-layers
+  tap 'Swiss trails'
+  picture look-06-plan-layers 5000
   tap 'Show all windows' 'Save route'
   tap 'Save route' 'Show on map'
   picture look-07-route
@@ -95,17 +94,18 @@ if [ "$test" = look ]; then
   picture look-12-finish
   step "tapOn: { text: Finish, below: 'Finish this hike.*', optional: true }"
   picture look-13-finished
-  tap Places 'New list'
+  tap Places 'Been there'
   picture look-14-places
+  scroll 'New list'
   tap 'New list' Name
   step "tapOn: { text: Name, optional: true }"
-  picture look-15-keyboard
+  picture look-15-keyboard 6000
   tap Close
   tap Hikes Walked
   picture look-16-hikes
   tap Close
   tap 'Search the map'
-  picture look-17-search
+  picture look-17-search 6000
   tapAll
   errors 15m
   exit

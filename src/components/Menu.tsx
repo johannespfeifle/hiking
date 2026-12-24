@@ -1,9 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
-import { colors, CONTROL, styles, type IconName } from './ui';
+import { colors, CONTROL, Icon, styles, type IconName } from './ui';
 
 const SQUARE = Platform.OS === 'web' ? CONTROL : 38;
 /** From a symbol to the edge of what can be tapped. */
@@ -15,7 +14,7 @@ export const closePages = () => router.dismissTo('/');
 export function CloseButton({ onPress = closePages }: { onPress?: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onPress} style={local.square}>
-      <Ionicons name="close" size={20} color={colors.text} />
+      <Icon name="close" size={20} color={colors.text} />
     </Pressable>
   );
 }
@@ -28,7 +27,7 @@ export function WindowTitle({ title, onBack, corner, onClose }: {
     <View style={local.title}>
       {onBack && (
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={[local.square, local.back]}>
-          <Ionicons name="chevron-back" size={20} color={colors.text} />
+          <Icon name="chevron-back" size={20} color={colors.text} />
         </Pressable>
       )}
       <Text accessibilityRole="header" style={[styles.heading, { flex: 1 }]} numberOfLines={2}>{title}</Text>
@@ -65,7 +64,7 @@ export function MenuItem({ label, icon, text = icon ? undefined : label, tight, 
         pressed && { opacity: 0.6 },
       ]}
     >
-      {icon && <Ionicons name={icon} size={20} color={colors.text} />}
+      {icon && <Icon name={icon} size={20} color={colors.text} />}
       {text !== undefined && <Text style={styles.text}>{text}</Text>}
     </Pressable>
   );
@@ -108,7 +107,7 @@ export function PositionButton({ active, found, turning, onPress }: LocateProps 
       onPress={onPress}
       style={[styles.card, local.round, active && { backgroundColor: found ? colors.text : colors.muted }]}
     >
-      <Ionicons name={turning ? 'compass-outline' : 'locate-outline'} size={24} color={active ? colors.background : colors.text} />
+      <Icon name={turning ? 'compass-outline' : 'locate-outline'} size={24} color={active ? colors.background : colors.text} />
     </Pressable>
   );
 }

@@ -1,11 +1,10 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { formatDistance } from '../lib/format';
 import type { Ground, Pt, WayType } from '../lib/types';
 import { wayLengths } from '../lib/ways';
 import { Text } from './Text';
-import { colors, groundColors, styles } from './ui';
+import { colors, groundColors, Icon, styles } from './ui';
 
 const GROUNDS: Record<Ground, string> = { path: 'Path', gravel: 'Gravel', paved: 'Asphalt' };
 const TYPES: Record<WayType, [name: string, color: string]> = {
@@ -75,7 +74,7 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
           style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 }}
         >
           <Text style={[styles.small, { color: colors.text }]}>Types of ways</Text>
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
         </Pressable>
       ) : (
         <Text style={[styles.heading, { marginTop: 8 }]}>Types of ways</Text>

@@ -181,7 +181,7 @@ export default function RouteScreen() {
               ['Distance', formatDistance(route.distance)],
               ['Ascent', formatHeight(route.ascent)],
               ['Descent', formatHeight(route.descent)],
-              ['Walking time', formatDuration(walkingTimeMs(route.distance, route.ascent, route.descent))],
+              ['Time', formatDuration(walkingTimeMs(route.distance, route.ascent, route.descent))],
             ]}
           />
           <ElevationProfile points={route.points} />

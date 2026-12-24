@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useStore } from '../data';
@@ -8,7 +7,7 @@ import { distance, walkingTimeMs } from '../lib/geo';
 import type { Pt, Route } from '../lib/types';
 import { ElevationProfile } from './ElevationProfile';
 import { Text } from './Text';
-import { Button, colors, Stats, styles } from './ui';
+import { Button, colors, Icon, Stats, styles } from './ui';
 
 const NEAR = 150; // m
 
@@ -44,7 +43,7 @@ export function RouteDays({ route, onShow, onWalk }: {
                 <Text style={styles.text}>{formatDuration(walkingTimeMs(day.distance, day.ascent, day.descent))}</Text>
                 <Text style={styles.statLabel}>{formatHeight(day.ascent)} up</Text>
               </View>
-              <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+              <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
             </Pressable>
             {isOpen && (
               <View style={{ gap: 12 }}>

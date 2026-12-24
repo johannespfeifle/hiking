@@ -57,7 +57,6 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
         </>
       ) : enough ? (
         <Stats
-          compact
           items={[
             ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
             ['Ascent', done ? formatHeight(measured.ascent) : '…'],

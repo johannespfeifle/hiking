@@ -27,7 +27,15 @@ export const colors = {
 /** The route on the map and its legend. Also told apart by people who see colors differently. */
 export const groundColors = { path: colors.route, gravel: '#ffc53d', paved: '#a3a9b1', unknown: '#ff7ab8' };
 
-export type IconName = ComponentProps<typeof Ionicons>['name'];
+type IconProps = ComponentProps<typeof Ionicons>;
+export type IconName = IconProps['name'];
+
+/** A symbol. It is hidden from screen readers, which would read it as a part of the words next to it. */
+export const Icon = (props: IconProps) => (
+  <View aria-hidden>
+    <Ionicons {...props} />
+  </View>
+);
 
 type ButtonProps = {
   title: string;
@@ -54,7 +62,7 @@ export function Button({ title, icon, kind = 'plain', disabled, onPress }: Butto
         (pressed || disabled) && { opacity: 0.5 },
       ]}
     >
-      {icon && <Ionicons name={icon} size={WEB ? 16 : 18} color={color} />}
+      {icon && <Icon name={icon} size={WEB ? 16 : 18} color={color} />}
       <Text style={[styles.buttonText, { color }]}>{title}</Text>
     </Pressable>
   );
@@ -89,12 +97,13 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   );
 }
 
-/** `compact` puts everything in one row, for panels on top of the map. */
-export function Stats({ items, compact }: { items: [label: string, value: string][]; compact?: boolean }) {
+/** Numbers in even columns, so that up to four fit in one row. */
+export function Stats({ items }: { items: [label: string, value: string][] }) {
+  const width = items.length % 3 && items.length <= 4 ? '25%' : '33%';
   return (
-    <View style={compact ? { flexDirection: 'row', gap: 8 } : styles.stats}>
+    <View style={styles.stats}>
       {items.map(([label, value]) => (
-        <View key={label} style={compact ? { flex: 1 } : { minWidth: 76 }}>
+        <View key={label} style={{ width, paddingRight: 8 }}>
           <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
           <Text style={styles.statLabel}>{label}</Text>
         </View>
@@ -113,7 +122,7 @@ export function Row({ title, detail, left, onPress }: {
         <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
         {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
       </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      <Icon name="chevron-forward" size={18} color={colors.muted} />
     </Pressable>
   );
 }
@@ -137,6 +146,7 @@ export function OnOff({ label, value, onChange }: { label: string; value: boolea
       value={value}
       trackColor={{ true: colors.muted, false: colors.line }}
       thumbColor="#fff"
+      style={{ alignSelf: 'center' }} // Otherwise the phone puts it at the top of its line.
       onValueChange={onChange}
       {...WEB_KNOB}
     />
@@ -168,7 +178,7 @@ export function Choice({ label, detail, selected, onPress }: {
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: CONTROL }}
     >
-      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={colors.text} />
+      <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={colors.text} />
       <View style={{ flex: 1 }}>
         <Text style={styles.text}>{label}</Text>
         {!!detail && <Text style={styles.small}>{detail}</Text>}
@@ -234,7 +244,7 @@ export const styles = StyleSheet.create({
     minHeight: CONTROL, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
     paddingHorizontal: 12, paddingVertical: WEB ? 5 : 10, fontSize: text.fontSize, color: colors.text,
   },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
   value: { ...title, fontVariant: ['tabular-nums'] },
   statLabel: small,
   row: {

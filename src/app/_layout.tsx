@@ -4,10 +4,12 @@ import { MapScreen } from '../components/MapScreen';
 import { PageHeader } from '../components/Menu';
 import { colors } from '../components/ui';
 import { recoverHike } from '../services/recording';
+import { useBarStyle } from '../services/useBarStyle';
 
 export const unstable_settings = { initialRouteName: '(tabs)' };
 
 export default function RootLayout() {
+  const statusBarStyle = useBarStyle();
   useEffect(() => {
     recoverHike().catch((e) => console.warn('Could not check the running hike:', e));
   }, []);
@@ -18,6 +20,7 @@ export default function RootLayout() {
         header: (props) => <PageHeader {...props} />,
         contentStyle: { backgroundColor: colors.background },
         animation: 'none',
+        statusBarStyle, // Otherwise an open page makes it white, also above a bright map.
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

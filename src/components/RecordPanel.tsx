@@ -224,8 +224,8 @@ export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void
         corner={<MenuItem label="Full screen" icon="expand-outline" onPress={() => showRecording(false)} />}
         onClose={onClose}
       />
-      <Stats compact items={guide ? guide.items : walked} />
-      {guide && <Stats compact items={walked} />}
+      <Stats items={guide ? guide.items : walked} />
+      {guide && <Stats items={walked} />}
       {guide && !alerts && <AlertsOff />}
       <View style={styles.buttons}>
         <Controls hike={props.hike} />

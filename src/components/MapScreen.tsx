@@ -32,6 +32,7 @@ import { isDim, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } fr
 import { canRecord, startHike } from '../services/recording';
 import { findPlace } from '../services/search';
 import { useArticles, useWikipediaSetting } from '../services/useArticles';
+import { useBarStyle } from '../services/useBarStyle';
 import { usePlannedRoute } from '../services/usePlannedRoute';
 import { useRailways } from '../services/useRailways';
 import { useDepartures, useStops, useStopsSetting } from '../services/useStops';
@@ -179,6 +180,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** Turn the map in the direction the phone points. */
   const [turn, setTurn] = useState(false);
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
+  const bar = useBarStyle();
   const followTrails = useStore((s) => s.getSetting('followTrails')) !== 'off';
   const planned = usePlannedRoute(plan?.waypoints ?? NO_WAYPOINTS, plan?.overnight ?? NO_STOPS, followTrails);
   const lists = useStore((s) => s.lists());
@@ -664,7 +666,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   }, [empty]);
   return (
     <View style={styles.screen}>
-      {!WEB && <StatusBar style={numbers || dim || basemap === 'satellite' ? 'light' : 'dark'} />}
+      {!WEB && <StatusBar style={bar} />}
       {numbers ? <RecordScreen hike={hike} points={track} menu={bottom + MENU} /> : map}
       {!WEB && !numbers && (
         <View style={[local.position, { top: insets.top + 12 + COMPASS + 10 }]}>
