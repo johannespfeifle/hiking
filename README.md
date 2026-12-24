@@ -46,12 +46,17 @@ camera. It plans, imports, exports and syncs, but does not record: browsers stop
 that browser under that address. Safari deletes it after 7 days without a visit unless the site is added to the Dock or home
 screen, so sync or export regularly.
 
-The map always fills the window. The menu floats at its bottom left in one line: Settings and Layers as icons, Places,
-Hikes, Plan, the search and a circle that follows your location. What you choose opens in a sidebar that is only as tall as its
-content, and a second click closes it again. On a narrow screen it lies above the menu. A route you are planning stays open next
-to everything else, even after a reload, until you save or cancel it. On a narrow screen it shrinks to one line meanwhile.
-The arrow in the plan hides all windows and the menu, for planning with the whole map in view. A small bar stays, with the
-distance, which brings everything back, Undo and Layers. While planning, Layers shows short buttons instead of a list.
+The map always fills the window. The menu floats at its bottom left in one line: Settings, Places, Hikes, Plan, the search and a
+circle that follows your location. What you choose opens in a window that is only as tall as its content, and a second click
+closes it again. On a narrow screen it lies above the menu. Maps and layers are in Settings. All windows look the same: an x in the
+top right corner closes them, and two arrows make them smaller or larger.
+
+On the phone, the circle is red and records. A slim banner then shows time, kilometres and height, and the circle opens a window with
+the rest: pause, finish, and the way back. A north arrow and your location are at the top right.
+
+A route you are planning stays open next to everything else, even after a reload, until you save or close it. On a narrow screen it
+shrinks to one line meanwhile. The two arrows hide all windows and the menu, for planning with the whole map in view. A small bar
+stays, with the distance, which brings everything back, Undo and Layers.
 A page with unsaved text asks before it closes.
 
 It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font is
@@ -73,7 +78,7 @@ looks up the name around that spot, if you agree. What it cannot find is listed 
 
 ## Public transport on the map
 
-Layers > Public transport shows stops with a symbol for trains, cable cars, boats, trams and buses. Trams and buses only appear
+Settings > Public transport shows stops with a symbol for trains, cable cars, boats, trams and buses. Trams and buses only appear
 from zoom 13.5 on, because they would cover the map. A tap on a stop shows the next departures and draws where its lines go. A tap
 on a line shows it alone, with all its loaded times. "Plan from here" starts a route at the stop, and while planning
 "Add to route" adds it.
@@ -99,7 +104,7 @@ tracks themselves, and steps back while the lines of one stop are shown.
 
 ## Wikipedia
 
-Layers > Wikipedia shows a dot for every article about a place in view. A tap shows its beginning, and while planning also adds the
+Settings > Wikipedia shows a dot for every article about a place in view. A tap shows its beginning, and while planning also adds the
 place to the route. Longer articles come first, zooming in shows more. Stations, airports, schools and administrative areas are
 left out (`SKIPPED` and `STATION` in `lib/wikipedia.ts`). Articles come in English, German, French or Italian, and need a connection.
 
@@ -116,7 +121,7 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 - Three positions in a row more than 50 m off the line (more with poor signal) raise an alert, also with the screen locked.
   With the screen locked this takes up to a minute or two. It needs notifications to be allowed. If they are not, the
   recording screen says so.
-- "Guide me back" leads back along the walked track. "Emergency" shows the position and calls for help.
+- "Guide me back" leads back along the walked track.
 - Bends come from the shape of the line, not from junctions or signs.
 
 ## Battery
@@ -128,7 +133,7 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - **Rests:** when no new point has come for a few minutes, the app only asks for a position to 100 m, for which iOS can leave
   GPS off. After at most 100 m of walking it asks for exact points again. This can be turned off in Settings (iPhone).
 - Three GPS modes. At 20 % battery and in Low Power Mode the app switches to Saver by itself, and back after charging (iPhone).
-- During a recording, "Hide map" unloads the map and shows only the numbers on black. The next recording starts the way you left it.
+- During a recording, the two arrows of its window unload the map and show only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
   have already seen are kept. Extra map layers are off by default.
 - On the phone, the interface is true black, without animations or shadows, the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn

@@ -56,64 +56,61 @@ sleep 20
 show 1-map
 start
 if [ "$test" = look ]; then
-  tap Layers 'Satellite.*'
-  picture look-01-layers
+  scroll() { step "scrollUntilVisible: { element: '$1', timeout: 15000, optional: true }"; }
+  tap Settings 'Satellite.*'
+  picture look-01-settings
   tap 'Satellite.*'
+  scroll 'Swiss trails.*'
   tap 'Swiss trails.*'
-  tap Close Record
+  tap Close
   picture look-02-satellite 8000
-  tap Layers 'OpenTopoMap.*'
+  tap Settings 'OpenTopoMap.*'
   tap 'OpenTopoMap.*'
-  tap Close Record
-  tap Locate
+  tap Close
+  tap 'My position'
   picture look-03-located 6000
-  tap Locate
+  tap 'My position'
   picture look-04-compass
-  tap Plan Undo
+  tap Plan 'Plan a route'
   step "tapOn: { point: '30%,25%' }"
   step "tapOn: { point: '60%,35%' }"
   picture look-05-plan 6000
+  tap 'Hide all windows' 'Show all windows'
   tap Layers 'Swiss trails.*'
   picture look-06-plan-layers
-  tap Close Undo
-  tap 'Hide all windows' 'Show all windows'
-  picture look-07-plan-map-only
-  tap 'Show all windows' Undo
+  tap 'Show all windows' 'Save route'
   tap 'Save route' 'Show on map'
-  picture look-08-route
-  step "scrollUntilVisible: { element: 'Start walking', timeout: 15000, optional: true }"
+  picture look-07-route
+  scroll 'Start walking'
   tap 'Start walking'
-  picture look-09-walking 6000
   tap Allow
-  tap 'Hide map' 'Show map'
+  picture look-08-walking 6000
+  tap Recording Pause
+  picture look-09-recording
+  tap 'Full screen' 'Small window'
   picture look-10-numbers
-  tap Emergency 'Close'
-  picture look-11-emergency
-  tap Close 'Show map'
-  tap 'Show map' 'Hide map'
-  picture look-12-map-again 5000
+  tap 'Small window' 'Full screen'
+  picture look-11-map-again 5000
   tap Finish Cancel
-  picture look-13-finish
+  picture look-12-finish
   step "tapOn: { text: Finish, below: 'Finish this hike.*', optional: true }"
-  picture look-14-finished
+  picture look-13-finished
   tap Places 'New list'
-  picture look-15-places
-  tap 'New list' 'Name'
+  picture look-14-places
+  tap 'New list' Name
   step "tapOn: { text: Name, optional: true }"
-  picture look-16-keyboard
-  tap Close Hikes
+  picture look-15-keyboard
+  tap Close
   tap Hikes Walked
-  picture look-17-hikes
-  tap Settings Appearance
-  picture look-18-settings
-  tap Close Record
+  picture look-16-hikes
+  tap Close
   tap 'Search the map'
-  picture look-19-search
+  picture look-17-search
   tapAll
   errors 15m
   exit
 fi
-tap Record Pause
+tap Record 'Show the recording'
 tapAll
 sleep 8
 show 2-recording

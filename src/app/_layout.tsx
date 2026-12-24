@@ -1,13 +1,9 @@
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
-import { Platform } from 'react-native';
-import { font } from '../components/Text';
 import { MapScreen } from '../components/MapScreen';
-import { CloseButton } from '../components/Menu';
-import { colors, styles } from '../components/ui';
+import { PageHeader } from '../components/Menu';
+import { colors } from '../components/ui';
 import { recoverHike } from '../services/recording';
-
-const WEB = Platform.OS === 'web';
 
 export const unstable_settings = { initialRouteName: '(tabs)' };
 
@@ -19,17 +15,12 @@ export default function RootLayout() {
   const pages = (
     <Stack
       screenOptions={{
-        headerTintColor: colors.text,
-        headerTitleStyle: { ...styles.heading, fontFamily: font },
-        headerBackTitleStyle: { fontFamily: font, fontSize: 16 },
-        headerStyle: { backgroundColor: colors.background, ...(WEB && { height: 48 }) },
-        headerShadowVisible: false,
+        header: (props) => <PageHeader {...props} />,
         contentStyle: { backgroundColor: colors.background },
         animation: 'none',
-        headerRight: () => <CloseButton />,
       }}
     >
-      <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="place/[id]" options={{ title: 'Place' }} />
       <Stack.Screen name="list/[id]" options={{ title: 'List' }} />
       <Stack.Screen name="route/[id]" options={{ title: 'Route' }} />
@@ -37,7 +28,6 @@ export default function RootLayout() {
       <Stack.Screen name="transport" options={{ title: 'Trains and buses' }} />
       <Stack.Screen name="import" options={{ title: 'Import from Google Maps' }} />
       <Stack.Screen name="sync" options={{ title: 'Sync' }} />
-      <Stack.Screen name="emergency" options={{ title: 'Emergency' }} />
     </Stack>
   );
   return <MapScreen pages={pages} />;

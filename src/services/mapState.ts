@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { store } from '../data';
 import type { PlanPoints } from '../lib/days';
 import type { MapStop } from '../lib/stops';
 import type { Article } from '../lib/wikipedia';
@@ -35,24 +34,16 @@ const listeners = new Set<() => void>();
 
 export function setMap(patch: Partial<MapState>) {
   state = { ...state, ...patch };
-  // Whoever moves the camera wants to see the map.
-  if (patch.focus) state = { ...state, mapWhileRecording: true, follow: false };
+  // Whoever moves the camera or chooses something on the map wants to see it.
+  if (patch.plan || patch.candidate || patch.selectedPlace || patch.focus) state = { ...state, mapWhileRecording: true };
+  if (patch.focus) state = { ...state, follow: false };
   listeners.forEach((l) => l());
 }
 
 export const getMap = () => state;
 
-const VIEW = 'recordView';
-/** Switches between the map and the numbers. The choice counts for the next recording too. */
-export function chooseView(map: boolean) {
-  store.setSetting(VIEW, map ? 'map' : 'numbers');
-  setMap({ mapWhileRecording: map, follow: map });
-}
-/** When a recording starts, or the app starts during one. Following uses the recorded points, so it needs no GPS of its own. */
-export function showRecording() {
-  const map = store.getSetting(VIEW) !== 'numbers';
-  setMap({ mapWhileRecording: map, follow: map });
-}
+/** Switches between the map and the numbers. Following uses the recorded points, so it needs no GPS of its own. */
+export const showRecording = (map = true) => setMap({ mapWhileRecording: map, follow: map });
 
 export const useMapState = () =>
   useSyncExternalStore(

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Linking, ScrollView, View } from 'react-native';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,12 +10,12 @@ import { hikeStats, type HikeStats } from '../lib/geo';
 import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
 import type { Hike, TrackPoint } from '../lib/types';
-import { chooseView, setMap } from '../services/mapState';
+import { setMap, showRecording } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
 import { allowNotifications, canNotify } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { useVisible } from '../services/useVisible';
-import { MenuItem } from './Menu';
+import { MenuItem, WindowTitle } from './Menu';
 import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
@@ -44,7 +44,7 @@ function useRecording({ hike, points }: Props) {
     ['Ascent', formatHeight(stats.ascent)],
     ['Height', formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
   ];
-  return { title: recording ? (waiting ? 'Waiting for GPS…' : 'Recording') : 'Paused', walked, guide };
+  return { distance: stats.distance, title: recording ? (waiting ? 'Waiting for GPS…' : 'Recording') : 'Paused', walked, guide };
 }
 
 /** The saved places next to the route. Looked up once per route instead of at every GPS point. */
@@ -194,39 +194,59 @@ const AlertsOff = () => (
   </View>
 );
 
-/** The recording below the map. */
-export function RecordPanel(props: Props) {
-  const { title, walked, guide } = useRecording(props);
+/** What matters most, in a slim line above the menu. */
+export function RecordBanner({ onPress, ...props }: Props & { onPress: () => void }) {
+  const { title, distance, walked, guide } = useRecording(props);
   const alerts = useAlerts(guide !== null);
+  const note = guide ? (alerts ? guide.headline : 'Notifications are off. Tap here for more.') : title === 'Recording' ? null : title;
+  const [time, , , height] = walked;
+  const km = `${(distance / 1000).toFixed(distance < 10000 ? 2 : 1)} km`;
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text style={[styles.heading, { flex: 1 }]}>{guide ? guide.headline : title}</Text>
-        <MenuItem label="Emergency" icon="medkit-outline" onPress={() => router.push('/emergency')} />
+    <Pressable accessibilityLabel="Show the recording" accessibilityRole="button" onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 7, gap: 2 }}>
+      <View style={{ flexDirection: 'row' }}>
+        {[time[1], km, height[1]].map((value, i) => (
+          <Text key={i} style={[styles.heading, { flex: 1, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+        ))}
       </View>
-      <Stats compact items={guide ? [...guide.items, walked[3]] : walked} />
-      <View style={styles.buttons}>
-        <Controls hike={props.hike} />
-        <Button title="Hide map" icon="contrast-outline" onPress={() => chooseView(false)} />
-        <GuideButtons {...props} guide={guide} />
-      </View>
-      {guide && !alerts && <AlertsOff />}
-    </View>
+      {note && <Text style={[styles.text, { textAlign: 'center' }, guide?.warning && { fontWeight: '700' }]} numberOfLines={2}>{note}</Text>}
+    </Pressable>
   );
 }
 
-const Numbers = ({ items, size }: { items: [string, string][]; size: number }) => (
+/** The window with everything about the recording. */
+export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void }) {
+  const { title, walked, guide } = useRecording(props);
+  const alerts = useAlerts(guide !== null);
+  return (
+    <>
+      <WindowTitle
+        title={guide ? guide.headline : title}
+        corner={<MenuItem label="Full screen" icon="expand-outline" onPress={() => showRecording(false)} />}
+        onClose={onClose}
+      />
+      <Stats compact items={guide ? guide.items : walked} />
+      {guide && <Stats compact items={walked} />}
+      {guide && !alerts && <AlertsOff />}
+      <View style={styles.buttons}>
+        <Controls hike={props.hike} />
+        <GuideButtons {...props} guide={guide} />
+      </View>
+    </>
+  );
+}
+
+const Numbers = ({ items }: { items: [string, string][] }) => (
   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 }}>
     {items.map(([label, value]) => (
       <View key={label} style={{ width: '50%' }}>
         <Text style={styles.statLabel}>{label}</Text>
-        <Text style={[styles.value, { fontSize: size }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+        <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
       </View>
     ))}
   </View>
 );
 
-/** Black screen with large numbers. The map is not loaded at all while this is shown. `menu` is the room for the menu below. */
+/** Black screen with only the numbers. The map is not loaded at all while this is shown. `menu` is the room for the menu below. */
 export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
   const insets = useSafeAreaInsets();
   const { title, walked, guide } = useRecording(props);
@@ -234,20 +254,17 @@ export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
   const alerts = useAlerts(guide !== null);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 12, paddingBottom: menu + 20, gap: 20, justifyContent: 'space-between' }}>
-      <View style={{ gap: 16 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Button title="Show map" icon="map-outline" kind="primary" onPress={() => chooseView(true)} />
-          <Button title="Emergency" icon="medkit-outline" onPress={() => router.push('/emergency')} />
-        </View>
-        <Text style={styles.heading} numberOfLines={2}>{guide ? guide.nav.name : title}</Text>
-      </View>
+    <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 10, paddingBottom: menu + 20, gap: 20, justifyContent: 'space-between' }}>
+      <WindowTitle
+        title={guide ? guide.nav.name : title}
+        corner={<MenuItem label="Small window" icon="contract-outline" active onPress={() => showRecording()} />}
+      />
       {guide && (
         <View style={{ gap: 6 }}>
           <Text
             accessibilityLiveRegion="polite"
             style={[
-              { fontSize: 28, fontWeight: '700', color: colors.text },
+              styles.heading,
               guide.warning && { borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12 },
             ]}
           >
@@ -256,8 +273,8 @@ export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
           {guide.notes.map((n) => <Text key={n} style={styles.text}>{n}</Text>)}
         </View>
       )}
-      {guide && <Numbers items={guide.items} size={34} />}
-      <Numbers items={walked} size={guide ? 24 : 40} />
+      {guide && <Numbers items={guide.items} />}
+      <Numbers items={walked} />
       <View style={{ gap: 12 }}>
         {guide && !alerts && <AlertsOff />}
         <Text style={styles.small}>

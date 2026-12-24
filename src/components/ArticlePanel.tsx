@@ -2,11 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Linking, ScrollView, View } from 'react-native';
 import { articleUrl, type Article, type Summary } from '../lib/wikipedia';
 import { loadSummary } from '../services/useArticles';
+import { WindowTitle } from './Menu';
 import { Text } from './Text';
 import { attempt, Button, colors, styles } from './ui';
 
 /** The beginning of a Wikipedia article. `children` are more buttons. */
-export function ArticlePanel({ article, children }: { article: Article; children: ReactNode }) {
+export function ArticlePanel({ article, onClose, children }: { article: Article; onClose: () => void; children: ReactNode }) {
   const [result, setResult] = useState<{ for: Article; summary?: Summary; problem?: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -21,19 +22,17 @@ export function ArticlePanel({ article, children }: { article: Article; children
   const { summary, problem } = result?.for === article ? result : {};
 
   return (
-    <View style={{ gap: 12 }}>
+    <>
+      <WindowTitle title={article.title} onClose={onClose} />
+      {!!summary?.about && <Text style={styles.small}>{summary.about}</Text>}
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.heading}>{article.title}</Text>
-          {!!summary?.about && <Text style={styles.small}>{summary.about}</Text>}
-        </View>
+        <ScrollView style={{ flex: 1, maxHeight: 110 }}>
+          <Text style={styles.text}>{summary ? summary.text || 'This article has no introduction.' : (problem ?? 'Loading…')}</Text>
+        </ScrollView>
         {summary?.image && (
           <Image source={{ uri: summary.image }} style={{ width: 88, height: 88, borderRadius: 8, backgroundColor: colors.line }} />
         )}
       </View>
-      <ScrollView style={{ maxHeight: 110 }}>
-        <Text style={styles.text}>{summary ? summary.text || 'This article has no introduction.' : (problem ?? 'Loading…')}</Text>
-      </ScrollView>
       <Text style={styles.small}>From Wikipedia (CC BY-SA 4.0)</Text>
       <View style={styles.buttons}>
         <Button
@@ -43,6 +42,6 @@ export function ArticlePanel({ article, children }: { article: Article; children
         />
         {children}
       </View>
-    </View>
+    </>
   );
 }

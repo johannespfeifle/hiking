@@ -210,8 +210,8 @@ export function confirmDelete(what: string, onConfirm: () => void) {
 /** The height of buttons and of what else can be tapped. */
 export const CONTROL = WEB ? 33 : 44;
 
-/** There are only these three kinds of text. Small text is muted. The phone also has large numbers for the way. */
-const title = { fontSize: WEB ? 16 : 18, fontWeight: WEB ? '500' : '700', color: colors.text } as const;
+/** There are only these three kinds of text, and no other font sizes. Small text is muted. */
+const title = { fontSize: WEB ? 16 : 20, fontWeight: WEB ? '500' : '700', color: colors.text } as const;
 const text = { fontSize: 16, lineHeight: 22, color: colors.text } as const;
 const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
 
@@ -219,8 +219,10 @@ export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   /** What lies over the map. Shadows would cost the phone work. */
   card: { borderRadius: 20, overflow: 'hidden', backgroundColor: colors.background, ...(WEB && { boxShadow: '0 1px 8px rgba(0, 0, 0, 0.3)' }) },
+  /** Every window: a title with symbols in the corner, what it is about, and buttons at the bottom. */
+  window: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 10 },
   // The width only matters on large screens.
-  content: { padding: 16, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  content: { padding: 16, paddingTop: 6, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: CONTROL,
@@ -230,7 +232,7 @@ export const styles = StyleSheet.create({
   label: small,
   input: {
     minHeight: CONTROL, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
-    paddingHorizontal: 12, paddingVertical: WEB ? 5 : 10, fontSize: 16, color: colors.text,
+    paddingHorizontal: 12, paddingVertical: WEB ? 5 : 10, fontSize: text.fontSize, color: colors.text,
   },
   stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: 10 },
   value: { ...title, fontVariant: ['tabular-nums'] },

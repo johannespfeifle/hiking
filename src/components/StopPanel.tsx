@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Image, Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { formatTime } from '../lib/format';
 import { SOURCES_URL, stopColors, type Departure, type MapStop, type StopLine } from '../lib/stops';
+import { WindowTitle } from './Menu';
 import { STOP_ICONS } from './stopIcons';
 import { Text } from './Text';
 import { attempt, Button, styles } from './ui';
@@ -55,25 +56,26 @@ function Line({ line, open, onPress }: { line: StopLine; open: boolean; onPress:
 }
 
 /** The next departures at a stop, or all known ones of one line. `children` are more buttons. */
-export function StopPanel({ stop, lines, problem, chosen, onChoose, children }: {
+export function StopPanel({ stop, lines, problem, chosen, onChoose, onClose, children }: {
   stop: MapStop;
   lines: StopLine[] | undefined;
   problem: string | undefined;
   /** The key of the line that is shown alone. */
   chosen: string | null;
   onChoose: (key: string | null) => void;
+  onClose: () => void;
   children: ReactNode;
 }) {
   // Leaves room for the buttons on small phones.
   const height = Math.min(214, useWindowDimensions().height * 0.25);
   const open = lines?.find((line) => line.key === chosen);
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Image source={STOP_ICONS[stop.kind]} style={{ width: 24, height: 24 }} />
-        <Text style={[styles.heading, { flex: 1 }]}>{stop.name}</Text>
-        {open && <Button title="All lines" onPress={() => onChoose(null)} />}
-      </View>
+    <>
+      <WindowTitle
+        title={stop.name}
+        corner={<Image source={STOP_ICONS[stop.kind]} style={{ width: 24, height: 24, marginHorizontal: 6 }} />}
+        onClose={onClose}
+      />
       {lines && lines.length > 0 ? (
         // The cut through the last line shows that there is more.
         <ScrollView key={open?.key ?? ''} style={{ maxHeight: height }}>
@@ -93,7 +95,10 @@ export function StopPanel({ stop, lines, problem, chosen, onChoose, children }: 
       >
         Times from <Text style={[styles.small, { textDecorationLine: 'underline' }]}>Transitous and its sources</Text>
       </Text>
-      <View style={styles.buttons}>{children}</View>
-    </View>
+      <View style={styles.buttons}>
+        {open && <Button title="All lines" onPress={() => onChoose(null)} />}
+        {children}
+      </View>
+    </>
   );
 }

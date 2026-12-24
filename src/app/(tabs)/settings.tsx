@@ -45,10 +45,10 @@ export default function Settings() {
 
   return (
     <Page>
-      <Appearance />
       <Text style={styles.heading}>Map</Text>
       <MapChoices />
       <Toggle label="Dim the map" detail="More pleasant in the dark. In daylight, a bright map is easier to read with less screen brightness." value={dim} onChange={setOnOff('dimMap')} />
+      <Appearance />
       {maps.map((m) => (
         <View key={m.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={[styles.text, { flex: 1 }]}>

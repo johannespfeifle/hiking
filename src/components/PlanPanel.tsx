@@ -10,6 +10,7 @@ import { walkingTimeMs } from '../lib/geo';
 import { setMap, type MapState } from '../services/mapState';
 import type { PlannedRoute } from '../services/usePlannedRoute';
 import { DayStrip } from './DayStrip';
+import { WindowTitle } from './Menu';
 import { Button, OnOff, Stats, styles } from './ui';
 import { WaySummary } from './WaySummary';
 
@@ -17,7 +18,7 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
   plan: NonNullable<MapState['plan']>;
   route: PlannedRoute;
   followTrails: boolean;
-  corner?: ReactNode;
+  corner: ReactNode;
 }) {
   const { waypoints, overnight, routeId } = plan;
   const last = waypoints.length - 1;
@@ -45,34 +46,30 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
   };
 
   return (
-    <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', gap: 4 }}>
-        <View style={{ flex: 1, minWidth: 0, gap: 12 }}>
-          {enough && multiDay ? (
-            <>
-              <DayStrip days={measured.days} status={status} />
-              <Text style={styles.small}>
-                {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
-              </Text>
-            </>
-          ) : enough ? (
-            <Stats
-              compact
-              items={[
-                ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
-                ['Ascent', done ? formatHeight(measured.ascent) : '…'],
-                ['Descent', done ? formatHeight(measured.descent) : '…'],
-                ['Time', done ? formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent)) : '…'],
-              ]}
-            />
-          ) : (
-            <Text style={styles.text}>
-              {waypoints.length === 0 ? 'Tap the map where you want to start.' : 'Tap where you want to go next.'}
-            </Text>
-          )}
-        </View>
-        {corner}
-      </View>
+    <View style={{ gap: 10 }}>
+      <WindowTitle title="Plan a route" corner={corner} onClose={cancel} />
+      {enough && multiDay ? (
+        <>
+          <DayStrip days={measured.days} status={status} />
+          <Text style={styles.small}>
+            {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
+          </Text>
+        </>
+      ) : enough ? (
+        <Stats
+          compact
+          items={[
+            ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
+            ['Ascent', done ? formatHeight(measured.ascent) : '…'],
+            ['Descent', done ? formatHeight(measured.descent) : '…'],
+            ['Time', done ? formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent)) : '…'],
+          ]}
+        />
+      ) : (
+        <Text style={styles.text}>
+          {waypoints.length === 0 ? 'Tap the map where you want to start.' : 'Tap where you want to go next.'}
+        </Text>
+      )}
       {enough && <WaySummary compact days={route.paths} routing={status === 'routing'} />}
       {dayEnded && <Text style={styles.small}>The day ends here. Tap the map to plan the next one.</Text>}
       {waypoints.length > 2 && overnight.length === 0 && (
@@ -94,7 +91,6 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
         <Button title="Save route" kind="primary" disabled={!enough || status === 'routing'} onPress={save} />
         <Button title="Undo" disabled={waypoints.length === 0} onPress={() => update(undo(plan))} />
         <Button title="Loop" disabled={!enough} onPress={() => update({ overnight, waypoints: [...waypoints, waypoints[0]] })} />
-        <Button title="Cancel" onPress={cancel} />
       </View>
     </View>
   );
