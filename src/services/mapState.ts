@@ -17,6 +17,8 @@ export interface MapState {
   mapWhileRecording: boolean;
   /** Points the camera should move to, once. */
   focus: { lat: number; lng: number }[] | null;
+  /** How tall the open page would like to be. Only on the phone, see useFit. */
+  pageHeight: number;
 }
 
 let state: MapState = {
@@ -27,6 +29,7 @@ let state: MapState = {
   follow: false,
   mapWhileRecording: true,
   focus: null,
+  pageHeight: 600,
 };
 const listeners = new Set<() => void>();
 

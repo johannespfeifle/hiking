@@ -9,7 +9,8 @@ import { useFit } from '../../services/useFit';
 export default function Places() {
   const lists = useStore((s) => s.lists());
   const places = useStore((s) => s.places());
-  const fit = useFit();
+  const [searchHeight, setSearchHeight] = useState(0);
+  const fit = useFit(searchHeight);
   const [query, setQuery] = useState('');
 
   const q = query.trim().toLocaleLowerCase();
@@ -21,7 +22,7 @@ export default function Places() {
   return (
     <View style={styles.screen}>
     <SectionList
-      ref={fit}
+      {...fit}
       style={{ flex: 1 }}
       sections={sections}
       keyExtractor={(p) => p.id}
@@ -56,7 +57,7 @@ export default function Places() {
         </View>
       }
     />
-      <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8 }} onLayout={(e) => setSearchHeight(e.nativeEvent.layout.height)}>
         <Field label="Search saved places" value={query} onChangeText={setQuery} clearButtonMode="while-editing" />
       </View>
     </View>

@@ -134,7 +134,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const camera = useRef<CameraRef>(null);
   /** The next position after a tap on "follow" also zooms in. */
   const zoomIn = useRef(false);
-  const { plan, shown, selectedPlace, candidate, follow, focus, mapWhileRecording } = useMapState();
+  const { plan, shown, selectedPlace, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
   useDraft(plan);
   const keyboard = useKeyboard();
   const [mapReady, setMapReady] = useState(false);
@@ -682,7 +682,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           >
             {planning}
             {/* Stays mounted while closed, because it holds the navigation. */}
-            <View key="pages" id="pages" style={[local.pages, !pagesShown && { display: 'none' }]}>
+            <View key="pages" id="pages" style={[local.pages, !WEB && { height: pageHeight }, !pagesShown && { display: 'none' }]}>
               {/* The pages are not at the edge of the screen. */}
               <SafeAreaInsetsContext.Provider value={NO_INSETS}>{pages}</SafeAreaInsetsContext.Provider>
             </View>

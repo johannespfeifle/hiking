@@ -14,21 +14,22 @@ const TABS = { planned: 'Planned', walked: 'Walked' };
 
 export default function Hikes() {
   const [tab, setTab] = useState<keyof typeof TABS>('planned');
+  const [tabsHeight, setTabsHeight] = useState(0);
   return (
     <View style={styles.screen}>
-      <View style={{ flexDirection: 'row', paddingHorizontal: 16, gap: 8 }}>
+      <View style={{ flexDirection: 'row', paddingHorizontal: 16, gap: 8 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
         {(Object.keys(TABS) as (keyof typeof TABS)[]).map((key) => (
           <Tab key={key} title={TABS[key]} selected={key === tab} onPress={() => setTab(key)} />
         ))}
       </View>
-      {tab === 'planned' ? <Planned /> : <Walked />}
+      {tab === 'planned' ? <Planned rest={tabsHeight} /> : <Walked rest={tabsHeight} />}
     </View>
   );
 }
 
-function Planned() {
+function Planned({ rest }: { rest: number }) {
   const routes = useStore((s) => s.routeList());
-  const fit = useFit();
+  const fit = useFit(rest);
 
   const plan = () => {
     // Keep an unfinished plan instead of silently dropping it.
@@ -45,7 +46,7 @@ function Planned() {
 
   return (
     <FlatList
-      ref={fit}
+      {...fit}
       data={routes}
       keyExtractor={(r) => r.id}
       ListHeaderComponent={
@@ -72,14 +73,14 @@ function Planned() {
   );
 }
 
-function Walked() {
+function Walked({ rest }: { rest: number }) {
   const hikes = useStore((s) => s.hikes());
-  const fit = useFit();
+  const fit = useFit(rest);
   const total = (key: 'distance' | 'ascent') => hikes.reduce((sum, h) => sum + h[key], 0);
 
   return (
     <FlatList
-      ref={fit}
+      {...fit}
       data={hikes}
       keyExtractor={(h) => h.id}
       ListHeaderComponent={

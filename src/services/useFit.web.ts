@@ -5,7 +5,8 @@ import { useCallback, useRef } from 'react';
  * Makes the sidebar as tall as the content of the open page. The page itself cannot do that, because the navigation
  * stretches it to whatever height the sidebar has. Give the result to the list or scroll view of the page.
  */
-export function useFit() {
+/** `rest` is only needed on the phone, here it is measured. */
+export function useFit(_rest = 0) {
   const ref = useRef<any>(null);
   useFocusEffect(
     useCallback(() => {
@@ -21,5 +22,5 @@ export function useFit() {
       return () => observer.disconnect();
     }, []),
   );
-  return ref;
+  return { ref };
 }
