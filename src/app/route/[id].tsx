@@ -19,7 +19,7 @@ import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
 import { getMap, setMap, showRecording } from '../../services/mapState';
 import { BASEMAPS, mapsToSave } from '../../services/mapStyles';
-import { nameRoute } from '../../services/nameRoute';
+import { nameRoute } from '../../services/names';
 import { setNavigation, type Target } from '../../services/navigation';
 import { allowNotifications } from '../../services/notify';
 import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/offlineMaps';

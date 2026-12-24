@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
@@ -9,13 +9,17 @@ import { store, useStore } from '../../data';
 import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
 import { shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
+import { nameHike } from '../../services/names';
 import { useUnsaved } from '../../services/useUnsaved';
 
 export default function HikeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const hike = useStore((s) => s.getHike(id), id);
   const points = useStore((s) => s.hikePoints(id), id);
-  const [name, setName] = useState(hike?.name ?? '');
+  // The name of a new hike arrives a moment later. What is typed wins.
+  const [typed, setName] = useState<string | null>(null);
+  const name = typed ?? hike?.name ?? '';
+  useEffect(() => void nameHike(id).catch((e) => console.warn('Name of the hike:', e)), [id]);
   const [note, setNote] = useState(hike?.note ?? '');
 
   const changed = !!hike && (name.trim() !== hike.name || note.trim() !== hike.note);

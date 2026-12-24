@@ -127,7 +127,7 @@ if [ "$test" = look ]; then
   picture look-12-finish
   step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
   picture look-13-finished 3000
-  tap 'Hike on.*'
+  tap '[0-9]{8}_.*'
   picture look-13-keyboard 5000
   tap Close
   tap Places 'Been there'

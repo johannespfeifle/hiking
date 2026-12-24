@@ -8,7 +8,7 @@ import { keepHeights, toggleOvernight, undo, type PlanPoints } from '../lib/days
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
 import { walkingTimeMs } from '../lib/geo';
 import { setMap, type MapState } from '../services/mapState';
-import { nameToSave } from '../services/nameRoute';
+import { nameToSave } from '../services/names';
 import type { PlannedRoute } from '../services/usePlannedRoute';
 import { DayStrip } from './DayStrip';
 import { WindowTitle } from './Menu';

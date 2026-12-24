@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { osmKindUrl, readNearestName, readTown } from '../src/lib/osmSearch';
-import { isUnnamed, readSwissName, routeName, swissNamesUrl } from '../src/lib/routeNames';
+import { isUnnamed, readSwissName, swissNamesUrl, tripName, unnamed } from '../src/lib/routeNames';
 import type { LngLat } from '../src/lib/types';
 import { testStore } from './helpers';
 
@@ -35,13 +35,14 @@ beforeEach(() => {
 });
 
 test('names a route after its day, start and end', () => {
-  expect(routeName(DAY, 'Grindelwald', 'Faulhorn')).toBe('20261204_Grindelwald-Faulhorn');
-  expect(routeName(DAY, 'Grindelwald', 'Grindelwald')).toBe('20261204_Grindelwald');
-  expect(routeName(DAY, null, 'Faulhorn')).toBe('20261204_Faulhorn');
-  expect(routeName(DAY, null, null)).toBe('20261204_Route');
+  expect(tripName(DAY, 'Grindelwald', 'Faulhorn')).toBe('20261204_Grindelwald-Faulhorn');
+  expect(tripName(DAY, 'Grindelwald', 'Grindelwald')).toBe('20261204_Grindelwald');
+  expect(tripName(DAY, null, 'Faulhorn')).toBe('20261204_Faulhorn');
+  expect(unnamed(DAY, 'Route')).toBe('20261204_Route');
   expect(isUnnamed('20261204_Route')).toBe(true);
   expect(isUnnamed('20261204_Route-Faulhorn')).toBe(false);
   expect(isUnnamed('My Route')).toBe(false);
+  expect(isUnnamed(unnamed(DAY, 'Hike'))).toBe(true);
 });
 
 test('prefers the name a hiker would use', () => {
@@ -91,7 +92,7 @@ const both = (url: string) =>
   : { results: [thing('Alpiner Gipfel', 'Faulhorn', 5)] };
 
 test('a new route gets its name, a typed one stays', async () => {
-  const { nameRoute, nameToSave } = await import('../src/services/nameRoute');
+  const { nameRoute, nameToSave } = await import('../src/services/names');
   answer = both;
   store.addPlaces([{ list: 'Test', name: 'Home', note: '', lng: village[0], lat: village[1] }]);
   const id = plan(nameToSave(null, UP).replace(/^\d+/, '20261204'), UP);
@@ -110,7 +111,7 @@ test('a new route gets its name, a typed one stays', async () => {
 });
 
 test('without a connection the route keeps its day and is named later', async () => {
-  const { nameRoute } = await import('../src/services/nameRoute');
+  const { nameRoute } = await import('../src/services/names');
   const id = plan('20261204_Route', UP);
   answer = () => { throw new Error('offline'); };
   await expect(nameRoute(id)).rejects.toThrow('offline');
@@ -121,7 +122,7 @@ test('without a connection the route keeps its day and is named later', async ()
 });
 
 test('a name that is typed while the answer is on its way wins', async () => {
-  const { nameRoute } = await import('../src/services/nameRoute');
+  const { nameRoute } = await import('../src/services/names');
   const id = plan('20261204_Route', UP);
   answer = (url) => {
     store.saveRoute({ ...store.getRoute(id)!, name: 'Mine' });
@@ -129,4 +130,26 @@ test('a name that is typed while the answer is on its way wins', async () => {
   };
   await nameRoute(id);
   expect(store.getRoute(id)!.name).toBe('Mine');
+});
+
+test('a hike is named once it is finished', async () => {
+  const { nameHike } = await import('../src/services/names');
+  answer = both;
+  const id = store.startHike('20261204_Hike', DAY);
+  const walk = (spots: LngLat[]) => store.addFixes(spots.map(([lng, lat], i) => ({ lat, lng, ele: 1, accuracy: 5, t: DAY + i * 3_600_000 })), () => true);
+  walk(UP);
+  await nameHike(id);
+  expect(asked).toHaveLength(0);
+  store.finishHike(id, DAY + 7_200_000);
+  await nameHike(id);
+  expect(store.getHike(id)!.name).toBe('20261204_Grindelwald-Faulhorn');
+});
+
+test('a hike without a position keeps its day', async () => {
+  const { nameHike } = await import('../src/services/names');
+  const id = store.startHike('20261204_Hike', DAY);
+  store.finishHike(id, DAY + 1000);
+  await nameHike(id);
+  expect(store.getHike(id)!.name).toBe('20261204_Hike');
+  expect(asked).toHaveLength(0);
 });

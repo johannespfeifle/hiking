@@ -2,18 +2,18 @@ import { isInside } from './photos';
 import { worldX, worldY } from './tiles';
 import type { Spot } from './osmSearch';
 
-const UNKNOWN = 'Route';
 const WORLD = 40_075_017; // m, around the equator
 
-/** The name of every new route: 20261224_Grindelwald-Faulhorn. A round trip has no end: 20261224_Grindelwald. */
-export function routeName(t: number, start: string | null, end: string | null): string {
+/** The name of every new route and hike: 20261224_Grindelwald-Faulhorn. A round trip has no end: 20261224_Grindelwald. */
+export function tripName(t: number, start: string | null, end: string | null): string {
   const d = new Date(t);
   const date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('');
-  return `${date}_${[...new Set([start, end].filter((name) => !!name))].join('-') || UNKNOWN}`;
+  return `${date}_${[...new Set([start, end].filter((name) => !!name))].join('-')}`;
 }
 
-/** True as long as the places of a new route are not known, for example offline. */
-export const isUnnamed = (name: string) => new RegExp(`^\\d{8}_${UNKNOWN}$`).test(name);
+/** The name as long as the places are not known, for example offline. */
+export const unnamed = (t: number, what: 'Route' | 'Hike') => tripName(t, what, null);
+export const isUnnamed = (name: string) => /^\d{8}_(Route|Hike)$/.test(name);
 
 /** What a place may be called after: how many metres closer it must be than a village, and how far away it may be at most. */
 const SUMMIT = [0];

@@ -58,8 +58,8 @@ A route you are planning stays open next to everything else, even after a reload
 shrinks to one line meanwhile. The two arrows hide all windows and the menu, for planning with the whole map in view. A small bar
 stays, with the distance, which brings everything back, Undo and Layers.
 
-A new route is called after its day, start and end, such as `20261224_Grindelwald-Faulhorn`. A round trip has no end in its name. You
-can change the name at any time.
+New routes and finished hikes are called after their day, start and end, such as `20261224_Grindelwald-Faulhorn`. A round trip has no
+end in its name. You can change the name at any time.
 
 A page with unsaved text asks before it closes.
 
@@ -152,11 +152,11 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 | swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights | The map area of a route |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
-| OpenStreetMap (Nominatim) | Searching the map, names of planned routes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route, or name and rough position |
+| OpenStreetMap (Nominatim) | Searching the map, names of routes and hikes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing, places from Google lists | The search text, or name and rough position |
 | Transitous | Stops, departures and lines, only while that layer is on | The map area you look at, the stop you tap |
 | transport.opendata.ch | Swiss timetable | Stops, date and time |
-| geo.admin.ch | Closed trails and names of planned routes in Switzerland | The area around the route, its start and end |
+| geo.admin.ch | Closed trails, names of routes and hikes in Switzerland | The area around the route, the start and end of a route or hike |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
 Only swisstopo, basemap.at, basemap.de, Plan IGN and the sharp part of the satellite map can be saved for offline use, because of

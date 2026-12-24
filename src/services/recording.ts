@@ -4,7 +4,7 @@ import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { store } from '../data';
 import { acceptFix, startTime, type Fix } from '../lib/geo';
-import { formatDate } from '../lib/format';
+import { unnamed } from '../lib/routeNames';
 import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
 import { startSession, stopSession } from './backgroundSession';
 import { GPS_MODES, toGpsMode, type GpsMode } from './gpsModes';
@@ -169,7 +169,7 @@ export async function startHike() {
   await checkBattery();
   await startUpdates();
   const now = Date.now();
-  store.startHike(`Hike on ${formatDate(now)}`, now, await batteryLevel());
+  store.startHike(unnamed(now, 'Hike'), now, await batteryLevel());
   void saveCurrentPosition();
 }
 
