@@ -309,11 +309,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     positioned = true;
     zoomIn.current = false;
   }, [lat, lng, wide, sidebar, turning]);
-  useEffect(() => {
-    if (follow && visible) showMe();
-    // Once more when the map has loaded, because it cannot move before that.
-  }, [follow, visible, showMe, mapReady]);
-
   // The compass only runs in this mode, and small movements do not redraw the map.
   useEffect(() => {
     if (!turning) return;
@@ -657,7 +652,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const empty = !planWindow && !pagesShown && !layers && !recordWindow && !details;
   useEffect(() => {
     if (empty) covered.current = 0;
-  }, [empty]);
+    if (follow && visible) showMe();
+    // Once more when the map has loaded, because it cannot move before that, and when the last window is closed.
+  }, [follow, visible, showMe, mapReady, empty]);
   return (
     <View style={styles.screen}>
       {!WEB && <StatusBar style={bar} />}
