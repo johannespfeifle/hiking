@@ -1,18 +1,18 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data';
 import { formatDistance, formatDuration, formatHeight, formatTime } from '../lib/format';
 import { hikeStats, type HikeStats } from '../lib/geo';
-import { advance, ahead, compass, nextBend, paceOf, placesAhead, timeLeft } from '../lib/nav';
+import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
 import type { Hike, TrackPoint } from '../lib/types';
 import { setMap } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
-import { allowNotifications } from '../services/notify';
+import { allowNotifications, canNotify } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { useVisible } from '../services/useVisible';
 import { attempt, Button, colors, Stats, styles } from './ui';
@@ -41,19 +41,25 @@ function useRecording({ hike, points }: Props) {
     ['Time', formatDuration(active)],
     ['Distance', formatDistance(stats.distance)],
     ['Ascent', formatHeight(stats.ascent)],
-    ['Height', formatHeight(last?.ele ?? null)],
+    ['Height', formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
   ];
   return { title: recording ? (waiting ? 'Waiting for GPS…' : 'Recording') : 'Paused', walked, guide };
+}
+
+/** The saved places next to the route. Looked up once per route instead of at every GPS point. */
+function usePlacesNear(line: NavLine | undefined) {
+  const places = useStore((s) => s.places());
+  return useMemo(() => (line ? placesNear(line, places) : []), [line, places]);
 }
 
 /** Everything about the route that is being followed, or null. */
 function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
   useStore((s) => s.getSetting('navigation'));
-  const places = useStore((s) => s.places());
   const nav = getNavigation();
+  const near = usePlacesNear(nav?.line);
   if (!nav) return null;
   const { line } = nav;
-  // After a restart there is no state yet, so start from the last known point.
+  // Until the first new position arrives, start from the last known point.
   const state = nav.state.joined || !last ? nav.state : advance(line, nav.state, { ...last, accuracy: null }).state;
   const { progress } = state;
   const rest = ahead(line, progress);
@@ -61,7 +67,7 @@ function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
   const end = line.points[line.points.length - 1];
   const dark = sunset(now, end.lat, end.lng);
   const bend = nextBend(line, progress);
-  const [next] = placesAhead(line, progress, places);
+  const [next] = placesAhead(line, progress, near);
   const soon = ahead(line, progress, progress + 1000);
 
   let headline = bend && bend.distance < 300 ? `Bend ${bend.text} in ${formatDistance(bend.distance)}` : 'On the route';
@@ -84,6 +90,25 @@ function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
     ['Arrival', state.arrived ? '–' : formatTime(arrival)],
   ];
   return { nav, headline, warning: state.off, notes, items, arrival };
+}
+
+/** False if notifications are off. Checked again whenever the person comes back, for example from the settings. */
+function useAlerts(following: boolean): boolean {
+  const visible = useVisible();
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    if (!visible || !following) return;
+    let stopped = false;
+    canNotify()
+      .catch(() => false)
+      .then((granted) => {
+        if (!stopped) setOn(granted);
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [visible, following]);
+  return on;
 }
 
 const endRoute = () =>
@@ -156,6 +181,7 @@ export function RecordScreen(props: Props) {
   const { title, walked, guide } = useRecording(props);
   const { hike, points } = props;
   const last = points.at(-1);
+  const alerts = useAlerts(guide !== null);
 
   const goBack = () =>
     attempt('Could not start the way back', async () => {
@@ -188,8 +214,21 @@ export function RecordScreen(props: Props) {
       {guide && <Numbers items={guide.items} size={34} />}
       <Numbers items={walked} size={guide ? 24 : 40} />
       <View style={{ gap: 12 }}>
+        {guide && !alerts && (
+          <View style={{ borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12, gap: 10 }}>
+            <Text style={styles.text}>
+              Notifications are off, so your phone cannot alert you if you leave the route. Look at this screen now and then, or
+              allow them.
+            </Text>
+            <Button
+              title="Allow in the settings"
+              icon="notifications-outline"
+              onPress={() => attempt('Could not open the settings', () => Linking.openSettings())}
+            />
+          </View>
+        )}
         <Text style={styles.small}>
-          {guide ? 'You can lock your phone. It alerts you if you leave the route.' : 'You can lock your phone. Recording continues.'}
+          {guide && alerts ? 'You can lock your phone. It alerts you if you leave the route.' : 'You can lock your phone. Recording continues.'}
           {' '}Airplane mode saves the most battery. GPS still works, but calls to you do not arrive.
         </Text>
         <View style={styles.buttons}>

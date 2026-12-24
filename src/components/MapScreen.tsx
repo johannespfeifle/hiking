@@ -15,11 +15,12 @@ import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
 import { closePages, LocateButton, MenuItem, PageItem, SideTitle } from './WebMenu';
 import { attempt, Button, colors, CONTROL, groundColors, RoundButton, Row, styles } from './ui';
-import { store, useStore } from '../data';
+import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint, undo } from '../lib/days';
 import { formatDistance } from '../lib/format';
 import { bounds, nearest, segments } from '../lib/geo';
 import { photoArea } from '../lib/photos';
+import { MANY_PINS, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
 import type { Hike, Pt, TrackPoint } from '../lib/types';
 import { groundParts, wayLengths } from '../lib/ways';
@@ -104,8 +105,7 @@ export function WebMap({ pages }: { pages: ReactNode }) {
 export function MapTab() {
   const { plan, candidate, selectedPlace, mapWhileRecording } = useMapState();
   const hike = useStore((s) => s.activeHike());
-  const hikeId = hike?.id ?? '';
-  const track = useStore((s) => (hikeId ? s.hikePoints(hikeId) : []), hikeId);
+  const track = useTrack(hike?.id ?? '');
 
   if (hike && !mapWhileRecording && !plan && !candidate && !selectedPlace) {
     return <RecordScreen hike={hike} points={track} />;
@@ -148,6 +148,8 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
   const [icon, setIcon] = useState(iconSize(lastView?.zoom ?? 6));
   /** The country in the middle of the map, whose photos the satellite map shows. */
   const [photos, setPhotos] = useState(() => photoArea(lastView?.center ?? START.center));
+  /** What the map shows. Only known if there are too many places to draw all of them. */
+  const [view, setView] = useState<Box | null>(null);
   /** Turn the map in the direction the phone points. */
   const [turn, setTurn] = useState(false);
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
@@ -508,6 +510,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
         lastView = { center, zoom };
         setIcon(iconSize(zoom));
         setPhotos(photoArea(center));
+        if (places.length > MANY_PINS) setView(box);
         lookForArticles(box, zoom);
         lookForStops(box, zoom);
         lookForRailways(zoom);
@@ -571,7 +574,7 @@ function MapScreen({ hike, track, pages }: { hike: Hike | null; track: TrackPoin
           />
         </GeoJSONSource>
       )}
-      {places.map((p) => {
+      {pinsNear(places, view, (p) => p.id === selectedPlace).map((p) => {
         const list = lists.find((l) => l.id === p.listId);
         return (
           <Marker

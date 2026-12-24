@@ -1,7 +1,9 @@
 import { Location } from 'expo-location/next';
+import { Platform } from 'react-native';
+import { knownHeight } from '../lib/geo';
 
 /**
- * A phone measures heights from an ellipsoid that lies about 50 m below the sea in the Alps, and that is what the
+ * GPS measures heights from an ellipsoid that lies about 50 m below the sea in the Alps, and that is what the
  * recorded positions contain. The difference to the sea level changes by some metres over a long distance only.
  */
 let known: { below: number; at: number } | null = null;
@@ -18,8 +20,15 @@ async function difference(): Promise<number | null> {
   return known?.below ?? null;
 }
 
-/** Turns measured heights into heights above the sea. Null if that is not possible. */
-export async function toSeaLevel(altitudes: (number | null)[]): Promise<(number | null)[]> {
+type Coords = { altitude: number | null; altitudeAccuracy: number | null };
+
+/**
+ * The measured heights as heights above the sea. Null where that is not known.
+ * `single` stands for getCurrentPositionAsync, which already gives them on the iPhone, unlike a recording.
+ */
+export async function toSeaLevel(positions: Coords[], single = false): Promise<(number | null)[]> {
+  const heights = positions.map((c) => knownHeight(c.altitude, c.altitudeAccuracy));
+  if (single && Platform.OS === 'ios') return heights;
   const below = await difference();
-  return altitudes.map((a) => (a === null || below === null ? null : a - below));
+  return heights.map((h) => (h === null || below === null ? null : h - below));
 }

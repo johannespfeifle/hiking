@@ -63,7 +63,10 @@ async function load() {
     const { routeId, name, map } = pack.metadata as unknown as SavedMap;
     const status = await pack.status();
     parts.push({ packId: pack.id, routeId, name, map, percent: status.percentage, bytes: status.completedResourceSize, failed: false });
-    if (status.state !== 'complete') await OfflineManager.addListener(pack.id, ...listen);
+    if (status.state === 'complete') continue;
+    await OfflineManager.addListener(pack.id, ...listen);
+    // An interrupted download does not go on by itself after a restart of the app.
+    pack.resume().catch((e) => console.warn('Saved maps:', e));
   }
   changed();
 }

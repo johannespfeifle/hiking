@@ -114,7 +114,8 @@ over WebRTC, encrypted, without any server. Entries merge by last change, deleti
 - "Start walking" on a route, or on one day of it, records the hike and guides along the line. No connection is needed.
 - It shows distance and climb left, arrival at your own pace, the next km, bends, saved places ahead, and a sunset warning.
 - Three positions in a row more than 50 m off the line (more with poor signal) raise an alert, also with the screen locked.
-  With the screen locked this takes up to a minute or two.
+  With the screen locked this takes up to a minute or two. It needs notifications to be allowed. If they are not, the
+  recording screen says so.
 - "Guide me back" leads back along the walked track. "Emergency" shows the position and calls for help.
 - Bends come from the shape of the line, not from junctions or signs.
 
@@ -166,5 +167,6 @@ npm run lint
 - `src/app`: screens. `src/components`: shared parts of the interface.
 - `src/lib`: pure logic without phone APIs, covered by `tests`.
 - `src/data`: the SQLite database. To change its layout, append to `MIGRATIONS` in `store.ts`.
+  Screens read it with `useStore`, which reads again after every change except new GPS points. Those only reach `useTrack`.
 - `src/services`: GPS recording, navigation, files, routing, heights, saved maps, timetable and connections.
 - Files ending in `.web.ts` replace their neighbour in the browser. Give both the same ending (`.ts` or `.tsx`).

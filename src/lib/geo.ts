@@ -139,6 +139,13 @@ export interface Fix {
   t: number;
 }
 
+/** A phone without a height for a position reports 0 m, with an accuracy of 0 or less. */
+export function knownHeight(altitude?: number | null, accuracy?: number | null): number | null {
+  if (altitude == null) return null;
+  // Before version 8, Android gives no accuracy at all.
+  return (accuracy == null ? altitude !== 0 : accuracy > 0) ? altitude : null;
+}
+
 const MAX_ACCURACY = 35; // m
 const MAX_SPEED = 60; // m/s, so trains and cable cars still pass
 

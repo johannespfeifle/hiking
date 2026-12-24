@@ -72,8 +72,34 @@ export function joinLegs(waypoints: LngLat[], legs: (Pt[] | null)[]): Pt[] {
   };
   for (let i = 1; i < spots.length; i++) {
     const leg = legs[i - 1];
-    leg?.forEach((p, k) => add(p, k === 0 ? leg[1]?.way : p.way));
+    leg?.forEach((p, k) => add(p, k === 0 ? (p.way ?? leg[1]?.way) : p.way));
     add(spots[i], leg?.[leg.length - 1].way);
   }
   return path;
+}
+
+const SAME = 1e-7; // degrees, about 1 cm
+
+/**
+ * The reverse of joinLegs, for a saved route: what lies between each two tapped points, with its ground. Null for
+ * straight lines, since those are sections for which no trail could be loaded.
+ */
+export function splitLegs(waypoints: LngLat[], points: Pt[]): (Pt[] | null)[] {
+  const legs: (Pt[] | null)[] = [];
+  let from = 0;
+  for (let i = 0; i < waypoints.length; i++) {
+    const [lng, lat] = waypoints[i];
+    const at = points.findIndex((p, k) => k >= from && Math.abs(p.lng - lng) < SAME && Math.abs(p.lat - lat) < SAME);
+    // The line does not belong to these points.
+    if (at === -1) return waypoints.slice(1).map(() => null);
+    if (i > 0) {
+      const [x, y] = [lng - points[from].lng, lat - points[from].lat];
+      // With the tapped point at the end, because it knows the ground of the last metres.
+      const leg = points.slice(from + 1, at + 1);
+      const straight = leg.every((p) => !p.way && Math.abs(x * (p.lat - points[from].lat) - y * (p.lng - points[from].lng)) < 1e-9);
+      legs.push(straight ? null : leg.map((p) => ({ ...p, ele: null })));
+    }
+    from = at;
+  }
+  return legs;
 }

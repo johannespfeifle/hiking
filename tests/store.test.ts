@@ -2,7 +2,8 @@ import { expect, test } from 'vitest';
 import { backupLines, createBackupReader, createLineSplitter } from '../src/lib/backup';
 import { formatBattery } from '../src/lib/format';
 import { acceptFix } from '../src/lib/geo';
-import { testStore } from './helpers';
+import { createStore, migrate } from '../src/data/store';
+import { openTestDb, testStore } from './helpers';
 
 async function all(lines: AsyncIterable<string>) {
   const out: string[] = [];
@@ -120,4 +121,47 @@ test('a failed restore changes nothing', () => {
   const list = { id: 'new', name: 'N', emoji: 'x', color: 'y', createdAt: 1 };
   expect(() => s.restore([{ type: 'list', data: list }, { type: 'place', data: place }])).toThrow();
   expect(s.lists()).toHaveLength(3);
+});
+
+test('a new GPS point does not read the whole track or anything else again', () => {
+  const db = openTestDb();
+  migrate(db);
+  let read = 0;
+  const counting = { ...db, getAllSync: <T>(sql: string, params: any[]) => {
+    const rows = db.getAllSync<T>(sql, params);
+    read += rows.length;
+    return rows;
+  } };
+  const changes: boolean[] = [];
+  const s = createStore(counting, () => 'hike', (onlyPoints) => changes.push(onlyPoints));
+  const id = s.startHike('H', 0);
+  expect(s.track(id)).toEqual([]);
+  const at = (i: number) => fix(47 + i / 10_000, i * 10_000);
+  s.addFixes(Array.from({ length: 50 }, (_, i) => at(i)), acceptFix);
+  const before = s.track(id);
+  expect(before).toHaveLength(50);
+  expect(s.track(id)).toBe(before); // nothing new, so nothing to draw
+
+  read = 0;
+  s.addFixes([at(50)], acceptFix);
+  expect(s.track(id)).toHaveLength(51);
+  expect(read).toBe(1);
+  expect(before).toHaveLength(50);
+  expect(s.track(id)).toEqual(s.hikePoints(id));
+  expect(changes).toEqual([false, true, true]);
+
+  // Any other change could have replaced the points, for example a restored backup.
+  s.restore([{ type: 'hike', data: { hike: s.getHike(id)!, points: before.slice(0, 3) } }]);
+  expect(s.track(id)).toHaveLength(3);
+  expect(s.track('other')).toEqual([]);
+  s.deleteHike(id);
+  expect(s.track(id)).toEqual([]);
+});
+
+test('the list of routes shows the same as the routes, without their points', () => {
+  const s = testStore();
+  fill(s);
+  const [route] = s.routes();
+  const { id, name, days, distance, ascent, descent } = route;
+  expect(s.routeList()).toEqual([{ id, name, days, distance, ascent, descent }]);
 });

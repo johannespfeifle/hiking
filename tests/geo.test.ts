@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { acceptFix, climb, densify, distance, hikeStats, pathLength, walkingTimeMs } from '../src/lib/geo';
+import { acceptFix, climb, densify, distance, hikeStats, knownHeight, pathLength, walkingTimeMs } from '../src/lib/geo';
 import type { TrackPoint } from '../src/lib/types';
 
 test('distance: one degree of latitude is about 111.2 km', () => {
@@ -48,4 +48,14 @@ test('acceptFix rejects bad, stale and impossible fixes', () => {
 test('walking time follows DIN 33466', () => {
   // 8 km = 2 h, 600 m up = 2 h, 500 m down = 1 h -> 3 h + half of 2 h
   expect(walkingTimeMs(8000, 600, 500)).toBeCloseTo(4 * 3600000);
+});
+
+test('a height is only known with an accuracy', () => {
+  expect(knownHeight(1240, 6)).toBe(1240);
+  expect(knownHeight(0, 6)).toBe(0);
+  expect(knownHeight(0, -1)).toBeNull(); // iPhone, position from Wi-Fi
+  expect(knownHeight(0, 0)).toBeNull(); // Android, position from the network
+  expect(knownHeight(1240, null)).toBe(1240);
+  expect(knownHeight(0, undefined)).toBeNull();
+  expect(knownHeight(null, null)).toBeNull();
 });

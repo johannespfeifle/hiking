@@ -108,6 +108,9 @@ type RouteRow = Omit<Route, 'waypoints' | 'overnight' | 'days' | 'points'> & {
   points: string;
 };
 
+/** `days` is empty for routes saved before multi-day planning existed. */
+export type RouteListItem = Pick<Route, 'id' | 'name' | 'days' | 'distance' | 'ascent' | 'descent'>;
+
 function toRoute(r: RouteRow): Route {
   const points = JSON.parse(r.points) as Pt[];
   return {
@@ -122,7 +125,8 @@ function toRoute(r: RouteRow): Route {
   };
 }
 
-export function createStore(db: Db, newId: () => string, onChange: () => void = () => {}) {
+/** `onChange` runs after every change. `onlyPoints` means that nothing but new GPS points was added. */
+export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: boolean) => void = () => {}) {
   /** Inserts or updates. Unlike INSERT OR REPLACE, this does not cascade deletes to child rows. */
   function put<T extends { id: string }>(table: Table, row: T, at = nextTime(table, row.id)) {
     const cols = COLUMNS[table];
@@ -154,12 +158,16 @@ export function createStore(db: Db, newId: () => string, onChange: () => void = 
     );
   }
 
-  function change<T>(task: () => T): T {
+  /** The track read last, so that a new GPS point does not read all of it again. */
+  let track: { hikeId: string; points: TrackPoint[] } | null = null;
+
+  function change<T>(task: () => T, onlyPoints = false): T {
     let result!: T;
     db.withTransactionSync(() => {
       result = task();
     });
-    onChange();
+    if (!onlyPoints) track = null;
+    onChange(onlyPoints);
     return result;
   }
 
@@ -248,6 +256,14 @@ export function createStore(db: Db, newId: () => string, onChange: () => void = 
 
     // Routes
     routes: () => db.getAllSync<RouteRow>('SELECT * FROM routes ORDER BY createdAt DESC', []).map(toRoute),
+    /** For lists. Leaves out the points, which are nearly all of the data. */
+    routeList: () =>
+      db
+        .getAllSync<Omit<RouteListItem, 'days'> & { days: string | null }>(
+          'SELECT id, name, days, distance, ascent, descent FROM routes ORDER BY createdAt DESC',
+          [],
+        )
+        .map((r): RouteListItem => ({ ...r, days: r.days ? (JSON.parse(r.days) as Day[]) : [] })),
     getRoute(id: string): Route | null {
       const row = db.getFirstSync<RouteRow>('SELECT * FROM routes WHERE id = ?', [id]);
       return row && toRoute(row);
@@ -264,6 +280,14 @@ export function createStore(db: Db, newId: () => string, onChange: () => void = 
       db.getAllSync<Hike>("SELECT * FROM hikes WHERE status = 'finished' ORDER BY startedAt DESC", []),
     getHike,
     hikePoints,
+    /** Same as hikePoints, but fast for a hike that is being recorded: only its new points are read. */
+    track(hikeId: string): TrackPoint[] {
+      const known = track?.hikeId === hikeId ? track.points : [];
+      const added = hikePoints(hikeId, known.at(-1)?.id);
+      const points = added.length ? [...known, ...added] : known;
+      track = { hikeId, points };
+      return points;
+    },
     activeHike,
     saveHikeText: (id: string, name: string, note: string) =>
       change(() => db.runSync('UPDATE hikes SET name = ?, note = ?, updatedAt = ? WHERE id = ?', [name, note, nextTime('hikes', id), id])),
@@ -318,7 +342,7 @@ export function createStore(db: Db, newId: () => string, onChange: () => void = 
         previous = { id: 0, segment: h.segment, lat: fix.lat, lng: fix.lng, ele: fix.ele, t: Math.round(fix.t) };
         good.push(previous);
       }
-      if (good.length) change(() => good.forEach((p) => insertPoint(h.id, p)));
+      if (good.length) change(() => good.forEach((p) => insertPoint(h.id, p)), true);
     },
 
     // Settings

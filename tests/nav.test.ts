@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { advance, ahead, compass, nextBend, paceOf, placesAhead, prepareLine, START, timeLeft, type NavEvent } from '../src/lib/nav';
+import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, prepareLine, START, timeLeft, type NavEvent } from '../src/lib/nav';
 import { sunset } from '../src/lib/sun';
 
 const m = 1 / 111195; // one metre in degrees of latitude
@@ -77,6 +77,28 @@ test('time left adapts to the person', () => {
 test('places on the way', () => {
   const places = [{ n: 'behind', ...at(100, 0) }, { n: 'hut', ...at(800, 100) }, { n: 'soon', ...at(500, 9) }, { n: 'far', ...at(800, 400) }];
   expect(placesAhead(straight, 300, places).map((p) => p.place.n)).toEqual(['soon', 'hut']);
+  // Only looking at the places next to the line gives the same answer everywhere.
+  const near = placesNear(straight, places);
+  expect(near.map((p) => p.n)).toEqual(['behind', 'hut', 'soon']);
+  for (let d = 0; d <= 1000; d += 50) expect(placesAhead(straight, d, near)).toEqual(placesAhead(straight, d, places));
+});
+
+test('a way out and back passes a place twice', () => {
+  // The way back is a few metres closer to the hut, which must not hide the way out.
+  const line = prepareLine([at(0, 0), at(1000, 0), at(2000, 0), at(2000, 5), at(1000, 5), at(0, 5)]);
+  const hut = [at(500, 60)];
+  const next = (progress: number) => placesAhead(line, progress, hut).map((p) => p.distance);
+  const about = (d: number) => [expect.closeTo(d, 0)];
+  expect(next(0)).toEqual(about(500));
+  expect(next(400)).toEqual(about(100));
+  expect(next(510)).toEqual([]); // right behind it
+  expect(next(700)).toEqual(about(2805)); // passed, and to be passed again on the way back
+  expect(next(3000)).toEqual(about(505));
+  expect(next(3700)).toEqual([]);
+  // Several bends below a hut: the closest one counts, not the first one within reach.
+  const zigzag = prepareLine([at(0, 0), at(0, 300), at(60, 0), at(120, 300), at(180, 0)]);
+  const [top] = placesAhead(zigzag, 0, [at(180, 10)]);
+  expect(top.distance).toBeGreaterThan(zigzag.at.at(-1)! - 20);
 });
 
 test('sunset', () => {
@@ -85,4 +107,9 @@ test('sunset', () => {
   near(sunset(Date.parse('2026-06-21T10:00:00Z'), 46.95, 7.45), '2026-06-21T19:29:00Z');
   near(sunset(Date.parse('2026-12-21T10:00:00Z'), 46.95, 7.45), '2026-12-21T15:43:00Z');
   expect(sunset(Date.parse('2026-06-21T10:00:00Z'), 75, 20)).toBeNull();
+});
+
+test('unknown heights are skipped instead of hiding the climb', () => {
+  const line = prepareLine([at(0, 0, null), at(100, 0, 500), at(200, 0, null), at(300, 0, 600), at(400, 0, null)]);
+  expect(ahead(line, 0)).toMatchObject({ up: 100, down: 0 });
 });

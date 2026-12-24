@@ -56,16 +56,17 @@ export function prepareLine(input: Pt[]): NavLine {
 
   let up: number[] | null = null;
   let down: number[] | null = null;
-  if (points.length > 1 && points.every((p) => p.ele !== null)) {
-    // Same rule as climb(): only changes of 3 m or more count.
+  const known = points.filter((p) => p.ele !== null);
+  if (known.length > 1) {
+    // Same rules as climb(): unknown heights are skipped, and only changes of 3 m or more count.
     up = [0];
     down = [0];
-    let ref = points[0].ele!;
+    let ref = known[0].ele!;
     for (let i = 1; i < points.length; i++) {
-      const change = points[i].ele! - ref;
+      const change = (points[i].ele ?? ref) - ref;
       up.push(up[i - 1] + (change >= 3 ? change : 0));
       down.push(down[i - 1] + (change <= -3 ? -change : 0));
-      if (Math.abs(change) >= 3) ref = points[i].ele!;
+      if (Math.abs(change) >= 3) ref += change;
     }
   }
 
@@ -117,17 +118,22 @@ function pointAt(line: NavLine, d: number): { lat: number; lng: number } {
   return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
 }
 
-/** Closest spot on the line between two distances. */
-function closest(line: NavLine, p: NavPosition, from: number, to: number) {
+/**
+ * Closest spot on the line between two distances. With `next`, spots before `from` are left out, and
+ * if the line comes by again later, that only counts if it is more than 10 m closer.
+ */
+function closest(line: NavLine, p: NavPosition, from: number, to: number, next = false) {
   let result = { progress: 0, offset: Infinity, back: 0 };
   for (let i = indexAt(line, Math.max(0, from)); i < line.points.length - 1 && line.at[i] <= to; i++) {
     const a = delta(p, line.points[i]);
     const b = delta(p, line.points[i + 1]);
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const t = Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / (dx * dx + dy * dy)));
+    const first = next ? Math.max(0, (from - line.at[i]) / (line.at[i + 1] - line.at[i])) : 0;
+    const t = Math.max(first, Math.min(1, -(a[0] * dx + a[1] * dy) / (dx * dx + dy * dy)));
     const spot: [number, number] = [a[0] + dx * t, a[1] + dy * t];
     const offset = Math.hypot(...spot);
-    if (offset < result.offset) {
+    const again = next && line.at[i] - result.progress > 100;
+    if (offset < result.offset - (again ? 10 : 0)) {
       result = { progress: line.at[i] + (line.at[i + 1] - line.at[i]) * t, offset, back: bearing(spot) };
     }
   }
@@ -159,6 +165,13 @@ export function advance(line: NavLine, state: NavState, p: NavPosition): { state
   const arrived = state.arrived || (joined && !off && strikes === 0 && total - progress < 40);
   const event = arrived && !state.arrived ? 'arrived' : off && !state.off ? 'off' : !off && state.off ? 'back' : null;
   return { state: { progress, offset: spot.offset, back: spot.back, joined, off, strikes, arrived }, event };
+}
+
+/** After a restart of the app: where the points recorded so far led to. */
+export function replay(line: NavLine, walked: { lat: number; lng: number }[]): NavState {
+  let state = START;
+  for (const { lat, lng } of walked) state = advance(line, state, { lat, lng, accuracy: null }).state;
+  return state;
 }
 
 export interface Ahead {
@@ -194,11 +207,17 @@ export function nextBend(line: NavLine, progress: number): { distance: number; t
   return { distance: bend.at - progress, text: Math.abs(bend.angle) >= 110 ? `sharp ${side}` : side };
 }
 
-/** Saved places near the rest of the line, nearest first. */
+const NEAR = 150; // m
+
+/** The places next to the line. This takes a while with many places, but is only needed once per line. */
+export const placesNear = <T extends { lat: number; lng: number }>(line: NavLine, places: T[]) =>
+  places.filter((p) => offsetFrom(line, p) <= NEAR);
+
+/** Places near the rest of the line, nearest first. A way out and back passes them twice, and the next time counts. */
 export function placesAhead<T extends { lat: number; lng: number }>(line: NavLine, progress: number, places: T[]) {
   return places
-    .map((place) => ({ place, ...closest(line, { ...place, accuracy: null }, progress, Infinity) }))
-    .filter((p) => p.offset <= 150 && p.progress > progress + 20)
+    .map((place) => ({ place, ...closest(line, { ...place, accuracy: null }, progress, Infinity, true) }))
+    .filter((p) => p.offset <= NEAR && p.progress > progress + 20)
     .map((p) => ({ place: p.place, distance: p.progress - progress }))
     .sort((a, b) => a.distance - b.distance);
 }

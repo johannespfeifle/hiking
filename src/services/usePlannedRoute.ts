@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { joinLegs, NoPathError, parseRoute, routeUrl } from '../lib/brouter';
+import { joinLegs, NoPathError, parseRoute, routeUrl, splitLegs } from '../lib/brouter';
 import { measure, splitDays, type Measured } from '../lib/days';
 import { densify } from '../lib/geo';
-import type { LngLat, Pt } from '../lib/types';
+import type { LngLat, Pt, Route } from '../lib/types';
 import { measureWithHeights } from './heights';
 
 type Leg = Pt[] | 'no-path';
 const legs = new Map<string, Leg>();
 const legKey = (a: LngLat, b: LngLat) => `${a}|${b}`;
+
+/** Before editing a saved route: keeps its trails, so that they are not loaded again. That would fail offline. */
+export function reuseTrails({ waypoints, points }: Route) {
+  if (!waypoints) return;
+  splitLegs(waypoints, points).forEach((leg, i) => {
+    if (leg) legs.set(legKey(waypoints[i], waypoints[i + 1]), leg);
+  });
+}
 
 async function fetchLeg(a: LngLat, b: LngLat): Promise<Leg> {
   const abort = new AbortController();

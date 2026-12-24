@@ -2,8 +2,8 @@ import { store } from '../data';
 import { dayPoints } from '../lib/days';
 import { formatDistance } from '../lib/format';
 import type { Fix } from '../lib/geo';
-import { advance, compass, prepareLine, START, type NavLine, type NavState } from '../lib/nav';
-import type { Pt } from '../lib/types';
+import { advance, compass, prepareLine, replay, type NavLine, type NavState } from '../lib/nav';
+import type { Pt, TrackPoint } from '../lib/types';
 import { notify } from './notify';
 
 export type Target =
@@ -22,7 +22,10 @@ export interface Navigation {
 const KEY = 'navigation';
 const MAX_ACCURACY = 150; // m
 
-type Loaded = Navigation & { key: string };
+/** `since` is the last recorded point before the start. Only later ones were walked along this line. */
+type Stored = Target & { since?: number };
+/** `repeat` is set after a restart away from the route, to alert the person once more. */
+type Loaded = Navigation & { key: string; repeat: boolean };
 let current: Loaded | null = null;
 let lastFix = 0;
 
@@ -42,22 +45,31 @@ function load(target: Target): { name: string; points: Pt[] } | null {
   };
 }
 
+function recorded(): TrackPoint[] {
+  const hike = store.activeHike();
+  return hike ? store.hikePoints(hike.id) : [];
+}
+
 /** The running navigation, or null. It is stored, so it survives a restart of the app. */
 export function getNavigation(): Loaded | null {
   const key = store.getSetting(KEY);
   if (!key) return (current = null);
   if (current?.key === key) return current;
-  const target = JSON.parse(key) as Target;
+  const target = JSON.parse(key) as Stored;
   const loaded = load(target);
   const line = loaded && prepareLine(loaded.points);
   if (!line || line.points.length < 2) return (current = null);
-  return (current = { target, name: loaded!.name, line, state: START, key });
+  const walked = recorded().filter((p) => p.id > (target.since ?? 0));
+  lastFix = walked.at(-1)?.t ?? 0;
+  const state = replay(line, walked);
+  return (current = { target, name: loaded!.name, line, state, key, repeat: state.off });
 }
 
 export function setNavigation(target: Target | null) {
   current = null;
   lastFix = 0;
-  store.setSetting(KEY, target ? JSON.stringify(target) : '');
+  const stored: Stored | null = target && { ...target, since: recorded().at(-1)?.id ?? 0 };
+  store.setSetting(KEY, stored ? JSON.stringify(stored) : '');
 }
 
 /**
@@ -70,8 +82,10 @@ export function followFixes(fixes: Fix[]) {
   for (const fix of fixes) {
     if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > MAX_ACCURACY || fix.t <= lastFix) continue;
     lastFix = fix.t;
-    const { state, event } = advance(nav.line, nav.state, fix);
+    const { state, event: change } = advance(nav.line, nav.state, fix);
+    const event = nav.repeat && state.off ? 'off' : change;
     nav.state = state;
+    nav.repeat = false;
     if (!event) continue;
     const [title, body] = {
       off: ['You left the route', `It is ${formatDistance(state.offset)} to the ${compass(state.back)}.`],

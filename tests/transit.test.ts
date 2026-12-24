@@ -31,7 +31,8 @@ test('timetable answers', () => {
 test('saved maps stay small', () => {
   const box = boxAround([{ lat: 46.6, lng: 8 }, { lat: 46.7, lng: 8.1 }], 1000);
   expect(box[0]).toBeCloseTo(7.9869, 3);
-  expect(countTiles([-180, -85, 180, 85], 0, 0)).toBeGreaterThanOrEqual(1);
+  // At zoom 0 the map shows the four images of level 1.
+  expect(countTiles([-179, -84, 179, 84], 0, 0)).toBe(4);
   const zoom = bestZoom([box, box], 8, 16, 4000);
   expect(2 * countTiles(box, 8, zoom)).toBeLessThanOrEqual(4000);
   expect(zoom).toBeGreaterThanOrEqual(15);

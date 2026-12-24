@@ -1,5 +1,5 @@
 import { climb, nearest, pathLength } from './geo';
-import type { Day, LngLat, Pt } from './types';
+import type { Day, LngLat, Pt, Route } from './types';
 
 /** Cuts a list at the overnight stops. A stop belongs to both days, as end and as start. */
 export function splitDays<T>(items: T[], overnight: number[]): T[][] {
@@ -40,6 +40,18 @@ export function measure(dayPoints: Pt[][]): Measured {
     ascent: total('ascent'),
     descent: total('descent'),
   };
+}
+
+/** Without a connection, heights cannot be loaded. Those of the saved route still fit if its line is the same. */
+export function keepHeights(measured: Measured, plan: PlanPoints, saved: Route | null): Measured {
+  if (measured.ascent !== null || !saved || saved.ascent === null) return measured;
+  const same =
+    JSON.stringify(plan.waypoints) === JSON.stringify(saved.waypoints) &&
+    measured.days.length === saved.days.length &&
+    measured.days.every((d, i) => Math.abs(d.distance - saved.days[i].distance) < 1);
+  if (!same) return measured;
+  const { points, days, distance, ascent, descent } = saved;
+  return { points, days, distance, ascent, descent };
 }
 
 export const dayPoints = (points: Pt[], days: Day[]): Pt[][] =>

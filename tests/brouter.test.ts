@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { densify } from '../src/lib/geo';
-import { joinLegs, NoPathError, parseRoute, routeUrl } from '../src/lib/brouter';
-import type { Ground, Way } from '../src/lib/types';
+import { joinLegs, NoPathError, parseRoute, routeUrl, splitLegs } from '../src/lib/brouter';
+import { measure } from '../src/lib/days';
+import type { Ground, LngLat, Way } from '../src/lib/types';
 import { groundParts, readWay, wayLengths } from '../src/lib/ways';
 
 const way = (ground: Ground): Way => ({ ground, type: 'trail' });
@@ -105,3 +106,24 @@ test.each([
 });
 
 test('a ferry is no way to walk on', () => expect(readWay('route=ferry')).toBeNull());
+
+test('a saved route gives its trails and their ground back, so that editing it needs no connection', () => {
+  const at = ([lng, lat]: LngLat, ground?: Ground) => ({ lng, lat, ele: null, ...(ground && { way: way(ground) }) });
+  const out = [at([8.0003, 46.601]), at([8.004, 46.606], 'paved'), at([8.0101, 46.609], 'path')];
+  const back = [at([8.0101, 46.609]), at([8.004, 46.606], 'path'), at([8.0003, 46.601], 'paved')];
+  // A straight street with a known ground is not the same as a missing trail.
+  const street = [at([8, 46.6]), at([8, 46.603], 'gravel'), at([8, 46.606], 'paved')];
+  const waypoints: LngLat[] = [[8, 46.6], [8.0103, 46.6091], [8.02, 46.61], [8.0103, 46.6091], [8, 46.6], [8, 46.606]];
+  const saved = JSON.parse(JSON.stringify(measure([densify(joinLegs(waypoints, [out, null, null, back, street]))])));
+  const legs = splitLegs(waypoints, saved.points);
+  expect(legs.map((l) => l !== null)).toEqual([true, false, false, true, true]);
+  for (const p of out) expect(Math.min(...legs[0]!.map((q) => Math.hypot(q.lng - p.lng, q.lat - p.lat)))).toBeLessThan(1e-9);
+  const again = measure([densify(joinLegs(waypoints, legs))]);
+  expect(again.distance).toBeCloseTo(saved.distance, 3);
+  const [was, is] = [wayLengths([saved.points])!, wayLengths([again.points])!];
+  for (const ground of ['paved', 'gravel', 'path'] as const) expect(is.ground[ground]).toBeCloseTo(was.ground[ground], 1);
+  expect(is.unknown).toBeCloseTo(was.unknown, 1);
+
+  expect(splitLegs([[1, 1], [8.02, 46.61]], saved.points)).toEqual([null]);
+  expect(splitLegs([], [])).toEqual([]);
+});

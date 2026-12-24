@@ -37,8 +37,8 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
 const isRecording = () => store.activeHike()?.status === 'recording';
 const gpsMode = (): GpsMode => (saving ? 'saver' : toGpsMode(store.getSetting('gps')));
 
-async function toFixes(locations: Location.LocationObject[]): Promise<Fix[]> {
-  const heights = await toSeaLevel(locations.map((l) => l.coords.altitude));
+async function toFixes(locations: Location.LocationObject[], single = false): Promise<Fix[]> {
+  const heights = await toSeaLevel(locations.map((l) => l.coords), single);
   return locations.map(({ coords, timestamp }, i) => ({
     lat: coords.latitude,
     lng: coords.longitude,
@@ -102,7 +102,7 @@ async function saveCurrentPosition() {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
   const position = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null);
   const result = await Promise.race([position, timeout]);
-  if (result) save(await toFixes([result]));
+  if (result) save(await toFixes([result], true));
 }
 
 async function startUpdates() {

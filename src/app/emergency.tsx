@@ -22,7 +22,7 @@ export default function Emergency() {
   useEffect(() => {
     Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
       .then(async ({ coords, timestamp }) => {
-        const [ele] = await toSeaLevel([coords.altitude]);
+        const [ele] = await toSeaLevel([coords], true);
         setSpot({ lat: coords.latitude, lng: coords.longitude, ele, t: timestamp });
       })
       .catch((e) => console.warn('No position:', e));

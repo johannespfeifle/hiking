@@ -27,7 +27,7 @@ export default function Hikes() {
 }
 
 function Planned() {
-  const routes = useStore((s) => s.routes());
+  const routes = useStore((s) => s.routeList());
   const fit = useFit();
 
   const plan = () => {

@@ -24,6 +24,7 @@ import { allowNotifications } from '../../services/notify';
 import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/offlineMaps';
 import { canRecord, startHike, updateGps } from '../../services/recording';
 import { getJson } from '../../services/request';
+import { reuseTrails } from '../../services/usePlannedRoute';
 import { useUnsaved } from '../../services/useUnsaved';
 
 /** Records a hike and guides along the route. */
@@ -146,6 +147,7 @@ export default function RouteScreen() {
     router.dismissTo('/');
   };
   const startEdit = () => {
+    reuseTrails(route);
     setMap({ plan: { routeId: id, waypoints: route.waypoints!, overnight: route.overnight }, shown: null, selectedPlace: null, focus: route.points });
     router.dismissTo('/');
   };

@@ -11,6 +11,10 @@ export async function allowNotifications(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
+export async function canNotify(): Promise<boolean> {
+  return (await Notifications.getPermissionsAsync()).granted;
+}
+
 /** Created on the phone itself, so it works without a connection. */
 export async function notify(title: string, body: string) {
   await Notifications.scheduleNotificationAsync({ content: { title, body, sound: true }, trigger: null });

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { createStore, migrate } from '../src/data/store';
-import { dayPoints, measure, splitDays, tap, toggleOvernight, undo } from '../src/lib/days';
-import type { LngLat } from '../src/lib/types';
+import { dayPoints, keepHeights, measure, splitDays, tap, toggleOvernight, undo } from '../src/lib/days';
+import type { LngLat, Route } from '../src/lib/types';
 import { openTestDb } from './helpers';
 
 const p = (lat: number, ele: number | null = 0) => ({ lat, lng: 11, ele });
@@ -22,6 +22,19 @@ test('measures each day, and the total is their sum', () => {
   expect([Math.round(m.distance), m.ascent, m.descent]).toEqual([3336, 500, 200]);
   expect(dayPoints(m.points, m.days)).toEqual(days);
   expect(measure([days[0], [p(47.01, null), p(47.02, null)]]).ascent).toBeNull();
+});
+
+test('saving an unchanged route offline keeps its heights, a changed one has none', () => {
+  const waypoints: LngLat[] = [[11, 47], [11, 47.01]];
+  const saved: Route = { id: 'r', name: 'R', note: '', createdAt: 1, waypoints, overnight: [], ...measure([[p(47, 500), p(47.01, 900)]]) };
+  const flat = measure([[p(47, null), p(47.01, null)]]);
+  expect(keepHeights(flat, { waypoints, overnight: [] }, saved)).toMatchObject({ ascent: 400, points: saved.points });
+  const longer = measure([[p(47, null), p(47.02, null)]]);
+  expect(keepHeights(longer, { waypoints, overnight: [] }, saved)).toBe(longer);
+  expect(keepHeights(flat, { waypoints: [[11, 47], [11.1, 47.01]], overnight: [] }, saved)).toBe(flat);
+  expect(keepHeights(flat, { waypoints, overnight: [] }, null)).toBe(flat);
+  const loaded = measure([[p(47, 510), p(47.01, 900)]]);
+  expect(keepHeights(loaded, { waypoints, overnight: [] }, saved)).toBe(loaded);
 });
 
 test('tapping a point toggles a night, tapping elsewhere or on the start adds a point', () => {
@@ -54,4 +67,5 @@ test('routes from the first version keep working', () => {
   expect(store.getRoute('old')).toMatchObject({
     overnight: [], days: [{ end: 1, distance: 9, ascent: 1, descent: 2 }],
   });
+  expect(store.routeList()).toEqual([{ id: 'old', name: 'Old', days: [], distance: 9, ascent: 1, descent: 2 }]);
 });

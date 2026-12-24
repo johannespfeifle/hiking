@@ -10,6 +10,18 @@ export function boxAround(points: { lat: number; lng: number }[], margin: number
   return [w - lng, s - lat, e + lng, n + lat];
 }
 
+/** Moving more pins than this along with the map takes noticeable work. */
+export const MANY_PINS = 60;
+
+/** All points if there are few. Otherwise the ones in view and one screen around it, so that dragging the map does not show gaps. */
+export function pinsNear<T extends { lat: number; lng: number }>(points: T[], view: Box | null, keep: (p: T) => boolean): T[] {
+  if (!view || points.length <= MANY_PINS) return points;
+  const [w, s, e, n] = view;
+  const x = e - w;
+  const y = n - s;
+  return points.filter((p) => (p.lng >= w - x && p.lng <= e + x && p.lat >= s - y && p.lat <= n + y) || keep(p));
+}
+
 /** Position on the square world map of the web, from 0 to 1. */
 export const worldX = (lng: number) => (lng + 180) / 360;
 export const worldY = (lat: number) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
@@ -56,11 +68,14 @@ export function spread<T extends { lat: number; lng: number }>(points: T[], zoom
   });
 }
 
+/** Images needed to show an area at these zooms. */
 export function countTiles([w, s, e, n]: Box, from: number, to: number): number {
   let sum = 0;
   for (let z = from; z <= to; z++) {
-    const x = (lng: number) => Math.floor(worldX(lng) * 2 ** z);
-    const y = (lat: number) => Math.floor(worldY(lat) * 2 ** z);
+    // The map takes images of 256 px from one level deeper, which are four times as many.
+    const size = 2 ** (z + 1);
+    const x = (lng: number) => Math.floor(worldX(lng) * size);
+    const y = (lat: number) => Math.floor(worldY(lat) * size);
     sum += (x(e) - x(w) + 1) * (y(s) - y(n) + 1);
   }
   return sum;
