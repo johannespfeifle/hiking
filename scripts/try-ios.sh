@@ -49,6 +49,14 @@ since() { xcrun simctl spawn "$phone" log show --style compact --info --last "$1
 errors() {
   xcrun simctl spawn "$phone" log show --style compact --last "$1" --predicate "process == 'HikingApp' AND messageType >= error" 2>/dev/null | cut -c1-240 | sort -u -k6 | tail -15
 }
+running() { pgrep -f 'HikingApp.app/HikingApp' > /dev/null; }
+# Fails the test if the app is no longer there, with what it said last.
+alive() {
+  running && return
+  echo '##[error]The app closed by itself.'
+  xcrun simctl spawn "$phone" log show --style compact --last 20m --predicate "process == 'HikingApp' AND eventMessage CONTAINS 'Unhandled JS'" 2>/dev/null | tail -5
+  exit 1
+}
 walk() { xcrun simctl location "$phone" start --speed=2.5 --interval=1 "$@"; }
 
 xcrun simctl launch "$phone" "$id"
@@ -108,6 +116,7 @@ if [ "$test" = look ]; then
   picture look-17-search 6000
   tapAll
   errors 15m
+  alive
   exit
 fi
 tap Record 'Show the recording'
@@ -134,3 +143,4 @@ show 3-later
 points 'app open again'
 db "SELECT time(t / 1000, 'unixepoch', 'localtime'), round((lat - 46.65) * 111195), ele FROM trackPoints" | awk 'NR % 5 == 1' | head -60
 errors 30m
+alive

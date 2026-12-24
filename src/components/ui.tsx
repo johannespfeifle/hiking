@@ -99,7 +99,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 
 /** Numbers in even columns, so that up to four fit in one row. */
 export function Stats({ items }: { items: [label: string, value: string][] }) {
-  const width = items.length % 3 && items.length <= 4 ? '25%' : '33%';
+  const width = items.length <= 4 ? '25%' : '33%';
   return (
     <View style={styles.stats}>
       {items.map(([label, value]) => (

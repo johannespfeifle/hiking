@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Alert } from './alert';
 import { Text, TextInput } from './Text';
@@ -120,6 +120,14 @@ function useKeyboard(): boolean {
     return () => subscriptions.forEach((s) => s.remove());
   }, []);
   return open;
+}
+
+/**
+ * Looks up the camera at the last moment: the map may be gone by now, because a recording can hide it.
+ * Moving the camera of a map that is gone closes the app.
+ */
+function turnMap(camera: RefObject<CameraRef | null>, bearing: number) {
+  if (lastView) camera.current?.jumpTo({ center: lastView.center, bearing });
 }
 
 /** The map fills the window. The menu at the bottom and everything that opens float over it, `pages` too. */
@@ -307,17 +315,15 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   // The compass only runs in this mode, and small movements do not redraw the map.
   useEffect(() => {
     if (!turning) return;
-    const view = camera.current;
     let stopped = false;
     let shownHeading = -999;
     let subscription: Location.LocationSubscription | undefined;
     Location.watchHeadingAsync(({ trueHeading, magHeading }) => {
       const heading = trueHeading >= 0 ? trueHeading : magHeading;
       const change = Math.abs(((heading - shownHeading + 540) % 360) - 180);
-      const center = lastView?.center;
-      if (stopped || !center || change < 8) return;
+      if (stopped || change < 8) return;
       shownHeading = heading;
-      view?.jumpTo({ center, bearing: heading });
+      turnMap(camera, heading);
     })
       .then((s) => {
         if (stopped) s.remove();
@@ -327,7 +333,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     return () => {
       stopped = true;
       subscription?.remove();
-      if (lastView) view?.jumpTo({ center: lastView.center, bearing: 0 });
+      turnMap(camera, 0);
     };
   }, [turning]);
 
