@@ -165,6 +165,12 @@ export function acceptFix(
   return distance(previous, fix) / seconds <= MAX_SPEED;
 }
 
+/**
+ * The phone may answer with a position from a moment before the start. The person still stands there, so it counts as the
+ * first point. Otherwise that would only come after some metres of walking.
+ */
+export const startTime = (t: number, startedAt: number) => (t < startedAt && startedAt - t <= 10_000 ? startedAt : t);
+
 /** Walking time after DIN 33466: 4 km/h, 300 m/h up, 500 m/h down. */
 export function walkingTimeMs(dist: number, ascent: number | null, descent: number | null): number {
   const flat = dist / 4000;

@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { store } from '../data';
-import { acceptFix, type Fix } from '../lib/geo';
+import { acceptFix, startTime, type Fix } from '../lib/geo';
 import { formatDate } from '../lib/format';
 import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
 import { startSession, stopSession } from './backgroundSession';
@@ -102,7 +102,9 @@ async function saveCurrentPosition() {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
   const position = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null);
   const result = await Promise.race([position, timeout]);
-  if (result) save(await toFixes([result], true));
+  if (!result) return;
+  const startedAt = store.activeHike()?.segmentStartedAt ?? 0;
+  save((await toFixes([result], true)).map((f) => ({ ...f, t: startTime(f.t, startedAt) })));
 }
 
 async function startUpdates() {

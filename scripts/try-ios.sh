@@ -120,8 +120,8 @@ if [ "$test" = look ]; then
   picture look-11-map-again 5000
   tap Finish Cancel
   picture look-12-finish
-  step "tapOn: { text: Finish, below: 'Finish this hike.*', optional: true }"
-  picture look-13-finished
+  step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
+  picture look-13-finished 3000
   tap Places 'Been there'
   picture look-14-places
   scroll 'New list'

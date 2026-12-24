@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { acceptFix, climb, densify, distance, hikeStats, knownHeight, pathLength, walkingTimeMs } from '../src/lib/geo';
+import { acceptFix, climb, densify, distance, hikeStats, knownHeight, pathLength, startTime, walkingTimeMs } from '../src/lib/geo';
 import type { TrackPoint } from '../src/lib/types';
 
 test('distance: one degree of latitude is about 111.2 km', () => {
@@ -43,6 +43,12 @@ test('acceptFix rejects bad, stale and impossible fixes', () => {
   expect(acceptFix(fix, 11_000, null)).toBe(false);
   expect(acceptFix(fix, 0, { lat: 47.1, lng: 11, t: 9_000 })).toBe(false);
   expect(acceptFix(fix, 0, { lat: 47, lng: 11, t: 10_000 })).toBe(false);
+});
+
+test('a position from just before the start is the first point, an old one is not', () => {
+  expect(startTime(98_000, 100_000)).toBe(100_000);
+  expect(startTime(80_000, 100_000)).toBe(80_000);
+  expect(startTime(103_000, 100_000)).toBe(103_000);
 });
 
 test('walking time follows DIN 33466', () => {
