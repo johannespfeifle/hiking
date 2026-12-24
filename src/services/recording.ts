@@ -93,19 +93,38 @@ const batteryLevel = async () => {
   return level >= 0 ? level : null;
 };
 
-/**
- * Stores one point right away. At the start, the next one only comes after some metres of
- * walking. At the end, iOS drops batched points it has not handed over yet, so this at least
- * stores where the hike really ended.
- */
-async function saveCurrentPosition() {
-  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
+const wait = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
+
+/** Stores where the phone is now. Without a limit, it waits until the phone knows. */
+async function saveCurrentPosition(limit?: number) {
   const position = Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null);
-  const result = await Promise.race([position, timeout]);
+  const result = await (limit ? Promise.race([position, wait(limit)]) : position);
   if (!result) return;
   const startedAt = store.activeHike()?.segmentStartedAt ?? 0;
   save((await toFixes([result], true)).map((f) => ({ ...f, t: startTime(f.t, startedAt) })));
 }
+
+/** iOS drops batched points it has not handed over yet, so this at least stores where the hike really ended. */
+const saveLastPoint = () => saveCurrentPosition(4000);
+
+/**
+ * Someone who stands still gets no new position, because the next one only comes after some metres of walking. The first
+ * answer is often late or too rough, above all near buildings. So the phone is asked until one is good enough, but not for
+ * long. GPS is on anyway at that time.
+ */
+async function saveFirstPoint() {
+  const until = Date.now() + 2 * 60_000;
+  const { id, segment } = store.activeHike()!;
+  const isMissing = () => {
+    const h = store.activeHike();
+    return h?.id === id && h.status === 'recording' && h.segment === segment && store.hikePoints(id).at(-1)?.segment !== segment;
+  };
+  while (isMissing() && Date.now() < until) {
+    await saveCurrentPosition();
+    if (isMissing()) await wait(3000);
+  }
+}
+const findFirstPoint = () => void saveFirstPoint().catch((e) => console.warn('No first point:', e));
 
 async function startUpdates() {
   if (!(await Location.hasServicesEnabledAsync())) {
@@ -170,11 +189,11 @@ export async function startHike() {
   await startUpdates();
   const now = Date.now();
   store.startHike(unnamed(now, 'Hike'), now, await batteryLevel());
-  void saveCurrentPosition();
+  findFirstPoint();
 }
 
 export async function pauseHike(id: string) {
-  await saveCurrentPosition();
+  await saveLastPoint();
   store.pauseHike(id, Date.now());
   await stopUpdates();
 }
@@ -182,11 +201,11 @@ export async function pauseHike(id: string) {
 export async function resumeHike(id: string) {
   await startUpdates();
   store.resumeHike(id, Date.now());
-  void saveCurrentPosition();
+  findFirstPoint();
 }
 
 export async function finishHike(id: string) {
-  if (store.getHike(id)?.status === 'recording') await saveCurrentPosition();
+  if (store.getHike(id)?.status === 'recording') await saveLastPoint();
   store.finishHike(id, Date.now(), await batteryLevel());
   setNavigation(null);
   await stopUpdates();

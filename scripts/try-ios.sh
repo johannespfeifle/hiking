@@ -185,11 +185,17 @@ if [ "$test" = look ]; then
   picture look-17-search 5000
   step 'pressKey: Enter'
   picture look-18-found 8000
+  # A real phone keeps measuring while it lies still. The simulator does not, so it moves by a metre now and then.
+  (while true; do for lat in 46.65001 46.65000; do xcrun simctl location "$phone" set "$lat,8.0500"; sleep 8; done; done) > /dev/null 2>&1 &
+  still=$!
   tapAll
+  kill "$still"
   echo 'Routes:'; db 'SELECT name FROM routes'
   echo 'Hikes:'; db 'SELECT name, status FROM hikes'
   # A tap can miss without an error, so look at what was saved.
   [ "$(db 'SELECT count(*) FROM hikes WHERE endedAt IS NOT NULL')" -gt 0 ] || { echo '##[error]No hike was recorded and finished.'; failed=1; }
+  points 'At the end'
+  [ "$(db 'SELECT count(*) FROM trackPoints')" -gt 0 ] || { echo '##[error]The hike has no point, although the position was known.'; failed=1; }
   [ "$(db "SELECT count(*) FROM routes WHERE name LIKE '2%\_%' ESCAPE '\'")" -gt 0 ] || { echo '##[error]The route has no name with a date.'; failed=1; }
   errors 15m
   alive
