@@ -52,8 +52,9 @@ closes it again. Maps and layers are in Settings. All windows look the same: an 
 make what is on the map small: a plan, a route, a hike or a place is then one line above the menu, and the map is free. A tap on that
 line makes it large again. Closing a route, a hike or a place also takes it off the map.
 
-On the phone, the circle is red and records. A slim banner then shows time, kilometres and height, and the circle opens a window with
-the rest: pause, finish, and the way back. A north arrow and your location are at the top right.
+On the phone, the circle records. It is grey, and red while a hike is recorded or paused. As long as the hike lasts, a slim banner above
+the menu shows time, kilometres and height, whatever else is open. The circle or the banner opens a window with more: ascent, descent,
+what is left of the route, pause, finish, and the way back. A north arrow and your location are at the top right.
 
 A route you are planning stays, whatever else you open, even after a reload, until you save or close it. On a narrow screen only one
 window is open at a time, so the plan is small meanwhile. Its line shows the distance and has Undo and Layers, for planning with the

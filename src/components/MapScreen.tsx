@@ -161,6 +161,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** The height of the open window, 0 while there is none, and of the lines below it. */
   const covered = useRef(0);
   const lower = useRef(MENU);
+  /** The same height, for the black screen, which leaves room for it. */
+  const [room, setRoom] = useState(MENU);
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
 
@@ -658,7 +660,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   return (
     <View style={styles.screen}>
       {!WEB && <StatusBar style={bar} />}
-      {numbers ? <RecordScreen hike={hike} points={track} menu={bottom + MENU} /> : map}
+      {numbers ? <RecordScreen hike={hike} points={track} room={bottom + room} /> : map}
       {!WEB && !numbers && (
         <View style={[local.position, { top: insets.top + 12 + COMPASS + 10 }]}>
           <PositionButton active={follow} found={!!me} turning={turning} onPress={locate} />
@@ -702,7 +704,14 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             {details && <View key="details" style={[!!about && styles.window, { flexShrink: 1 }]}>{details}</View>}
           </View>
         </View>
-        <View style={local.lower} pointerEvents="box-none" onLayout={(e) => (lower.current = e.nativeEvent.layout.height)}>
+        <View
+          style={local.lower}
+          pointerEvents="box-none"
+          onLayout={(e) => {
+            lower.current = e.nativeEvent.layout.height;
+            setRoom(lower.current);
+          }}
+        >
           {plan && !planWindow && !numbers && !keyboard && (
             <View style={[styles.card, { width: wide ? SIDEBAR : '100%' }]}>
               <SmallWindow title="Plan a route" detail={planText(plan, planned)} onPress={openPlan} onClose={closePlan}>
@@ -721,9 +730,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </SmallWindow>
             </View>
           )}
-          {hike && !numbers && !recordWindow && !keyboard && (
+          {/* Stays there as long as the hike lasts. Only while something is typed on a page, there is no room for it. */}
+          {hike && !away && (
             <View style={[styles.card, { width: wide ? SIDEBAR : '100%' }]}>
-              <RecordBanner hike={hike} points={track} onPress={pressRecord} />
+              <RecordBanner hike={hike} points={track} open={recordWindow || numbers} onPress={pressRecord} />
             </View>
           )}
           <View

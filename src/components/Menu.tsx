@@ -158,7 +158,7 @@ export function RecordButton({ recording, open, busy, onPress }: { recording: bo
       onPress={onPress}
       style={({ pressed }) => [local.square, open && { backgroundColor: colors.fill }, (busy || pressed) && { opacity: 0.4 }]}
     >
-      <View style={local.record} />
+      <View style={[local.record, !recording && { backgroundColor: colors.muted }]} />
     </Pressable>
   );
 }

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,31 +20,65 @@ import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
 
+/**
+ * One clock for the banner and the window, so that both change at once and the screen is redrawn once. Only minutes are
+ * shown, so it ticks rarely.
+ */
+let time = Date.now();
+let timer: ReturnType<typeof setInterval> | undefined;
+const watchers = new Set<() => void>();
+const tick = () => {
+  time = Date.now();
+  watchers.forEach((l) => l());
+};
+function watchClock(onTick: () => void) {
+  if (watchers.size === 0) {
+    time = Date.now();
+    timer = setInterval(tick, 20_000);
+  }
+  watchers.add(onTick);
+  return () => {
+    watchers.delete(onTick);
+    if (watchers.size === 0) clearInterval(timer);
+  };
+}
+const stopped = () => () => {};
+const useNow = (running: boolean) => useSyncExternalStore(running ? watchClock : stopped, () => time);
+
+/** The banner and the window ask for the same points, so they are only added up once. */
+const known = new WeakMap<TrackPoint[], HikeStats>();
+function statsOf(points: TrackPoint[]): HikeStats {
+  const stats = known.get(points) ?? hikeStats(points);
+  known.set(points, stats);
+  return stats;
+}
+
 function useRecording({ hike, points }: Props) {
   const recording = hike.status === 'recording';
   const visible = useVisible();
-  const [now, setNow] = useState(() => Date.now());
-  const stats = useMemo(() => hikeStats(points), [points]);
-
-  // Shows minutes only, so that a resting screen is redrawn rarely instead of every second.
-  useEffect(() => {
-    if (!recording || !visible) return;
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, [recording, visible]);
+  const now = useNow(recording && visible);
+  const stats = statsOf(points);
 
   const last = points.at(-1);
   const latest = Math.max(now, last?.t ?? 0);
   const active = hike.activeMs + (recording ? Math.max(0, latest - hike.segmentStartedAt) : 0);
   const waiting = recording && !points.some((p) => p.segment === hike.segment);
   const guide = useGuide(last, stats, latest);
-  const walked: [string, string][] = [
-    ['Time', formatDuration(active)],
-    ['Distance', formatDistance(stats.distance)],
-    ['Ascent', formatHeight(stats.ascent)],
-    ['Height', formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
-  ];
-  return { distance: stats.distance, title: recording ? (waiting ? 'Waiting for GPS…' : 'Recording') : 'Paused', walked, guide };
+  const km = `${(stats.distance / 1000).toFixed(stats.distance < 10000 ? 2 : 1)} km`;
+  return {
+    guide,
+    /** What the banner always shows. */
+    basics: [formatDuration(active), km, formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
+    /** What matters right now, or null. */
+    note: !recording ? 'Paused' : guide ? guide.headline : waiting ? 'Waiting for GPS…' : null,
+    title: guide?.nav.name ?? 'Recording',
+    /** What the banner does not show. */
+    more: [
+      ['Ascent', formatHeight(stats.ascent)],
+      ['Descent', formatHeight(stats.descent)],
+      ['Moving', formatDuration(stats.movingMs)],
+    ] as [string, string][],
+  };
 }
 
 /** The saved places next to the route. Looked up once per route instead of at every GPS point. */
@@ -176,38 +210,46 @@ const AlertsOff = () => (
   </View>
 );
 
-/** What matters most, in a slim line above the menu. */
-export function RecordBanner({ onPress, ...props }: Props & { onPress: () => void }) {
-  const { title, distance, walked, guide } = useRecording(props);
+/** What matters most, in a slim line above the menu. It stays there as long as the hike lasts. */
+export function RecordBanner({ open, onPress, ...props }: Props & { open: boolean; onPress: () => void }) {
+  const { basics, note, guide } = useRecording(props);
   const alerts = useAlerts(guide !== null);
-  const note = guide ? (alerts ? guide.headline : 'Notifications are off. Tap here for more.') : title === 'Recording' ? null : title;
-  const [time, , , height] = walked;
-  const km = `${(distance / 1000).toFixed(distance < 10000 ? 2 : 1)} km`;
+  const text = guide && !alerts && !open ? 'Notifications are off. Tap here for more.' : note;
   return (
-    <Pressable accessibilityLabel="Show the recording" accessibilityRole="button" onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 7, gap: 2 }}>
+    <Pressable
+      accessibilityLabel="Show the recording"
+      accessibilityRole="button"
+      aria-expanded={open}
+      onPress={onPress}
+      style={{ paddingHorizontal: 12, paddingVertical: 7, gap: 2 }}
+    >
       <View style={{ flexDirection: 'row' }}>
-        {[time[1], km, height[1]].map((value, i) => (
+        {basics.map((value, i) => (
           <Text key={i} style={[styles.heading, { flex: 1, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
         ))}
       </View>
-      {note && <Text style={[styles.text, { textAlign: 'center' }, guide?.warning && { fontWeight: '700' }]} numberOfLines={2}>{note}</Text>}
+      {text && (
+        <Text accessibilityLiveRegion="polite" style={[styles.text, { textAlign: 'center' }, guide?.warning && local.warning]} numberOfLines={2}>
+          {text}
+        </Text>
+      )}
     </Pressable>
   );
 }
 
-/** The window with everything about the recording. */
+/** The window with more about the recording than the banner below it shows. */
 export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void }) {
-  const { title, walked, guide } = useRecording(props);
+  const { title, more, guide } = useRecording(props);
   const alerts = useAlerts(guide !== null);
   return (
     <>
       <WindowTitle
-        title={guide ? guide.headline : title}
+        title={title}
         corner={<Larger onPress={() => showRecording(false)} />}
         onClose={onClose}
       />
-      <Stats items={guide ? guide.items : walked} />
-      {guide && <Stats items={walked} />}
+      {guide && <Stats items={guide.items} />}
+      <Stats items={more} />
       {guide && !alerts && <AlertsOff />}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Controls hike={props.hike} />
@@ -219,36 +261,27 @@ export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void
   );
 }
 
-/** Black screen with only the numbers. The map is not loaded at all while this is shown. `menu` is the room for the menu below. */
-export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
+/** Black screen with only the numbers. The map is not loaded at all while this is shown. `room` is what the banner and the menu below need. */
+export function RecordScreen({ room, ...props }: Props & { room: number }) {
   const insets = useSafeAreaInsets();
-  const { title, walked, guide } = useRecording(props);
+  const { title, more, guide } = useRecording(props);
   const { hike, points } = props;
   const alerts = useAlerts(guide !== null);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 10, paddingBottom: menu + 20, gap: 20, justifyContent: 'space-between' }}>
+    <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 10, paddingBottom: room + 20, gap: 20, justifyContent: 'space-between' }}>
       <View style={{ gap: 16 }}>
         <WindowTitle
-          title={guide ? guide.nav.name : title}
+          title={title}
           corner={<Smaller onPress={() => showRecording()} />}
         />
-        {guide && (
+        {!!guide?.notes.length && (
           <View style={{ gap: 6 }}>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[
-                styles.heading,
-                guide.warning && { borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12 },
-              ]}
-            >
-              {guide.headline}
-            </Text>
             {guide.notes.map((n) => <Text key={n} style={styles.text}>{n}</Text>)}
           </View>
         )}
         {guide && <Stats items={guide.items} />}
-        <Stats items={walked} />
+        <Stats items={more} />
       </View>
       <View style={{ gap: 12 }}>
         {guide && !alerts && <AlertsOff />}
@@ -266,3 +299,8 @@ export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
     </ScrollView>
   );
 }
+
+const local = StyleSheet.create({
+  /** The person left the route. */
+  warning: { fontWeight: '700', borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 6, marginTop: 2 },
+});
