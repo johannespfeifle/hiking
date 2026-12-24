@@ -5,9 +5,10 @@ import { Alert } from './alert';
 import { Text } from './Text';
 import { store } from '../data';
 import { keepHeights, toggleOvernight, undo, type PlanPoints } from '../lib/days';
-import { formatDate, formatDistance, formatDuration, formatHeight } from '../lib/format';
+import { formatDistance, formatDuration, formatHeight } from '../lib/format';
 import { walkingTimeMs } from '../lib/geo';
 import { setMap, type MapState } from '../services/mapState';
+import { nameToSave } from '../services/nameRoute';
 import type { PlannedRoute } from '../services/usePlannedRoute';
 import { DayStrip } from './DayStrip';
 import { WindowTitle } from './Menu';
@@ -39,7 +40,7 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
   };
   const save = () => {
     const old = routeId ? store.getRoute(routeId) : null;
-    const base = old ?? { name: `Route from ${formatDate(Date.now())}`, note: '' };
+    const base = { note: '', ...old, name: nameToSave(old, waypoints) };
     const id = store.saveRoute({ ...base, waypoints, overnight: overnight.filter((i) => i < last), ...keepHeights(measured, plan, old) });
     setMap({ plan: null, shown: { type: 'route', id } });
     router.push(`/route/${id}`);

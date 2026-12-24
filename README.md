@@ -57,6 +57,10 @@ the rest: pause, finish, and the way back. A north arrow and your location are a
 A route you are planning stays open next to everything else, even after a reload, until you save or close it. On a narrow screen it
 shrinks to one line meanwhile. The two arrows hide all windows and the menu, for planning with the whole map in view. A small bar
 stays, with the distance, which brings everything back, Undo and Layers.
+
+A new route is called after its day, start and end, such as `20261224_Grindelwald-Faulhorn`. A round trip has no end in its name. You
+can change the name at any time.
+
 A page with unsaved text asks before it closes.
 
 It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font is
@@ -148,11 +152,11 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 | swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights | The map area of a route |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
-| OpenStreetMap (Nominatim) | Searching the map, in the web version also places from Google lists | The search text, or name and rough position |
+| OpenStreetMap (Nominatim) | Searching the map, names of planned routes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing, places from Google lists | The search text, or name and rough position |
 | Transitous | Stops, departures and lines, only while that layer is on | The map area you look at, the stop you tap |
 | transport.opendata.ch | Swiss timetable | Stops, date and time |
-| geo.admin.ch | Closed trails in Switzerland | The area around the route |
+| geo.admin.ch | Closed trails and names of planned routes in Switzerland | The area around the route, its start and end |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
 Only swisstopo, basemap.at, basemap.de, Plan IGN and the sharp part of the satellite map can be saved for offline use, because of

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { ElevationProfile } from '../../components/ElevationProfile';
@@ -19,6 +19,7 @@ import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
 import { getMap, setMap, showRecording } from '../../services/mapState';
 import { BASEMAPS, mapsToSave } from '../../services/mapStyles';
+import { nameRoute } from '../../services/nameRoute';
 import { setNavigation, type Target } from '../../services/navigation';
 import { allowNotifications } from '../../services/notify';
 import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/offlineMaps';
@@ -121,7 +122,10 @@ function OfflineMap({ route }: { route: Route }) {
 export default function RouteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const route = useStore((s) => s.getRoute(id), id);
-  const [name, setName] = useState(route?.name ?? '');
+  // The name of a new route arrives a moment later. What is typed wins.
+  const [typed, setName] = useState<string | null>(null);
+  const name = typed ?? route?.name ?? '';
+  useEffect(() => void nameRoute(id).catch((e) => console.warn('Name of the route:', e)), [id]);
   const [note, setNote] = useState(route?.note ?? '');
   const [loading, setLoading] = useState(false);
 

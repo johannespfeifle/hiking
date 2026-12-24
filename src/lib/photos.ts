@@ -5,7 +5,7 @@ import type { LngLat } from './types';
 export const PHOTO_AREAS = ['swiss', 'austria', 'southTyrol', 'france'] as const;
 export type PhotoArea = (typeof PHOTO_AREAS)[number];
 
-function isInside(ring: number[][], [lng, lat]: LngLat): boolean {
+export function isInside(ring: number[][], [lng, lat]: LngLat): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [x1, y1] = ring[i];

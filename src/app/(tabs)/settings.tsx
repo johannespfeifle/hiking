@@ -121,7 +121,8 @@ export default function Settings() {
       <Text style={styles.text}>
         Places, routes, hikes and photos stay in this {device}, and on the devices you sync with. To show the map, the app loads map images and height data for
         the area you look at. If you search for a place on the map, the search text goes to OpenStreetMap{Platform.OS === 'web' ? '' : ', and if that finds nothing, to the search service of your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions to {Platform.OS === 'web' ? 'OpenStreetMap' : 'the search service of your phone'}. If you look up trains and buses, the stops and times go to transport.opendata.ch. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the points you tap go to brouter.de, which finds
-        the way. Turn it off while planning to keep them to yourself.
+        the way. Turn it off while planning to keep the way to yourself. To name a planned route, the app asks geo.admin.ch what its start and end are called, or
+        OpenStreetMap outside Switzerland.
       </Text>
 
       <Text style={styles.heading}>Safety and sources</Text>
