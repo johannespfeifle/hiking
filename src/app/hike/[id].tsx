@@ -1,6 +1,7 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { Smaller } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { ElevationProfile } from '../../components/ElevationProfile';
@@ -36,6 +37,7 @@ export default function HikeScreen() {
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
+      <Stack.Screen options={{ title: hike.name, headerRight: () => points.length > 0 && <Smaller onPress={show} /> }} />
       <Text style={styles.rowDetail}>{formatDate(hike.startedAt)}</Text>
       <Stats
         items={[
@@ -50,31 +52,23 @@ export default function HikeScreen() {
       />
       <ElevationProfile points={points} />
       {points.length === 0 && <Text style={styles.text}>No usable GPS signal was received during this hike.</Text>}
-      {points.length > 0 && (
-        <View style={styles.buttons}>
-          <Button title="Show on map" icon="map-outline" kind="primary" onPress={show} />
-          <Button title="Export GPX" icon="share-outline" onPress={() => attempt('Export failed', () => shareHike(hike))} />
-        </View>
-      )}
       <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
       <Field label="Note" value={note} onChangeText={setNote} multiline />
-      <Button
-        title="Save changes"
-        disabled={!changed}
-        onPress={() => store.saveHikeText(id, name.trim() || hike.name, note.trim())}
-      />
-      <Button
-        title="Delete hike"
-        icon="trash-outline"
-        onPress={() =>
-          confirmDelete('this hike', () => {
-            if (getMap().shown?.id === id) setMap({ shown: null });
-            release();
-            router.back();
-            store.deleteHike(id);
-          })
-        }
-      />
+      <View style={styles.buttons}>
+        {changed && <Button title="Save changes" kind="primary" onPress={() => store.saveHikeText(id, name.trim() || hike.name, note.trim())} />}
+        {points.length > 0 && <Button title="Export GPX" onPress={() => attempt('Export failed', () => shareHike(hike))} />}
+        <Button
+          title="Delete hike"
+          onPress={() =>
+            confirmDelete('this hike', () => {
+              if (getMap().shown?.id === id) setMap({ shown: null });
+              release();
+              router.back();
+              store.deleteHike(id);
+            })
+          }
+        />
+      </View>
     </Page>
   );
 }

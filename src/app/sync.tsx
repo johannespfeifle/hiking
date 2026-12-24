@@ -104,7 +104,7 @@ export default function Sync() {
   const shown = 'code' in step && step.name !== 'scan-answer' && (
     <>
       <QrCode text={step.code} />
-      <Button title="Copy the code instead" icon="copy-outline" onPress={() => attempt('Could not copy', () => Clipboard.setStringAsync(step.code))} />
+      <Button title="Copy the code instead" onPress={() => attempt('Could not copy', () => Clipboard.setStringAsync(step.code))} />
     </>
   );
 
@@ -117,8 +117,10 @@ export default function Sync() {
             involved, and the connection is encrypted. If the same entry was changed on both, the newer version stays.
           </Text>
           <Text style={styles.text}>Connect both devices to the same Wi-Fi and open this screen on both.</Text>
-          <Button title="Show a code on this device" icon="qr-code-outline" kind="primary" onPress={() => begin()} />
-          <Button title="Scan the code of the other device" icon="scan-outline" onPress={() => setStep({ name: 'scan-first' })} />
+          <View style={styles.buttons}>
+            <Button title="Show a code" kind="primary" onPress={() => begin()} />
+            <Button title="Scan the code of the other device" onPress={() => setStep({ name: 'scan-first' })} />
+          </View>
         </>
       )}
       {step.name === 'show-first' && (

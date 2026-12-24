@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ComponentProps, ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
 import { Alert } from './alert';
 import { Text, TextInput } from './Text';
@@ -39,59 +39,98 @@ export const Icon = (props: IconProps) => (
 
 type ButtonProps = {
   title: string;
-  icon?: IconName;
   kind?: 'primary' | 'plain';
+  /** For what is tapped while walking. */
+  large?: boolean;
   disabled?: boolean;
   onPress: () => void;
 };
 
-/** The most important button is filled with the color of the text. */
-const PRIMARY = { backgroundColor: colors.text };
-const ON_PRIMARY = colors.background;
-
-export function Button({ title, icon, kind = 'plain', disabled, onPress }: ButtonProps) {
-  const color = kind === 'primary' ? ON_PRIMARY : colors.text;
+/** A word. Symbols are only in the menu and in the first line of a window. There is one filled button per window at most. */
+export function Button({ title, kind = 'plain', large, disabled, onPress }: ButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
+      hitSlop={REACH}
       style={({ pressed }) => [
         styles.button,
-        kind === 'primary' && PRIMARY,
+        large && { flex: 1, minHeight: CONTROL },
+        kind === 'primary' && { backgroundColor: colors.text },
         (pressed || disabled) && { opacity: 0.5 },
       ]}
     >
-      {icon && <Icon name={icon} size={WEB ? 16 : 18} color={color} />}
-      <Text style={[styles.buttonText, { color }]}>{title}</Text>
+      <Text style={[large ? styles.text : styles.buttonText, kind === 'primary' && { color: colors.background }]}>{title}</Text>
     </Pressable>
   );
 }
 
-/** One of several views next to each other. */
-export function Tab({ title, selected, onPress }: { title: string; selected: boolean; onPress: () => void }) {
+/** Several views in the same place. The open one is marked like the open window in the menu. `children` stand at the end of the line. */
+export function Tabs<K extends string>({ titles, open, onOpen, children }: {
+  titles: Record<K, string>; open: K; onOpen: (key: K) => void; children?: ReactNode;
+}) {
   return (
-    <Pressable
-      accessibilityRole="tab"
-      aria-selected={selected}
-      onPress={onPress}
-      style={[styles.button, { flex: 1 }, selected && { borderColor: colors.text }]}
-    >
-      <Text style={[styles.buttonText, { color: selected ? colors.text : colors.muted }]}>{title}</Text>
-    </Pressable>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+      {(Object.keys(titles) as K[]).map((key) => (
+        <Pressable
+          key={key}
+          accessibilityRole="tab"
+          aria-selected={key === open}
+          onPress={() => onOpen(key)}
+          hitSlop={REACH}
+          style={[styles.button, key !== open && { backgroundColor: 'transparent' }]}
+        >
+          <Text style={[styles.buttonText, key !== open && { color: colors.muted }]}>{titles[key]}</Text>
+        </Pressable>
+      ))}
+      <View style={{ flex: 1 }} />
+      {children}
+    </View>
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+/** A part of a page. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <Text accessibilityRole="header" style={styles.label}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+/** Long text that is rarely read. */
+export function More({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 4 }}>
+      <Pressable
+        accessibilityRole="button"
+        aria-expanded={open}
+        onPress={() => setOpen(!open)}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: CONTROL }}
+      >
+        <Text style={styles.text}>{title}</Text>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
+      </Pressable>
+      {open && children}
+    </View>
+  );
+}
+
+/** `plain` shows the label inside the empty field instead of above it. */
+export function Field({ label, plain, ...props }: TextInputProps & { label: string; plain?: boolean }) {
   return (
     <View style={{ gap: 6 }}>
-      <Text style={styles.label}>{label}</Text>
+      {!plain && <Text style={styles.label}>{label}</Text>}
       <TextInput
         accessibilityLabel={label}
+        placeholder={plain ? label : undefined}
         placeholderTextColor={colors.muted}
         keyboardAppearance="dark"
         {...props}
-        style={[styles.input, props.multiline && { minHeight: 88, textAlignVertical: 'top' }]}
+        style={[styles.input, props.multiline && { minHeight: 66, textAlignVertical: 'top' }]}
       />
     </View>
   );
@@ -112,12 +151,9 @@ export function Stats({ items }: { items: [label: string, value: string][] }) {
   );
 }
 
-export function Row({ title, detail, left, onPress }: {
-  title: string; detail?: string; left?: ReactNode; onPress: () => void;
-}) {
+export function Row({ title, detail, last, onPress }: { title: string; detail?: string; last?: boolean; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
-      {left}
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, pressed && { opacity: 0.6 }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
         {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
@@ -129,7 +165,7 @@ export function Row({ title, detail, left, onPress }: {
 
 export function Empty({ title, text }: { title: string; text: string }) {
   return (
-    <View style={{ padding: 32, gap: 6 }}>
+    <View style={{ padding: 24, gap: 4 }}>
       <Text style={[styles.rowTitle, { textAlign: 'center' }]}>{title}</Text>
       <Text style={[styles.rowDetail, { textAlign: 'center' }]}>{text}</Text>
     </View>
@@ -187,16 +223,19 @@ export function Choice({ label, detail, selected, onPress }: {
   );
 }
 
-/** Turns something on or off, or chooses one of several, in less room than a switch or a list. */
-export function Chip({ title, role, on, onPress }: { title: string; role: 'switch' | 'radio'; on: boolean; onPress: () => void }) {
+/** Turns something on or off, or chooses one of several. A ring marks what is chosen, in `color` if it has its own. */
+export function Chip({ title, role, on, color = colors.text, onPress }: {
+  title: string; role: 'switch' | 'radio'; on: boolean; color?: string; onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole={role}
       aria-checked={on}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, on && PRIMARY, pressed && { opacity: 0.5 }]}
+      hitSlop={REACH}
+      style={({ pressed }) => [styles.button, on && { borderColor: color }, pressed && { opacity: 0.5 }]}
     >
-      <Text style={[styles.small, { color: on ? ON_PRIMARY : colors.text }]}>{title}</Text>
+      <Text style={[styles.buttonText, !on && { color: colors.muted }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -217,11 +256,15 @@ export function confirmDelete(what: string, onConfirm: () => void) {
   ]);
 }
 
-/** The height of buttons and of what else can be tapped. */
+/** The height of the menu, of fields and of lines that can be tapped. */
 export const CONTROL = WEB ? 33 : 44;
+/** Buttons are lower. On the phone, a tap right above or below them still counts. */
+const BUTTON = WEB ? 28 : 34;
+const REACH = WEB ? undefined : { top: 4, bottom: 4 };
 
 /** There are only these three kinds of text, and no other font sizes. Small text is muted. */
-const title = { fontSize: WEB ? 16 : 20, fontWeight: WEB ? '500' : '700', color: colors.text } as const;
+const strong = WEB ? '500' : '700';
+const title = { fontSize: WEB ? 16 : 20, fontWeight: strong, color: colors.text } as const;
 const text = { fontSize: 16, lineHeight: 22, color: colors.text } as const;
 const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
 
@@ -232,13 +275,13 @@ export const styles = StyleSheet.create({
   /** Every window: a title with symbols in the corner, what it is about, and buttons at the bottom. */
   window: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 10 },
   // The width only matters on large screens.
-  content: { padding: 16, paddingTop: 6, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  content: { padding: 16, paddingTop: 6, gap: 14, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   button: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: CONTROL,
-    paddingHorizontal: WEB ? 12 : 14, borderRadius: 99, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.fill,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', minHeight: BUTTON,
+    paddingHorizontal: 10, borderRadius: 99, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.fill,
   },
-  buttonText: text,
+  buttonText: { ...small, color: colors.text },
   label: small,
   input: {
     minHeight: CONTROL, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
@@ -248,10 +291,10 @@ export const styles = StyleSheet.create({
   value: { ...title, fontVariant: ['tabular-nums'] },
   statLabel: small,
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: WEB ? 48 : 56, paddingHorizontal: 16, paddingVertical: 7,
     backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
-  rowTitle: title,
+  rowTitle: { ...text, fontWeight: strong },
   rowDetail: small,
   text,
   small,

@@ -1,26 +1,30 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { attempt, Button, Empty, Row, Stats, styles, Tab } from '../../components/ui';
+import { attempt, Button, Empty, Row, Stats, styles, Tabs } from '../../components/ui';
 import { useStore } from '../../data';
-import { formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
-import { walkingTimeMs } from '../../lib/geo';
+import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
 import { importGpx } from '../../services/files';
-import { getMap, setMap } from '../../services/mapState';
 import { canRecord } from '../../services/recording';
 import { useFit } from '../../services/useFit';
 
 const TABS = { planned: 'Planned', walked: 'Walked' };
+
+const importFile = () =>
+  attempt('Import failed', async () => {
+    const id = await importGpx();
+    if (id) router.push(`/route/${id}`);
+  });
 
 export default function Hikes() {
   const [tab, setTab] = useState<keyof typeof TABS>('planned');
   const [tabsHeight, setTabsHeight] = useState(0);
   return (
     <View style={styles.screen}>
-      <View style={{ flexDirection: 'row', paddingHorizontal: 16, gap: 8 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
-        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((key) => (
-          <Tab key={key} title={TABS[key]} selected={key === tab} onPress={() => setTab(key)} />
-        ))}
+      <View style={{ paddingHorizontal: 16, paddingBottom: 6 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
+        <Tabs titles={TABS} open={tab} onOpen={setTab}>
+          {tab === 'planned' && <Button title="Import GPX" onPress={importFile} />}
+        </Tabs>
       </View>
       {tab === 'planned' ? <Planned rest={tabsHeight} /> : <Walked rest={tabsHeight} />}
     </View>
@@ -31,41 +35,17 @@ function Planned({ rest }: { rest: number }) {
   const routes = useStore((s) => s.routeList());
   const fit = useFit(rest);
 
-  const plan = () => {
-    // Keep an unfinished plan instead of silently dropping it.
-    if (!getMap().plan) {
-      setMap({ plan: { routeId: null, waypoints: [], overnight: [] }, shown: null, selectedPlace: null, candidate: null });
-    }
-    router.navigate('/');
-  };
-  const importFile = () =>
-    attempt('Import failed', async () => {
-      const id = await importGpx();
-      if (id) router.push(`/route/${id}`);
-    });
-
   return (
     <FlatList
       {...fit}
       data={routes}
       keyExtractor={(r) => r.id}
-      ListHeaderComponent={
-        <View style={[styles.buttons, { padding: 16 }]}>
-          <Button title="Plan a route" icon="add" kind="primary" onPress={plan} />
-          <Button title="Import GPX" icon="download-outline" onPress={importFile} />
-        </View>
-      }
-      ListEmptyComponent={<Empty title="No routes yet" text="Plan one on the map or import a GPX file." />}
-      renderItem={({ item: r }) => (
+      ListEmptyComponent={<Empty title="No routes yet" text='Tap "Plan" to draw one on the map, or import a GPX file.' />}
+      renderItem={({ item: r, index }) => (
         <Row
           title={r.name}
-          detail={
-            r.days.length > 1
-              ? `${r.days.length} days: ${r.days.map((d) => formatDistance(d.distance)).join(' + ')}`
-              : `${formatDistance(r.distance)}, ${formatHeight(r.ascent)} up, about ${formatDuration(
-                  walkingTimeMs(r.distance, r.ascent, r.descent),
-                )}`
-          }
+          detail={routeText(r)}
+          last={index === routes.length - 1}
           onPress={() => router.push(`/route/${r.id}`)}
         />
       )}
@@ -85,7 +65,7 @@ function Walked({ rest }: { rest: number }) {
       keyExtractor={(h) => h.id}
       ListHeaderComponent={
         hikes.length > 0 ? (
-          <View style={{ padding: 16 }}>
+          <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
             <Stats
               items={[
                 ['Hikes', String(hikes.length)],
@@ -97,10 +77,11 @@ function Walked({ rest }: { rest: number }) {
         ) : undefined
       }
       ListEmptyComponent={<Empty title="No hikes yet" text={canRecord ? 'Tap the red button to record your first hike.' : 'Hikes recorded on your phone appear here after a sync.'} />}
-      renderItem={({ item: h }) => (
+      renderItem={({ item: h, index }) => (
         <Row
           title={h.name}
-          detail={`${formatDate(h.startedAt)}: ${formatDistance(h.distance)}, ${formatHeight(h.ascent)} up, ${formatDuration(h.activeMs)}`}
+          detail={hikeText(h)}
+          last={index === hikes.length - 1}
           onPress={() => router.push(`/hike/${h.id}`)}
         />
       )}

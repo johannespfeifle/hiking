@@ -6,6 +6,9 @@ import { Button, Empty, Field, Row, styles } from '../../components/ui';
 import { useStore } from '../../data';
 import { useFit } from '../../services/useFit';
 
+/** With fewer places, looking is quicker than searching. */
+const MANY = 8;
+
 export default function Places() {
   const lists = useStore((s) => s.lists());
   const places = useStore((s) => s.places());
@@ -29,15 +32,13 @@ export default function Places() {
       keyboardShouldPersistTaps="handled"
       stickySectionHeadersEnabled={false}
       renderSectionHeader={({ section: { list, data } }) => (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 16, paddingBottom: 8 }}>
-          <Text style={styles.text}>{list.emoji}</Text>
-          <Text style={[styles.heading, { flex: 1 }]}>{list.name}</Text>
-          <Text style={styles.rowDetail}>{data.length}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingTop: 10 }}>
+          <Text accessibilityRole="header" style={[styles.label, { flex: 1 }]} numberOfLines={1}>{list.emoji} {list.name} ({data.length})</Text>
           <Text
             accessibilityRole="button"
             accessibilityLabel={`Edit list ${list.name}`}
             onPress={() => router.push(`/list/${list.id}`)}
-            style={[styles.text, { padding: 8 }]}
+            style={[styles.buttonText, { padding: 6, marginRight: -6 }]}
           >
             Edit
           </Text>
@@ -52,14 +53,18 @@ export default function Places() {
           {places.length === 0 && (
             <Empty title="No places yet" text="Press and hold a spot on the map to save it." />
           )}
-          <Button title="New list" icon="add" onPress={() => router.push('/list/new')} />
-          <Button title="Import from Google Maps" icon="download-outline" onPress={() => router.push('/import')} />
+          <View style={styles.buttons}>
+            <Button title="New list" onPress={() => router.push('/list/new')} />
+            <Button title="Import from Google Maps" onPress={() => router.push('/import')} />
+          </View>
         </View>
       }
     />
-      <View style={{ paddingHorizontal: 16, paddingVertical: 8 }} onLayout={(e) => setSearchHeight(e.nativeEvent.layout.height)}>
-        <Field label="Search saved places" value={query} onChangeText={setQuery} clearButtonMode="while-editing" />
-      </View>
+      {(places.length > MANY || !!query) && (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 12 }} onLayout={(e) => setSearchHeight(e.nativeEvent.layout.height)}>
+          <Field plain label="Search saved places" value={query} onChangeText={setQuery} clearButtonMode="while-editing" />
+        </View>
+      )}
     </View>
   );
 }

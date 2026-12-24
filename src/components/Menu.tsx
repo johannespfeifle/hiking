@@ -2,6 +2,7 @@ import { router, usePathname, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
+import { setMap } from '../services/mapState';
 import { colors, CONTROL, Icon, styles, type IconName } from './ui';
 
 const SQUARE = Platform.OS === 'web' ? CONTROL : 38;
@@ -38,13 +39,47 @@ export function WindowTitle({ title, onBack, corner, onClose }: {
 }
 
 /** The same line for the pages. */
-export const PageHeader = ({ options, back, navigation }: {
-  options: { title?: string }; back?: unknown; navigation: { goBack: () => void };
-}) => (
-  <View style={[styles.window, local.header]}>
-    <WindowTitle title={options.title ?? ''} onBack={back ? () => navigation.goBack() : undefined} onClose={closePages} />
-  </View>
-);
+export function PageHeader({ options, back, navigation }: {
+  options: { title?: string; headerRight?: (props: any) => ReactNode }; back?: unknown; navigation: { goBack: () => void };
+}) {
+  const path = usePathname();
+  const close = () => {
+    closePages();
+    // What the page was about also leaves the map. To keep it there, make the page small.
+    if (path.startsWith('/place/')) setMap({ selectedPlace: null });
+    else if (path.startsWith('/route/') || path.startsWith('/hike/')) setMap({ shown: null });
+  };
+  return (
+    <View style={[styles.window, local.header]}>
+      <WindowTitle
+        title={options.title ?? ''}
+        onBack={back ? () => navigation.goBack() : undefined}
+        corner={options.headerRight?.({})}
+        onClose={close}
+      />
+    </View>
+  );
+}
+
+/** The symbols that make a window small and large again, always next to the x. */
+export const Smaller = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make smaller" icon="contract-outline" onPress={onPress} />;
+export const Larger = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make larger" icon="expand-outline" onPress={onPress} />;
+
+/** A window made small: one line that leaves the map free. A tap on it does the same as its first symbol or button, `children`. */
+export function SmallWindow({ title, detail, onPress, onClose, children }: {
+  title: string; detail?: string; onPress: () => void; onClose: () => void; children: ReactNode;
+}) {
+  return (
+    <View role="toolbar" aria-label={title} style={local.small}>
+      <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [local.summary, pressed && { opacity: 0.6 }]}>
+        <Text style={styles.rowTitle} numberOfLines={2}>{title}</Text>
+        {!!detail && <Text style={styles.small} numberOfLines={1}>{detail}</Text>}
+      </Pressable>
+      <View style={local.symbols}>{children}</View>
+      <CloseButton onPress={onClose} />
+    </View>
+  );
+}
 
 type ItemProps = { label: string; icon?: IconName; /** Less room around the word, for narrow screens. */ tight?: boolean };
 
@@ -136,6 +171,9 @@ const local = StyleSheet.create({
   /** The symbols end where the text below does. */
   title: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL, marginRight: -EDGE },
   back: { marginLeft: -EDGE },
+  small: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL + 8, paddingLeft: 16, paddingRight: 16 - EDGE },
+  symbols: { flexDirection: 'row', alignItems: 'center' },
+  summary: { flex: 1, minWidth: 0, minHeight: CONTROL, justifyContent: 'center', paddingVertical: 4, paddingRight: 8 },
   header: { paddingBottom: 4, backgroundColor: colors.background },
   /** Narrower than high on the phone, so that everything fits in one line. */
   square: { width: SQUARE, height: CONTROL, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },

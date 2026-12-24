@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Text } from './Text';
-import { Choice, styles } from './ui';
+import { Chip, Section, styles } from './ui';
 
-const THEMES = { auto: ['Automatic', 'Like your device'], bright: ['Bright'], dark: ['Dark'] };
+const THEMES = { auto: 'Like your device', bright: 'Bright', dark: 'Dark' };
 
 const apply = (theme: string) => {
   document.documentElement.dataset.theme = theme;
@@ -18,11 +17,12 @@ export function Appearance() {
     setTheme(next);
   };
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={styles.heading}>Appearance</Text>
-      {Object.entries(THEMES).map(([key, [label, detail]]) => (
-        <Choice key={key} label={label} detail={detail} selected={theme === key} onPress={() => choose(key)} />
-      ))}
-    </View>
+    <Section title="Appearance">
+      <View style={styles.buttons}>
+        {Object.entries(THEMES).map(([key, title]) => (
+          <Chip key={key} role="radio" title={title} on={theme === key} onPress={() => choose(key)} />
+        ))}
+      </View>
+    </Section>
   );
 }

@@ -84,8 +84,8 @@ export default function ImportScreen() {
         3. Google sends an email with a ZIP file. Download it and choose it here.
       </Text>
       <View style={styles.buttons}>
-        <Button title="Choose the file" icon="document-outline" kind={found ? 'plain' : 'primary'} disabled={!!progress} onPress={choose} />
-        <Button title="Open Google Takeout" icon="open-outline" onPress={() => attempt('Could not open the page', () => Linking.openURL('https://takeout.google.com'))} />
+        <Button title="Choose the file" kind={found ? 'plain' : 'primary'} disabled={!!progress} onPress={choose} />
+        <Button title="Open Google Takeout" onPress={() => attempt('Could not open the page', () => Linking.openURL('https://takeout.google.com'))} />
       </View>
       <Text style={styles.small}>The file is read on this device and not sent anywhere. Places you already have are skipped.</Text>
 
@@ -105,7 +105,7 @@ export default function ImportScreen() {
                 {searchable > 0 && ` For ${searchable} of them the file says roughly where they are, so their names can be looked up there. This sends the names and rough positions to ${SERVICE}, and the result can be wrong, so check it on the map.`}
               </Text>
               {searchable > 0 && (
-                <Button title={progress ?? `Look up and save ${count(searchable)}`} icon="search-outline" disabled={!!progress} onPress={() => lookUp(found)} />
+                <Button title={progress ?? `Look up and save ${count(searchable)}`} disabled={!!progress} onPress={() => lookUp(found)} />
               )}
               <Text style={styles.small}>Tap a place to see it in Google Maps. Then press and hold the spot on the map here to save it.</Text>
               <View>

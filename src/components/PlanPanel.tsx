@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
@@ -7,19 +6,45 @@ import { store } from '../data';
 import { keepHeights, toggleOvernight, undo, type PlanPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
 import { walkingTimeMs } from '../lib/geo';
-import { setMap, type MapState } from '../services/mapState';
+import { getMap, setMap, type MapState } from '../services/mapState';
 import { nameToSave } from '../services/names';
 import type { PlannedRoute } from '../services/usePlannedRoute';
 import { DayStrip } from './DayStrip';
-import { WindowTitle } from './Menu';
-import { Button, OnOff, Stats, styles } from './ui';
+import { MenuItem, Smaller, WindowTitle } from './Menu';
+import { Button, Chip, Stats, styles } from './ui';
 import { WaySummary } from './WaySummary';
 
-export function PlanPanel({ plan, route, followTrails, corner }: {
-  plan: NonNullable<MapState['plan']>;
+type Plan = NonNullable<MapState['plan']>;
+
+/** Asks before anything is lost. */
+export function closePlan() {
+  const { plan } = getMap();
+  const close = () => setMap({ plan: null });
+  if (!plan?.waypoints.length) return close();
+  Alert.alert('Discard this plan?', plan.routeId ? 'The saved route stays as it was.' : undefined, [
+    { text: 'Keep planning', style: 'cancel' },
+    { text: 'Discard', style: 'destructive', onPress: close },
+  ]);
+}
+
+export const UndoItem = ({ plan }: { plan: Plan }) => (
+  <MenuItem label="Undo" icon="arrow-undo-outline" onPress={() => setMap({ plan: { ...plan, ...undo(plan) } })} />
+);
+
+/** What to do next, or how long the way is. */
+export function planText({ waypoints }: Plan, { measured, status }: PlannedRoute): string {
+  if (waypoints.length === 0) return 'Tap the map where you want to start.';
+  if (waypoints.length === 1) return 'Tap where you want to go next.';
+  if (status === 'routing') return '…';
+  const time = status === 'done' ? `, about ${formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent))}` : '';
+  return formatDistance(measured.distance) + time;
+}
+
+export function PlanPanel({ plan, route, followTrails, onSmaller }: {
+  plan: Plan;
   route: PlannedRoute;
   followTrails: boolean;
-  corner: ReactNode;
+  onSmaller: () => void;
 }) {
   const { waypoints, overnight, routeId } = plan;
   const last = waypoints.length - 1;
@@ -30,14 +55,6 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
 
   const update = (next: PlanPoints) => setMap({ plan: { routeId, ...next } });
   const multiDay = measured.days.length > 1;
-  const close = () => setMap({ plan: null });
-  const cancel = () => {
-    if (waypoints.length === 0) return close();
-    Alert.alert('Discard this plan?', routeId ? 'The saved route stays as it was.' : undefined, [
-      { text: 'Keep planning', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: close },
-    ]);
-  };
   const save = () => {
     const old = routeId ? store.getRoute(routeId) : null;
     const base = { note: '', ...old, name: nameToSave(old, waypoints) };
@@ -48,7 +65,16 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
 
   return (
     <View style={{ gap: 10 }}>
-      <WindowTitle title="Plan a route" corner={corner} onClose={cancel} />
+      <WindowTitle
+        title="Plan a route"
+        corner={
+          <>
+            {waypoints.length > 0 && <UndoItem plan={plan} />}
+            <Smaller onPress={onSmaller} />
+          </>
+        }
+        onClose={closePlan}
+      />
       {enough && multiDay ? (
         <>
           <DayStrip days={measured.days} status={status} />
@@ -66,9 +92,7 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
           ]}
         />
       ) : (
-        <Text style={styles.text}>
-          {waypoints.length === 0 ? 'Tap the map where you want to start.' : 'Tap where you want to go next.'}
-        </Text>
+        <Text style={styles.text}>{planText(plan, route)}</Text>
       )}
       {enough && <WaySummary compact days={route.paths} routing={status === 'routing'} />}
       {dayEnded && <Text style={styles.small}>The day ends here. Tap the map to plan the next one.</Text>}
@@ -76,21 +100,11 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
         <Text style={styles.small}>More than one day? Tap any point to stay overnight there.</Text>
       )}
       {enough && problem && <Text style={styles.small}>{problem}</Text>}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text style={styles.text}>Follow trails</Text>
-        <OnOff label="Follow trails" value={followTrails} onChange={(on) => store.setSetting('followTrails', on ? 'on' : 'off')} />
-        <View style={{ flex: 1 }} />
-        <Button
-          title={dayEnded ? 'Continue day' : 'End day'}
-          icon="moon-outline"
-          disabled={!enough}
-          onPress={() => update(toggleOvernight(plan, last))}
-        />
-      </View>
       <View style={styles.buttons}>
-        <Button title="Save route" kind="primary" disabled={!enough || status === 'routing'} onPress={save} />
-        <Button title="Undo" disabled={waypoints.length === 0} onPress={() => update(undo(plan))} />
+        <Button title="Save" kind="primary" disabled={!enough || status === 'routing'} onPress={save} />
+        <Button title={dayEnded ? 'Continue day' : 'End day'} disabled={!enough} onPress={() => update(toggleOvernight(plan, last))} />
         <Button title="Loop" disabled={!enough} onPress={() => update({ overnight, waypoints: [...waypoints, waypoints[0]] })} />
+        <Chip role="switch" title="Follow trails" on={followTrails} onPress={() => store.setSetting('followTrails', followTrails ? 'off' : 'on')} />
       </View>
     </View>
   );

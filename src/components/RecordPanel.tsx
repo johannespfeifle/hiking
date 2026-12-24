@@ -15,7 +15,7 @@ import { getNavigation, setNavigation } from '../services/navigation';
 import { allowNotifications, canNotify } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { useVisible } from '../services/useVisible';
-import { MenuItem, WindowTitle } from './Menu';
+import { Larger, Smaller, WindowTitle } from './Menu';
 import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
@@ -141,11 +141,11 @@ function Controls({ hike }: { hike: Hike }) {
   return (
     <>
       {hike.status === 'recording' ? (
-        <Button title="Pause" icon="pause" disabled={busy} onPress={() => run('Could not pause', () => pauseHike(hike.id))} />
+        <Button title="Pause" large disabled={busy} onPress={() => run('Could not pause', () => pauseHike(hike.id))} />
       ) : (
-        <Button title="Resume" icon="play" kind="primary" disabled={busy} onPress={() => run('Could not resume', () => resumeHike(hike.id))} />
+        <Button title="Resume" large kind="primary" disabled={busy} onPress={() => run('Could not resume', () => resumeHike(hike.id))} />
       )}
-      <Button title="Finish" icon="stop" disabled={busy} onPress={finish} />
+      <Button title="Finish" large disabled={busy} onPress={finish} />
     </>
   );
 }
@@ -159,14 +159,13 @@ function GuideButtons({ hike, points, guide }: Props & { guide: ReturnType<typeo
       await allowNotifications();
       await updateGps();
     });
-  if (!guide) return <Button title="Guide me back" icon="return-up-back" onPress={goBack} />;
+  if (!guide) return <Button title="Guide me back" onPress={goBack} />;
   const { target } = guide.nav;
   return (
     <>
       {target.type === 'route' && (
         <Button
           title="Trains and buses"
-          icon="bus-outline"
           onPress={() =>
             router.push({
               pathname: '/transport',
@@ -175,7 +174,7 @@ function GuideButtons({ hike, points, guide }: Props & { guide: ReturnType<typeo
           }
         />
       )}
-      <Button title="End route" icon="close" onPress={endRoute} />
+      <Button title="End route" onPress={endRoute} />
     </>
   );
 }
@@ -188,7 +187,6 @@ const AlertsOff = () => (
     </Text>
     <Button
       title="Allow in the settings"
-      icon="notifications-outline"
       onPress={() => attempt('Could not open the settings', () => Linking.openSettings())}
     />
   </View>
@@ -221,14 +219,16 @@ export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void
     <>
       <WindowTitle
         title={guide ? guide.headline : title}
-        corner={<MenuItem label="Full screen" icon="expand-outline" onPress={() => showRecording(false)} />}
+        corner={<Larger onPress={() => showRecording(false)} />}
         onClose={onClose}
       />
       <Stats items={guide ? guide.items : walked} />
       {guide && <Stats items={walked} />}
       {guide && !alerts && <AlertsOff />}
-      <View style={styles.buttons}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
         <Controls hike={props.hike} />
+      </View>
+      <View style={styles.buttons}>
         <GuideButtons {...props} guide={guide} />
       </View>
     </>
@@ -247,7 +247,7 @@ export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
       <View style={{ gap: 16 }}>
         <WindowTitle
           title={guide ? guide.nav.name : title}
-          corner={<MenuItem label="Small window" icon="contract-outline" onPress={() => showRecording()} />}
+          corner={<Smaller onPress={() => showRecording()} />}
         />
         {guide && (
           <View style={{ gap: 6 }}>
@@ -272,8 +272,10 @@ export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
           {guide && alerts ? 'You can lock your phone. It alerts you if you leave the route.' : 'You can lock your phone. Recording continues.'}
           {' '}Airplane mode saves the most battery. GPS still works, but calls to you do not arrive.
         </Text>
-        <View style={styles.buttons}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
           <Controls hike={hike} />
+        </View>
+        <View style={styles.buttons}>
           <GuideButtons hike={hike} points={points} guide={guide} />
         </View>
       </View>

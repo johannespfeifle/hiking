@@ -1,10 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { Page } from '../../components/Page';
-import { Text } from '../../components/Text';
-import { Button, colors, confirmDelete, CONTROL, Empty, Field, styles } from '../../components/ui';
+import { Button, Chip, colors, confirmDelete, Empty, Field, Section, styles } from '../../components/ui';
 import { store } from '../../data';
 import { useUnsaved } from '../../services/useUnsaved';
 
@@ -40,35 +39,33 @@ export default function ListScreen() {
     <Page>
       <Stack.Screen options={{ title: isNew ? 'New list' : 'List' }} />
       <Field label="Name" value={name} onChangeText={setName} autoFocus={isNew} returnKeyType="done" />
-      <Text style={styles.label}>Icon</Text>
+      <Section title="Icon">
+        <View style={styles.buttons}>
+          {EMOJI.map((e) => <Chip key={e} role="radio" title={e} on={e === emoji} color={color} onPress={() => setEmoji(e)} />)}
+        </View>
+      </Section>
+      <Section title="Color">
+        <View style={styles.buttons}>
+          {COLORS.map((c, i) => (
+            <Pressable
+              key={c}
+              accessibilityRole="radio"
+              accessibilityLabel={`Color ${i + 1}`}
+              aria-checked={c === color}
+              onPress={() => setColor(c)}
+              style={[local.color, { backgroundColor: c }, c === color && { borderWidth: 3 }]}
+            />
+          ))}
+        </View>
+      </Section>
       <View style={styles.buttons}>
-        {EMOJI.map((e) => (
-          <Pressable
-            key={e}
-            accessibilityRole="radio"
-            aria-checked={e === emoji}
-            onPress={() => setEmoji(e)}
-            style={[styles.button, e === emoji && { borderColor: color, borderWidth: 2 }]}
-          >
-            <Text style={styles.text}>{e}</Text>
-          </Pressable>
-        ))}
+        <Button title="Save" kind="primary" onPress={save} />
+        {!isNew && <Button title="Delete list" onPress={remove} />}
       </View>
-      <Text style={styles.label}>Color</Text>
-      <View style={styles.buttons}>
-        {COLORS.map((c, i) => (
-          <Pressable
-            key={c}
-            accessibilityRole="radio"
-            accessibilityLabel={`Color ${i + 1}`}
-            aria-checked={c === color}
-            onPress={() => setColor(c)}
-            style={{ width: CONTROL, height: CONTROL, borderRadius: 22, backgroundColor: c, borderWidth: c === color ? 4 : 0, borderColor: colors.text }}
-          />
-        ))}
-      </View>
-      <Button title="Save" kind="primary" onPress={save} />
-      {!isNew && <Button title="Delete list" icon="trash-outline" onPress={remove} />}
     </Page>
   );
 }
+
+const local = StyleSheet.create({
+  color: { width: 32, height: 32, borderRadius: 16, borderColor: colors.text },
+});

@@ -1,12 +1,13 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { RouteDays } from '../../components/RouteDays';
+import { Smaller } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
-import { attempt, Button, confirmDelete, Empty, Field, Stats, styles } from '../../components/ui';
+import { attempt, Button, confirmDelete, Empty, Field, Section, Stats, styles } from '../../components/ui';
 import { WaySummary } from '../../components/WaySummary';
 import { store, useStore } from '../../data';
 import { dayPoints } from '../../lib/days';
@@ -45,10 +46,11 @@ const walk = (target: Target) =>
     router.dismissTo('/');
   });
 
-function Closures({ route }: { route: Route }) {
+/** A button that asks for closed trails, and what it found. */
+function useClosures(route: Route | null) {
   const [found, setFound] = useState<Closure[] | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!route.points.some(inSwitzerland)) return null;
+  if (!route?.points.some(inSwitzerland)) return {};
   const check = async () => {
     setBusy(true);
     await attempt('Could not check for closures', async () => {
@@ -56,20 +58,22 @@ function Closures({ route }: { route: Route }) {
     });
     setBusy(false);
   };
-  return (
-    <View style={{ gap: 8 }}>
-      <Button title={busy ? 'Checking…' : 'Check for closed trails'} icon="warning-outline" disabled={busy} onPress={check} />
-      {found?.length === 0 && <Text style={styles.text}>No closure is reported on this route. Not every closure is reported, so follow the signs.</Text>}
-      {found?.map((c) => (
-        <View key={c.title + c.duration + c.text} style={{ gap: 2 }}>
-          <Text style={styles.rowTitle}>{[c.type, c.title].filter(Boolean).join(': ')}</Text>
-          <Text style={styles.rowDetail}>{[c.reason, c.duration].filter(Boolean).join(', ')}</Text>
-          {!!c.text && <Text style={styles.text}>{c.text}</Text>}
-        </View>
-      ))}
-      {!!found?.length && <Text style={styles.small}>Source: Federal Roads Office (ASTRA)</Text>}
-    </View>
-  );
+  return {
+    button: <Button title={busy ? 'Checking…' : 'Check for closed trails'} disabled={busy} onPress={check} />,
+    result: found && (
+      <Section title="Closed trails">
+        {found.length === 0 && <Text style={styles.text}>No closure is reported on this route. Not every closure is reported, so follow the signs.</Text>}
+        {found.map((c) => (
+          <View key={c.title + c.duration + c.text} style={{ gap: 2 }}>
+            <Text style={styles.rowTitle}>{[c.type, c.title].filter(Boolean).join(': ')}</Text>
+            <Text style={styles.rowDetail}>{[c.reason, c.duration].filter(Boolean).join(', ')}</Text>
+            {!!c.text && <Text style={styles.text}>{c.text}</Text>}
+          </View>
+        ))}
+        {found.length > 0 && <Text style={styles.small}>Source: Federal Roads Office (ASTRA)</Text>}
+      </Section>
+    ),
+  };
 }
 
 function OfflineMap({ route }: { route: Route }) {
@@ -79,7 +83,7 @@ function OfflineMap({ route }: { route: Route }) {
   if (saved) {
     const size = `${(saved.bytes / 1e6).toFixed(0)} MB`;
     return (
-      <View style={{ gap: 8 }}>
+      <Section title="Map without signal">
         <Text style={styles.text}>
           {saved.failed && saved.percent < 100
             ? 'The map is only partly saved. It continues when you are online.'
@@ -87,25 +91,17 @@ function OfflineMap({ route }: { route: Route }) {
               ? `Saving the map: ${saved.percent} %`
               : `${BASEMAPS[saved.map].name} is saved on this phone (${size}).`}
         </Text>
-        <View style={styles.buttons}>
-          <Button title="Remove map" onPress={() => attempt('Could not remove the map', () => removeMap(route.id))} />
-        </View>
-      </View>
+        <Button title="Remove map" onPress={() => attempt('Could not remove the map', () => removeMap(route.id))} />
+      </Section>
     );
   }
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={styles.text}>
-        {maps.length > 0
-          ? 'Save the map on this phone. Then it works without signal and uses less battery.'
-          : 'No map that may be saved covers this area yet.'}
-      </Text>
+    <Section title="Map without signal">
       <View style={styles.buttons}>
         {maps.map((map) => (
           <Button
             key={map}
             title={`Save ${BASEMAPS[map].name}`}
-            icon="download-outline"
             onPress={() =>
               attempt('Could not save the map', async () => {
                 await saveMap(route.id, route.name, dayPoints(route.points, route.days), map);
@@ -115,7 +111,10 @@ function OfflineMap({ route }: { route: Route }) {
           />
         ))}
       </View>
-    </View>
+      <Text style={styles.small}>
+        {maps.length > 0 ? 'A map saved on this phone also uses less battery.' : 'No map that may be saved covers this area yet.'}
+      </Text>
+    </Section>
   );
 }
 
@@ -131,6 +130,7 @@ export default function RouteScreen() {
 
   const changed = !!route && (name.trim() !== route.name || note.trim() !== route.note);
   const release = useUnsaved(changed);
+  const closures = useClosures(route);
 
   if (!route) return <Empty title="Route not found" text="It may have been deleted." />;
 
@@ -166,6 +166,7 @@ export default function RouteScreen() {
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
+      <Stack.Screen options={{ title: route.name, headerRight: () => <Smaller onPress={() => show(route.points)} /> }} />
       {multiDay ? (
         <>
           <RouteDays
@@ -192,39 +193,38 @@ export default function RouteScreen() {
         </>
       )}
       <WaySummary days={dayPoints(route.points, route.days)} />
-      {route.ascent === null && (
-        <Button title={loading ? 'Loading heights…' : 'Load heights'} icon="trending-up-outline" disabled={loading} onPress={loadHeights} />
-      )}
-      <View style={styles.buttons}>
-        <Button title={multiDay ? 'Show all days' : 'Show on map'} icon="map-outline" kind="primary" onPress={() => show(route.points)} />
-        {route.waypoints && <Button title="Edit points" icon="create-outline" onPress={edit} />}
-        <Button title="Export GPX" icon="share-outline" onPress={() => attempt('Export failed', () => shareRoute(route))} />
-        <Button title="Trains and buses" icon="bus-outline" onPress={() => router.push({ pathname: '/transport', params: { route: id } })} />
-      </View>
       {canRecord && !multiDay && (
         <View style={styles.buttons}>
-          <Button title="Start walking" icon="walk-outline" kind="primary" onPress={() => walk({ type: 'route', id, day: null, reverse: false })} />
-          <Button title="Other way round" icon="swap-horizontal" onPress={() => walk({ type: 'route', id, day: null, reverse: true })} />
+          <Button title="Start walking" kind="primary" onPress={() => walk({ type: 'route', id, day: null, reverse: false })} />
+          <Button title="Other way round" onPress={() => walk({ type: 'route', id, day: null, reverse: true })} />
         </View>
       )}
-      <Closures route={route} />
+      <View style={styles.buttons}>
+        {route.ascent === null && <Button title={loading ? 'Loading heights…' : 'Load heights'} disabled={loading} onPress={loadHeights} />}
+        {route.waypoints && <Button title="Edit points" onPress={edit} />}
+        <Button title="Export GPX" onPress={() => attempt('Export failed', () => shareRoute(route))} />
+        <Button title="Trains and buses" onPress={() => router.push({ pathname: '/transport', params: { route: id } })} />
+        {closures.button}
+      </View>
+      {closures.result}
       <OfflineMap route={route} />
       <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
       <Field label="Note" value={note} onChangeText={setNote} multiline />
-      <Button title="Save changes" disabled={!changed} onPress={saveText} />
-      <Button
-        title="Delete route"
-        icon="trash-outline"
-        onPress={() =>
-          confirmDelete('this route', () => {
-            if (getMap().shown?.id === id) setMap({ shown: null });
-            release();
-            router.back();
-            store.deleteRoute(id);
-            removeMap(id).catch((e) => console.warn('Saved map:', e));
-          })
-        }
-      />
+      <View style={styles.buttons}>
+        {changed && <Button title="Save changes" kind="primary" onPress={saveText} />}
+        <Button
+          title="Delete route"
+          onPress={() =>
+            confirmDelete('this route', () => {
+              if (getMap().shown?.id === id) setMap({ shown: null });
+              release();
+              router.back();
+              store.deleteRoute(id);
+              removeMap(id).catch((e) => console.warn('Saved map:', e));
+            })
+          }
+        />
+      </View>
     </Page>
   );
 }

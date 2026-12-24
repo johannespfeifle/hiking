@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
+import { Smaller } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
-import { attempt, Button, colors, confirmDelete, Empty, Field, styles } from '../../components/ui';
+import { attempt, Button, Chip, colors, confirmDelete, Empty, Field, Section, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { deletePhoto, deletePlace, pickPhotos } from '../../services/files';
 import { usePhotoUri } from '../../services/disk';
@@ -30,7 +31,8 @@ export default function PlaceScreen() {
   const [note, setNote] = useState(place?.note ?? '');
   const [listId, setListId] = useState(place?.listId || lists[0].id);
 
-  const release = useUnsaved(!!place && (name !== place.name || note !== place.note || (!isNew && listId !== place.listId)));
+  const changed = !!place && (name !== place.name || note !== place.note || (!isNew && listId !== place.listId));
+  const release = useUnsaved(changed);
 
   if (!place) return <Empty title="Place not found" text="It may have been deleted." />;
 
@@ -53,30 +55,18 @@ export default function PlaceScreen() {
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={{ title: isNew ? 'New place' : 'Place' }} />
+      <Stack.Screen options={isNew ? { title: 'New place' } : { title: place.name, headerRight: () => <Smaller onPress={showOnMap} /> }} />
       <Field label="Name" value={name} onChangeText={setName} autoFocus={isNew && !name} returnKeyType="done" />
-      <View style={{ gap: 6 }}>
-        <Text style={styles.label}>List</Text>
+      <Section title="List">
         <View style={styles.buttons}>
           {lists.map((l) => (
-            <Pressable
-              key={l.id}
-              accessibilityRole="radio"
-              aria-checked={l.id === listId}
-              onPress={() => setListId(l.id)}
-              style={[styles.button, l.id === listId && { borderColor: l.color, borderWidth: 2 }]}
-            >
-              <Text style={styles.text}>{l.emoji} {l.name}</Text>
-            </Pressable>
+            <Chip key={l.id} role="radio" title={`${l.emoji} ${l.name}`} on={l.id === listId} color={l.color} onPress={() => setListId(l.id)} />
           ))}
         </View>
-      </View>
+      </Section>
       <Field label="Note" value={note} onChangeText={setNote} multiline />
-      <Button title="Save" kind="primary" onPress={save} />
-
-      {!isNew && (
-        <>
-          <Text style={styles.heading}>Photos</Text>
+      {photos.length > 0 && (
+        <Section title="Photos">
           <View style={styles.buttons}>
             {photos.map((p) => (
               <Pressable
@@ -88,14 +78,17 @@ export default function PlaceScreen() {
               </Pressable>
             ))}
           </View>
-          {photos.length > 0 && <Text style={styles.small}>Press and hold a photo to delete it.</Text>}
-          <Button title="Add photos" icon="image-outline" onPress={() => attempt('Could not add photos', () => pickPhotos(params.id))} />
-          <View style={styles.buttons}>
-            <Button title="Show on map" icon="map-outline" onPress={showOnMap} />
-            <Button title="Directions" icon="navigate-outline" onPress={() => attempt('Could not open maps', directions)} />
+          <Text style={styles.small}>Press and hold a photo to delete it.</Text>
+        </Section>
+      )}
+      <View style={styles.buttons}>
+        {(isNew || changed) && <Button title="Save" kind="primary" onPress={save} />}
+        {!isNew && (
+          <>
+            <Button title="Directions" onPress={() => attempt('Could not open maps', directions)} />
+            <Button title="Add photos" onPress={() => attempt('Could not add photos', () => pickPhotos(params.id))} />
             <Button
               title="Delete"
-              icon="trash-outline"
               onPress={() =>
                 confirmDelete('this place', () => {
                   setMap({ selectedPlace: null });
@@ -105,9 +98,9 @@ export default function PlaceScreen() {
                 })
               }
             />
-          </View>
-        </>
-      )}
+          </>
+        )}
+      </View>
       <Text style={styles.small} selectable>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</Text>
     </Page>
   );

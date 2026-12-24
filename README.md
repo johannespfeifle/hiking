@@ -48,15 +48,16 @@ screen, so sync or export regularly.
 
 The map always fills the window. The menu floats at its bottom left in one line: Settings, Places, Hikes, Plan, the search and a
 circle that follows your location. What you choose opens in a window that is only as tall as its content, and a second click
-closes it again. On a narrow screen it lies above the menu. Maps and layers are in Settings. All windows look the same: an x in the
-top right corner closes them, and two arrows make them smaller or larger.
+closes it again. Maps and layers are in Settings. All windows look the same: an x in the top right corner closes them, and two arrows
+make what is on the map small: a plan, a route, a hike or a place is then one line above the menu, and the map is free. A tap on that
+line makes it large again. Closing a route, a hike or a place also takes it off the map.
 
 On the phone, the circle is red and records. A slim banner then shows time, kilometres and height, and the circle opens a window with
 the rest: pause, finish, and the way back. A north arrow and your location are at the top right.
 
-A route you are planning stays open next to everything else, even after a reload, until you save or close it. On a narrow screen it
-shrinks to one line meanwhile. The two arrows hide all windows and the menu, for planning with the whole map in view. A small bar
-stays, with the distance, which brings everything back, Undo and Layers.
+A route you are planning stays, whatever else you open, even after a reload, until you save or close it. On a narrow screen only one
+window is open at a time, so the plan is small meanwhile. Its line shows the distance and has Undo and Layers, for planning with the
+map in view.
 
 New routes and finished hikes are called after their day, start and end, such as `20261224_Grindelwald-Faulhorn`. A round trip has no
 end in its name. You can change the name at any time.

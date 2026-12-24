@@ -111,28 +111,32 @@ if [ "$test" = look ]; then
   step "tapOn: { point: '30%,25%' }"
   step "tapOn: { point: '60%,35%' }"
   picture look-05-plan 6000
-  tap 'Hide all windows' 'Show all windows'
+  tap 'Make smaller' 'Make larger'
   tap Layers 'Swiss trails.*'
   tap 'Swiss trails'
   picture look-06-plan-layers 5000
-  tap 'Show all windows' 'Save route'
-  tap 'Save route' 'Show on map'
+  tap 'Make larger' Save
+  tap Save 'Export GPX'
   picture look-07-route
+  tap 'Make smaller' 'Make larger'
+  picture look-07-small 5000
+  tap 'Make larger' 'Export GPX'
   scroll 'Start walking'
   tap 'Start walking'
   tap Allow
   picture look-08-walking 6000
   tap Recording Pause
   picture look-09-recording
-  tap 'Full screen' 'Small window'
+  tap 'Make larger' 'Make smaller'
   picture look-10-numbers
-  tap 'Small window' 'Full screen'
+  tap 'Make smaller' 'Make larger'
   picture look-11-map-again 5000
   tap Finish Cancel
   picture look-12-finish
   step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
   picture look-13-finished 3000
-  tap '[0-9]{8}_.*'
+  scroll 'Delete hike'
+  step "tapOn: { text: '[0-9]{8}_.*', index: 1, optional: true }" # The first one is the title.
   picture look-13-keyboard 5000
   tap Close
   tap Places 'Been there'

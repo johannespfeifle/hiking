@@ -5,8 +5,8 @@ import { Alert } from '../../components/alert';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { Appearance } from '../../components/Appearance';
-import { MapChoices } from '../../components/LayersPanel';
-import { attempt, Button, Choice, styles, Toggle } from '../../components/ui';
+import { MapChips } from '../../components/LayersPanel';
+import { attempt, Button, Chip, More, Section, styles, Toggle } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { exportBackup, importBackup } from '../../services/files';
 import { GPS_MODES, toGpsMode, type GpsMode } from '../../services/gpsModes';
@@ -45,34 +45,38 @@ export default function Settings() {
 
   return (
     <Page>
-      <Text style={styles.heading}>Map</Text>
-      <MapChoices />
-      <Toggle label="Dim the map" detail="More pleasant in the dark. In daylight, a bright map is easier to read with less screen brightness." value={dim} onChange={setOnOff('dimMap')} />
+      <MapChips explain />
+      <Toggle label="Dim the map" detail="For the dark. In daylight, a bright map needs less screen brightness." value={dim} onChange={setOnOff('dimMap')} />
       <Appearance />
-      {maps.map((m) => (
-        <View key={m.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={[styles.text, { flex: 1 }]}>
-            Saved map: {m.name} ({m.percent < 100 ? `${m.percent} %` : `${(m.bytes / 1e6).toFixed(0)} MB`})
-          </Text>
-          <Button title="Remove" onPress={() => attempt('Could not remove the map', () => removeMap(m.routeId))} />
-        </View>
-      ))}
+      {maps.length > 0 && (
+        <Section title={`Maps saved on this ${device}`}>
+          {maps.map((m) => (
+            <View key={m.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={[styles.text, { flex: 1 }]} numberOfLines={1}>{m.name}</Text>
+              <Text style={styles.small}>{m.percent < 100 ? `${m.percent} %` : `${(m.bytes / 1e6).toFixed(0)} MB`}</Text>
+              <Button title="Remove" onPress={() => attempt('Could not remove the map', () => removeMap(m.routeId))} />
+            </View>
+          ))}
+        </Section>
+      )}
 
       {canRecord && (
-        <>
-          <Text style={styles.heading}>GPS while recording</Text>
-          {(Object.keys(GPS_MODES) as GpsMode[]).map((key) => (
-            <Choice
-              key={key}
-              label={GPS_MODES[key].name}
-              detail={GPS_MODES[key].text}
-              selected={key === gps}
-              onPress={() => {
-                store.setSetting('gps', key);
-                void attempt('Could not change GPS', updateGps);
-              }}
-            />
-          ))}
+        <Section title="GPS while recording">
+          <View style={styles.buttons}>
+            {(Object.keys(GPS_MODES) as GpsMode[]).map((key) => (
+              <Chip
+                key={key}
+                role="radio"
+                title={GPS_MODES[key].name}
+                on={key === gps}
+                onPress={() => {
+                  store.setSetting('gps', key);
+                  void attempt('Could not change GPS', updateGps);
+                }}
+              />
+            ))}
+          </View>
+          <Text style={styles.small}>{GPS_MODES[gps].text}</Text>
           {Platform.OS === 'ios' && (
             <>
               <Toggle
@@ -83,7 +87,7 @@ export default function Settings() {
               />
               <Toggle
                 label="Less GPS during rests"
-                detail="After a few minutes without moving, the phone only looks for its rough position until you walk on. The first 100 m after a rest can be less exact."
+                detail="After a few minutes without moving, until you walk on. The first 100 m after a rest can be less exact."
                 value={restSaver}
                 onChange={setOnOff('restSaver')}
               />
@@ -93,50 +97,46 @@ export default function Settings() {
             The screen uses the most power, so lock your phone while you walk. Save the map of a route before you leave,
             then airplane mode saves even more. GPS works in airplane mode, but calls to you do not arrive.
           </Text>
-        </>
+        </Section>
       )}
 
-      <Text style={styles.heading}>Sync</Text>
-      <Text style={styles.text}>Directly between your phone and your computer, without a server.</Text>
-      <View style={styles.buttons}>
-        <Button title="Sync with another device" icon="sync-outline" onPress={() => router.push('/sync')} />
+      <Section title="Your data">
+        <View style={styles.buttons}>
+          <Button title="Sync with another device" onPress={() => router.push('/sync')} />
+          <Button title={busy ? 'Working…' : 'Export backup'} disabled={busy} onPress={() => run('Export failed', exportBackup)} />
+          <Button title="Import backup" disabled={busy} onPress={restore} />
+        </View>
+        <Text style={styles.small}>
+          It is only in this {device}{Platform.OS === 'web' ? ', at this web address. Clearing the browser data deletes it' : ''}. Export a
+          backup regularly and keep it somewhere else, for example in iCloud Drive.
+        </Text>
+      </Section>
+
+      <View>
+        <More title="Privacy">
+          <Text style={styles.small}>
+            Places, routes, hikes and photos stay in this {device}, and on the devices you sync with. To show the map, the app loads map images and height data for
+            the area you look at. If you search for a place on the map, the search text goes to OpenStreetMap{Platform.OS === 'web' ? '' : ', and if that finds nothing, to the search service of your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions to {Platform.OS === 'web' ? 'OpenStreetMap' : 'the search service of your phone'}. If you look up trains and buses, the stops and times go to transport.opendata.ch. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the points you tap go to brouter.de, which finds
+            the way. Turn it off while planning to keep the way to yourself. To name a planned route or a finished hike, the app asks geo.admin.ch what its start and
+            end are called, or OpenStreetMap outside Switzerland. It does not ask about your saved places.
+          </Text>
+        </More>
+        <More title="Safety">
+          <Text style={styles.small}>
+            Planned routes come from OpenStreetMap data, which can be wrong or outdated, and ignore closures, snow and weather.
+            They leave out via ferratas and paths known to be harder than SAC grade T3, but many paths have no grade. Straight
+            sections do not follow any path. Always carry a second way to navigate.
+          </Text>
+        </More>
+        <More title="Sources">
+          <Text style={styles.small}>
+            Maps: © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA), OpenFreeMap, © OpenMapTiles, © swisstopo, ©
+            ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Satellite: © swisstopo, © basemap.at (CC BY 4.0), ©
+            Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, EOxCloudless by EOX IT Services GmbH (contains modified Copernicus
+            Sentinel data 2016, CC BY 4.0). Trails: © Waymarked Trails (CC-BY-SA). Railway network: © OpenStreetMap contributors, Overture Maps. Routing: BRouter. Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
+          </Text>
+        </More>
       </View>
-
-      <Text style={styles.heading}>Backup</Text>
-      <Text style={styles.text}>
-        Your data is only in this {device}{Platform.OS === 'web' ? ', at this web address. Clearing the browser data deletes it' : ''}. Export a
-        backup regularly and keep it somewhere else, for example in iCloud Drive.
-      </Text>
-      <View style={styles.buttons}>
-        <Button
-          title={busy ? 'Working…' : 'Export backup'}
-          icon="share-outline"
-          disabled={busy}
-          onPress={() => run('Export failed', exportBackup)}
-        />
-        <Button title="Import backup" icon="download-outline" disabled={busy} onPress={restore} />
-      </View>
-
-      <Text style={styles.heading}>Privacy</Text>
-      <Text style={styles.text}>
-        Places, routes, hikes and photos stay in this {device}, and on the devices you sync with. To show the map, the app loads map images and height data for
-        the area you look at. If you search for a place on the map, the search text goes to OpenStreetMap{Platform.OS === 'web' ? '' : ', and if that finds nothing, to the search service of your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions to {Platform.OS === 'web' ? 'OpenStreetMap' : 'the search service of your phone'}. If you look up trains and buses, the stops and times go to transport.opendata.ch. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the points you tap go to brouter.de, which finds
-        the way. Turn it off while planning to keep the way to yourself. To name a planned route or a finished hike, the app asks geo.admin.ch what its start and
-        end are called, or OpenStreetMap outside Switzerland. It does not ask about your saved places.
-      </Text>
-
-      <Text style={styles.heading}>Safety and sources</Text>
-      <Text style={styles.text}>
-        Planned routes come from OpenStreetMap data, which can be wrong or outdated, and ignore closures, snow and weather.
-        They leave out via ferratas and paths known to be harder than SAC grade T3, but many paths have no grade. Straight
-        sections do not follow any path. Always carry a second way to navigate.
-      </Text>
-      <Text style={styles.small}>
-        Maps: © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA), OpenFreeMap, © OpenMapTiles, © swisstopo, ©
-        ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Satellite: © swisstopo, © basemap.at (CC BY 4.0), ©
-        Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, EOxCloudless by EOX IT Services GmbH (contains modified Copernicus
-        Sentinel data 2016, CC BY 4.0). Trails: © Waymarked Trails (CC-BY-SA). Routing: BRouter. Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
-      </Text>
     </Page>
   );
 }

@@ -1,3 +1,6 @@
+import { walkingTimeMs } from './geo';
+import type { Hike, Route } from './types';
+
 export function formatDistance(m: number): string {
   if (m < 1000) return `${Math.round(m)} m`;
   return `${(m / 1000).toFixed(m < 100000 ? 1 : 0)} km`;
@@ -35,4 +38,15 @@ export function fileName(name: string): string {
     .trim()
     .slice(0, 60);
   return safe || 'hike';
+}
+
+/** The most important numbers of a route in one line. */
+export function routeText(r: Pick<Route, 'days' | 'distance' | 'ascent' | 'descent'>): string {
+  const length = `${formatDistance(r.distance)}, ${formatHeight(r.ascent)} up`;
+  if (r.days.length > 1) return `${r.days.length} days, ${length}`;
+  return `${length}, about ${formatDuration(walkingTimeMs(r.distance, r.ascent, r.descent))}`;
+}
+
+export function hikeText(h: Pick<Hike, 'startedAt' | 'distance' | 'ascent' | 'activeMs'>): string {
+  return `${formatDate(h.startedAt)}, ${formatDistance(h.distance)}, ${formatHeight(h.ascent)} up, ${formatDuration(h.activeMs)}`;
 }

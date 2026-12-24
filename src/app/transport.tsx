@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Linking, Platform, Pressable, View } from 'react-native';
 import { Page } from '../components/Page';
 import { Text } from '../components/Text';
-import { attempt, Button, Choice, colors, Empty, Field, Icon, styles, Tab } from '../components/ui';
+import { attempt, Button, Choice, colors, Empty, Field, Icon, Section, styles, Tabs } from '../components/ui';
 import { store, useStore } from '../data';
 import { dayPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatTime } from '../lib/format';
@@ -12,6 +12,7 @@ import { inSwitzerland, type Connection, type Stop } from '../lib/transit';
 import { connections, stopsByName, stopsNear } from '../services/transit';
 
 type Way = 'there' | 'home';
+const WAYS: Record<Way, string> = { there: 'To the start', home: 'Home from the end' };
 interface Result { stops: Stop[]; stop: string; found: Connection[]; loadedAt: number }
 
 const HALF_HOUR = 30 * 60000;
@@ -91,11 +92,7 @@ export default function Transport() {
 
   return (
     <Page>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {(['there', 'home'] as const).map((key) => (
-          <Tab key={key} title={key === 'there' ? 'To the start' : 'Home from the end'} selected={key === way} onPress={() => setWay(key)} />
-        ))}
-      </View>
+      <Tabs titles={WAYS} open={way} onOpen={setWay} />
 
       {home && !choices ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -105,7 +102,7 @@ export default function Transport() {
       ) : (
         <View style={{ gap: 8 }}>
           <Field label="Your stop at home" value={query} onChangeText={setQuery} onSubmitEditing={findHome} returnKeyType="search" />
-          <Button title="Find stop" icon="search" disabled={busy || !query.trim()} onPress={findHome} />
+          <Button title="Find stop" disabled={busy || !query.trim()} onPress={findHome} />
           {choices?.map((s) => (
             <Choice
               key={s.id}
@@ -120,9 +117,8 @@ export default function Transport() {
         </View>
       )}
 
-      <View style={{ gap: 8 }}>
-        <Text style={styles.label}>{way === 'there' ? 'Arrive by' : 'Leave after'}</Text>
-        <Text style={styles.value}>
+      <Section title={way === 'there' ? 'Arrive by' : 'Leave after'}>
+        <Text style={styles.text}>
           {new Date(at).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}, {formatTime(at)}
         </Text>
         <View style={styles.buttons}>
@@ -131,14 +127,17 @@ export default function Transport() {
           <Button title="− 30 min" onPress={() => shift(-HALF_HOUR)} />
           <Button title="+ 30 min" onPress={() => shift(HALF_HOUR)} />
         </View>
-      </View>
+      </Section>
 
-      {inSwitzerland(spot) ? (
-        <Button title={busy ? 'Loading…' : 'Find connections'} kind="primary" icon="bus-outline" disabled={busy || !home} onPress={() => search()} />
-      ) : (
+      {!inSwitzerland(spot) && (
         <Text style={styles.text}>The built-in timetable only covers Switzerland. Elsewhere, use the maps app of your phone.</Text>
       )}
-      <Button title="Open in the maps app" icon="open-outline" onPress={openMaps} />
+      <View style={styles.buttons}>
+        {inSwitzerland(spot) && (
+          <Button title={busy ? 'Loading…' : 'Find connections'} kind="primary" disabled={busy || !home} onPress={() => search()} />
+        )}
+        <Button title="Open in the maps app" onPress={openMaps} />
+      </View>
 
       {result && (
         <>

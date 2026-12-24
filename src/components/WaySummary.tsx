@@ -54,8 +54,8 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
   };
 
   return (
-    <View style={{ gap: 10 }}>
-      {!compact && <Text style={styles.heading}>Ground</Text>}
+    <View style={{ gap: 8 }}>
+      {!compact && <Text style={styles.label}>Ground</Text>}
       <Bar parts={ground} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 }}>
         {ground.map((p) => (
@@ -65,29 +65,29 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
             <Text style={styles.small}>{percent(p.metres)}</Text>
           </View>
         ))}
+        {compact && (
+          <Pressable
+            accessibilityRole="button"
+            aria-expanded={open}
+            onPress={() => setOpen(!open)}
+            hitSlop={8}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+          >
+            <Text style={styles.small}>Types of ways</Text>
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
+          </Pressable>
+        )}
       </View>
-      {compact ? (
-        <Pressable
-          accessibilityRole="button"
-          aria-expanded={open}
-          onPress={() => setOpen(!open)}
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 }}
-        >
-          <Text style={[styles.small, { color: colors.text }]}>Types of ways</Text>
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
-        </Pressable>
-      ) : (
-        <Text style={[styles.heading, { marginTop: 8 }]}>Types of ways</Text>
-      )}
+      {!compact && <Text style={[styles.label, { marginTop: 4 }]}>Types of ways</Text>}
       {open && (
         <>
           <Bar parts={types} />
-          <View style={{ gap: compact ? 4 : 10 }}>
+          <View style={{ gap: 4 }}>
             {types.map((p) => (
               <View key={p.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <View style={{ width: 12, height: 12, backgroundColor: p.color }} />
-                <Text style={[compact ? styles.small : styles.text, { flex: 1, color: colors.text }]}>{p.name}</Text>
-                <Text style={compact ? styles.small : styles.rowDetail}>{p.metres < 100 ? '< 100 m' : formatDistance(p.metres)}</Text>
+                <Text style={[styles.small, { flex: 1, color: colors.text }]}>{p.name}</Text>
+                <Text style={styles.small}>{p.metres < 100 ? '< 100 m' : formatDistance(p.metres)}</Text>
               </View>
             ))}
           </View>
