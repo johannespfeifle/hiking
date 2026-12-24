@@ -252,6 +252,11 @@ export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   /** What lies over the map. Shadows would cost the phone work. */
   card: { borderRadius: 20, overflow: 'hidden', backgroundColor: colors.background, ...(WEB && { boxShadow: '0 1px 8px rgba(0, 0, 0, 0.3)' }) },
+  /** A button on the map. */
+  round: {
+    width: CONTROL, height: CONTROL, borderRadius: CONTROL / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    backgroundColor: colors.background, ...(WEB && { boxShadow: '0 1px 8px rgba(0, 0, 0, 0.3)' }),
+  },
   /** Every window: a title with symbols in the corner, what it is about, and buttons at the bottom. */
   window: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 10 },
   // The width only matters on large screens.

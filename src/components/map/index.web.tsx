@@ -8,7 +8,8 @@ import {
   type ReactElement, type ReactNode, type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { colors, styles } from '../ui';
 
 /** The parts of the native map library that this app uses, on top of its browser version. */
 export type LngLat = [number, number];
@@ -23,8 +24,9 @@ export interface CameraRef {
 
 setWorkerUrl(`${process.env.EXPO_BASE_URL ?? ''}/vendor/maplibre-gl-worker.mjs`);
 
-/** `version` counts loaded styles, since a new style drops all added sources. */
-const MapContext = createContext<{ map: GlMap; version: number } | null>(null);
+/** `version` counts loaded styles, since a new style drops all added sources. `corner` holds the buttons of the app. */
+interface Shown { map: GlMap; version: number; corner: HTMLElement }
+const MapContext = createContext<Shown | null>(null);
 /** The last position, so that the first view needs no extra jump. */
 let start: { center: LngLat; zoom: number } = { center: [10.5, 47.6], zoom: 6 };
 
@@ -46,7 +48,7 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
   const container = useRef<HTMLDivElement>(null);
   const latest = useRef(events);
   const shownStyle = useRef(mapStyle);
-  const [state, setState] = useState<{ map: GlMap; version: number } | null>(null);
+  const [state, setState] = useState<Shown | null>(null);
   useEffect(() => {
     latest.current = events;
   });
@@ -56,11 +58,14 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
       container: container.current!, style: shownStyle.current, ...start, attributionControl: false, fadeDuration: 0,
     });
     map.addControl(new AttributionControl({ compact: true }), 'top-right');
-    map.addControl(new NavigationControl({ visualizePitch: false }), 'top-right');
+    const corner = document.createElement('div');
+    corner.className = 'corner';
+    map.addControl({ onAdd: () => corner, onRemove: () => corner.remove() }, 'top-right');
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     const point = (e: { lngLat: { lng: number; lat: number } }) => ({
       nativeEvent: { lngLat: [e.lngLat.lng, e.lngLat.lat] as LngLat },
     });
-    map.on('style.load', () => setState((s) => ({ map, version: (s?.version ?? 0) + 1 })));
+    map.on('style.load', () => setState((s) => ({ map, corner, version: (s?.version ?? 0) + 1 })));
     const report = () => {
       const [[w, s], [e, n]] = map.getBounds().toArray();
       latest.current.onRegionDidChange?.({ nativeEvent: { ...start, bounds: [w, s, e, n] } });
@@ -136,6 +141,35 @@ export function Camera({ ref }: { ref?: Ref<CameraRef>; initialViewState?: unkno
     },
   }), [map]);
   return null;
+}
+
+const TICKS = Array.from({ length: 16 }, (_, i) => i * 22.5);
+
+/** The buttons at the top right of the map: a north arrow like the one the native library draws, and `children` below it. */
+export function Corner({ children }: { children: ReactNode }) {
+  const { map, corner } = useContext(MapContext)!;
+  const arrow = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const turn = () => {
+      if (arrow.current) arrow.current.style.transform = `rotate(${-map.getBearing()}deg)`;
+    };
+    turn();
+    map.on('rotate', turn);
+    return () => void map.off('rotate', turn);
+  }, [map]);
+  return createPortal(
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel="Turn the map north" onPress={() => map.resetNorthPitch({ duration: 300 })} style={styles.round}>
+        <svg ref={arrow} viewBox="-20 -20 40 40" width="100%" height="100%" aria-hidden style={{ fill: colors.text, stroke: colors.text }}>
+          {TICKS.map((angle) => <path key={angle} d="M0 -17V-13.5" strokeWidth={1.2} transform={`rotate(${angle})`} />)}
+          <path d="M0 -11L4.5 -3H-4.5Z" style={{ fill: '#ff3b30', stroke: 'none' }} />
+          <path d="M-3.2 7.5V-0.5L3.2 7.5V-0.5" strokeWidth={1.5} style={{ fill: 'none' }} />
+        </svg>
+      </Pressable>
+      {children}
+    </>,
+    corner,
+  );
 }
 
 type LayerProps = { id: string; type: string; maxzoom?: number; layout?: object; paint?: object };

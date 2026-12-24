@@ -29,6 +29,9 @@
       #root { display: flex; }
       .maplibregl-ctrl { filter: var(--controls); }
       #root .maplibregl-ctrl-group { border-radius: 99px; overflow: hidden; }
+      /* The zoom buttons are in the middle below the round ones. */
+      #root .maplibregl-ctrl-top-right .maplibregl-ctrl-group { margin: 10px 12px 0 0; }
+      .corner { clear: both; float: right; margin: 10px 10px 0 0; display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
     </style>
   </head>
   <body>

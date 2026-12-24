@@ -76,7 +76,7 @@ function Walked({ rest }: { rest: number }) {
           </View>
         ) : undefined
       }
-      ListEmptyComponent={<Empty title="No hikes yet" text={canRecord ? 'Tap the red button to record your first hike.' : 'Hikes recorded on your phone appear here after a sync.'} />}
+      ListEmptyComponent={<Empty title="No hikes yet" text={canRecord ? 'Tap the circle in the menu to record your first hike.' : 'Hikes recorded on your phone appear here after a sync.'} />}
       renderItem={({ item: h, index }) => (
         <Row
           title={h.name}

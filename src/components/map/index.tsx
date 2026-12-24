@@ -1,6 +1,6 @@
 import { LogManager, OfflineManager, RasterSource as NativeRasterSource, type RasterSourceProps } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 // Map images that were already seen are kept, so that the mobile radio stays idle.
 OfflineManager.setMaximumAmbientCacheSize(300 * 1024 * 1024).catch((e) => console.warn('Map memory:', e));
@@ -13,6 +13,9 @@ LogManager.onLog(({ message }) => {
 });
 
 export { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
+
+/** Only the browser version puts buttons on the map this way. Here the library draws the north arrow. */
+export const Corner = (_: { children: ReactNode }) => null;
 
 /**
  * Requests nothing outside of `bounds`: west, south, east, north. The library has no such option, and

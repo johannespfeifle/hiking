@@ -8,8 +8,8 @@ import { Text, TextInput } from './Text';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArticlePanel } from './ArticlePanel';
 import { MapChips } from './LayersPanel';
-import { Camera, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
-import { closePages, Larger, LocateButton, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, WindowTitle } from './Menu';
+import { Camera, Corner, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
+import { closePages, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, WindowTitle } from './Menu';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { RecordBanner, RecordPanel, RecordScreen } from './RecordPanel';
 import { RailwayLines } from './RailwayLines';
@@ -492,6 +492,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     );
   }
 
+  const position = <PositionButton active={follow} found={!!me} turning={turning} onPress={locate} />;
   const map = (
     <MapView
       style={StyleSheet.absoluteFill}
@@ -622,6 +623,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           <View accessibilityLabel="Your location" style={local.me} />
         </Marker>
       )}
+      {/* On the phone, it lies beside the map instead. */}
+      <Corner>{position}</Corner>
     </MapView>
   );
 
@@ -663,7 +666,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       {numbers ? <RecordScreen hike={hike} points={track} room={bottom + room} /> : map}
       {!WEB && !numbers && (
         <View style={[local.position, { top: insets.top + 12 + COMPASS + 10 }]}>
-          <PositionButton active={follow} found={!!me} turning={turning} onPress={locate} />
+          {position}
         </View>
       )}
       <KeyboardAvoidingView
@@ -754,7 +757,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             )}
             <TextInput
               accessibilityLabel="Search the map"
-              placeholder="Search"
+              placeholder="search"
               placeholderTextColor={colors.muted}
               value={query}
               onChangeText={setQuery}
@@ -769,11 +772,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               autoCapitalize="words"
               style={[styles.text, local.search]}
             />
-            {canRecord ? (
-              <RecordButton recording={!!hike} open={recordWindow} busy={starting} onPress={pressRecord} />
-            ) : (
-              <LocateButton active={follow} found={!!me} onPress={locate} />
-            )}
+            {canRecord && <RecordButton recording={!!hike} open={recordWindow} busy={starting} onPress={pressRecord} />}
           </View>
         </View>
       </KeyboardAvoidingView>
