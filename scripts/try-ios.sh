@@ -122,18 +122,23 @@ if [ "$test" = look ]; then
   picture look-12-finish
   step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
   picture look-13-finished 3000
+  tap 'Hike on.*'
+  picture look-13-keyboard 5000
+  tap Close
   tap Places 'Been there'
   picture look-14-places
-  scroll 'New list'
-  tap 'New list' Name
-  step "tapOn: { text: Name, optional: true }"
-  picture look-15-keyboard 6000
+  step "swipe: { start: '50%,70%', end: '50%,45%' }"
+  tap 'New list' Icon
+  picture look-15-new-list
   tap Close
   tap Hikes Walked
   picture look-16-hikes
   tap Close
   tap 'Search the map'
-  picture look-17-search 6000
+  step 'inputText: Faulhorn'
+  picture look-17-search 5000
+  step 'pressKey: Enter'
+  picture look-18-found 8000
   tapAll
   errors 15m
   alive

@@ -644,6 +644,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const hidden = bare && !numbers && plan;
   const pagesShown = pageOpen && !hidden;
   const layers = layersOpen && !!hidden;
+  /**
+   * The keyboard of a page leaves no room for the menu. The search is told apart a moment later than the keyboard opens, and
+   * a field that is not displayed, not even for that moment, closes its keyboard. So the menu only turns invisible.
+   */
+  const away = keyboard && !typing;
   const recordWindow = !!hike && recordOpen && !numbers && !hidden && !pagesShown;
   const pressRecord = () => {
     if (!hike) return void record();
@@ -733,7 +738,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             <RecordBanner hike={hike} points={track} onPress={pressRecord} />
           </View>
         )}
-        <View role="navigation" style={[styles.card, local.bar, { width: wide ? SIDEBAR : '100%' }, (hidden || (keyboard && !typing)) && { display: 'none' }]}>
+        <View
+          role="navigation"
+          pointerEvents={away ? 'none' : 'auto'}
+          style={[styles.card, local.bar, { width: wide ? SIDEBAR : '100%' }, away && local.away, hidden && { display: 'none' }]}
+        >
           <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeWindows} />
           {/* A narrow screen has no room for words next to what is typed. */}
           {(wide || !typing) && (
@@ -772,6 +781,7 @@ const local = StyleSheet.create({
   /** The menu and the sidebar float over the map and are only as tall as their content. */
   over: { position: 'absolute', left: 12, right: 12, gap: 12, alignItems: 'flex-start' },
   upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
+  away: { position: 'absolute', opacity: 0 },
   bar: { flexDirection: 'row', alignItems: 'center', padding: 4 },
   search: { flex: 1, minWidth: 0, height: CONTROL, marginHorizontal: 4, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
   /** Shrinks last, because the page below can scroll. */
