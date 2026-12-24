@@ -1,12 +1,13 @@
 import { store } from '../data';
 import { distance } from '../lib/geo';
-import { osmNameUrl, readOsmName, type Spot } from '../lib/osmSearch';
+import { osmKindUrl, osmTownUrl, readNearestName, readTown, type Spot } from '../lib/osmSearch';
 import { isUnnamed, readSwissName, routeName, swissNamesUrl } from '../lib/routeNames';
 import { inSwitzerland } from '../lib/transit';
 import type { LngLat, Route } from '../lib/types';
 import { APP_NAME, getJson } from './request';
 
 const NEAR = 150; // m
+const FAR = 300; // m, for summits
 const SERVICE = 'The search for names';
 const busy = new Set<string>();
 /** Remembers which name the app gave, so that it never replaces one that was typed. */
@@ -23,8 +24,9 @@ async function nameOf(spot: Spot): Promise<string | null> {
     if (name) return name;
   }
   return (
-    readOsmName(await askOsm(osmNameUrl(spot, 'natural')), { ...spot, within: NEAR }) ??
-    readOsmName(await askOsm(osmNameUrl(spot, 'address')))
+    readNearestName(await askOsm(osmKindUrl('natural=peak', spot, FAR)), spot, FAR) ??
+    readNearestName(await askOsm(osmKindUrl('tourism=alpine_hut', spot, NEAR)), spot, NEAR) ??
+    readTown(await askOsm(osmTownUrl(spot)))
   );
 }
 

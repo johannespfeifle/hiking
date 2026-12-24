@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { osmNameUrl, readOsmName } from '../src/lib/osmSearch';
+import { osmKindUrl, readNearestName, readTown } from '../src/lib/osmSearch';
 import { isUnnamed, readSwissName, routeName, swissNamesUrl } from '../src/lib/routeNames';
 import type { LngLat } from '../src/lib/types';
 import { testStore } from './helpers';
@@ -65,12 +65,17 @@ test('inside a village counts as no distance, next to a lake does not', () => {
 });
 
 test('reads names of OpenStreetMap', () => {
-  const peak = { lat: '46.6749', lon: '7.9992', name: 'Faulhorn' };
-  expect(readOsmName(peak, { ...summit, within: 150 })).toBe('Faulhorn');
-  expect(readOsmName({ ...peak, lat: '46.68' }, { ...summit, within: 150 })).toBeNull();
-  expect(readOsmName({ ...peak, name: '' })).toBeNull();
-  expect(readOsmName({ error: 'Unable to geocode' })).toBeNull();
-  expect(osmNameUrl(summit, 'natural')).toContain('layer=natural&lat=46.67480&lon=7.99910');
+  // The better known summit comes first, but the nearer one counts.
+  const peaks = [{ lat: '46.6770', lon: '7.9991', name: 'Known' }, { lat: '46.6749', lon: '7.9992', name: 'Faulhorn' }];
+  expect(readNearestName(peaks, summit, 300)).toBe('Faulhorn');
+  expect(readNearestName([{ ...peaks[1], name: '' }, peaks[0]], summit, 300)).toBe('Known');
+  expect(readNearestName(peaks.slice(0, 1), summit, 150)).toBeNull();
+  expect(readNearestName({ error: 'x' }, summit, 150)).toBeNull();
+  expect(readTown({ address: { hamlet: 'Les Plans', town: 'Chamonix-Mont-Blanc', state: 'x' } })).toBe('Chamonix-Mont-Blanc');
+  expect(readTown({ address: { hamlet: 'Rieß', county: 'x' } })).toBe('Rieß');
+  expect(readTown({ error: 'Unable to geocode' })).toBeNull();
+  const url = new URL(osmKindUrl('natural=peak', summit, 300)).searchParams;
+  expect([url.get('q'), url.get('bounded'), url.get('limit')]).toEqual(['[natural=peak]', '1', '5']);
 });
 
 const plan = (name: string, waypoints: LngLat[], id?: string) =>
@@ -81,9 +86,9 @@ const plan = (name: string, waypoints: LngLat[], id?: string) =>
 const UP: LngLat[] = [village, [summit.lng, summit.lat]];
 /** swisstopo only knows the summit, so the village comes from OpenStreetMap. */
 const both = (url: string) =>
-  url.includes('nominatim')
-    ? { lat: `${village[1]}`, lon: `${village[0]}`, name: 'Grindelwald' }
-    : { results: [thing('Alpiner Gipfel', 'Faulhorn', 5)] };
+  url.includes('/reverse') ? { address: { village: 'Grindelwald' } }
+  : url.includes('/search') ? []
+  : { results: [thing('Alpiner Gipfel', 'Faulhorn', 5)] };
 
 test('a new route gets its name, a typed one stays', async () => {
   const { nameRoute, nameToSave } = await import('../src/services/nameRoute');

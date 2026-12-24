@@ -3,14 +3,14 @@ import { distance } from './geo';
 export type Spot = { lat: number; lng: number };
 
 /** Asks the search of OpenStreetMap, which knows summits, huts and passes. With `near`, only within that many metres. */
-export function osmSearchUrl(text: string, near?: Spot & { within: number }): string {
+export function osmSearchUrl(text: string, near?: Spot & { within: number }, limit = 1): string {
   let area = '';
   if (near) {
     const lat = near.within / 111_200;
     const lng = lat / Math.max(0.05, Math.cos((near.lat * Math.PI) / 180));
     area = `&bounded=1&viewbox=${[near.lng - lng, near.lat + lat, near.lng + lng, near.lat - lat].map((v) => v.toFixed(5)).join(',')}`;
   }
-  return `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}${area}`;
+  return `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=${limit}&q=${encodeURIComponent(text)}${area}`;
 }
 
 /** The first hit of an answer, or null. */
@@ -20,13 +20,27 @@ export function readOsmHit(answer: unknown): Spot | null {
   return hit && Number.isFinite(spot.lat) && Number.isFinite(spot.lng) ? spot : null;
 }
 
-/** Asks OpenStreetMap what a place is called: first for summits, passes and lakes, then for the village or town. */
-export const osmNameUrl = ({ lat, lng }: Spot, what: 'natural' | 'address') =>
-  `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=15&layer=${what}&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}`;
+/** Summits and huts are found by what they are. Asking what is at a spot gives names of streams and ridges instead. */
+export const osmKindUrl = (kind: 'natural=peak' | 'tourism=alpine_hut', spot: Spot, within: number) =>
+  osmSearchUrl(`[${kind}]`, { ...spot, within }, 5);
 
-/** The name in an answer, or null. With `near`, only if it is within that many metres. */
-export function readOsmName(answer: any, near?: Spot & { within: number }): string | null {
-  const spot = readOsmHit([answer]);
-  if (!spot || (near && distance(spot, near) > near.within)) return null;
-  return (typeof answer.name === 'string' && answer.name.trim()) || null;
+/** The name of the nearest hit within so many metres, or null. The answer puts the best known one first. */
+export function readNearestName(answer: unknown, spot: Spot, within: number): string | null {
+  let best: { name: string; far: number } | null = null;
+  for (const hit of Array.isArray(answer) ? answer : []) {
+    const at = readOsmHit([hit]);
+    const name = typeof hit?.name === 'string' ? hit.name.trim() : '';
+    const far = at ? distance(at, spot) : Infinity;
+    if (name && far <= within && (!best || far < best.far)) best = { name, far };
+  }
+  return best?.name ?? null;
+}
+
+export const osmTownUrl = ({ lat, lng }: Spot) =>
+  `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&layer=address&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}`;
+
+/** The village or town that a spot belongs to, or null. */
+export function readTown(answer: any): string | null {
+  const a = answer?.address;
+  return a?.village ?? a?.town ?? a?.city ?? a?.municipality ?? a?.hamlet ?? null;
 }
