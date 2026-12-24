@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk
-# look: opens all screens and takes pictures, see look-ios.yaml.
+# look: opens all screens and takes pictures, one of each.
 # walk: records a walk, a rest and another walk while a different app is in front, and shows what was stored.
 set -uo pipefail
 app=$1
@@ -24,9 +24,24 @@ show() {
   base64 -i "$out/$1.jpg" | fold -w 4000
   echo "END $1"
 }
+# What the tool that taps shall do, collected here and then done in one go by `tapAll`.
+flow=$out/flow.yaml
+step() { echo "- $1" >> "$flow"; }
+start() { printf 'appId: %s\n---\n' "$id" > "$flow"; }
+# tap what expected: tries again while what it should open is not there.
 tap() {
-  printf 'appId: %s\n---\n- scrollUntilVisible:\n    element: "%s.*"\n    timeout: 15000\n- tapOn: "%s.*"\n' "$id" "$1" "$1" > "$out/tap.yaml"
-  maestro --device "$phone" test "$out/tap.yaml" > "$out/tap.txt" 2>&1 && echo "tapped $1" || { echo "NOT FOUND: $1"; tail -5 "$out/tap.txt"; }
+  step "extendedWaitUntil: { visible: '$1', timeout: 12000, optional: true }"
+  if [ $# -gt 1 ]; then
+    step "repeat: { times: 3, while: { notVisible: '$2' }, commands: [{ tapOn: { text: '$1', optional: true } }, { waitForAnimationToEnd: { timeout: 3000 } }] }"
+  else
+    step "tapOn: { text: '$1', optional: true }"
+  fi
+}
+picture() { step "waitForAnimationToEnd: { timeout: ${2:-1500} }"; step "takeScreenshot: '$1'"; }
+tapAll() {
+  (cd "$out" && maestro --device "$phone" test "$flow" 2>&1 | grep -vE '^ *$' | tail -"${1:-150}")
+  find ~/.maestro/tests -name 'look-*.png' -exec cp {} "$out/" \; # Where newer versions put them.
+  for file in "$out"/look-*.png; do [ -f "$file" ] && show "$(basename "$file" .png)"; done
 }
 db() { sqlite3 "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/SQLite/hiking.db" "$1"; }
 points() { echo "$(date +%T) $1: $(db "SELECT count(*) || ' points, last ' || coalesce(time(max(t) / 1000, 'unixepoch', 'localtime'), '-') FROM trackPoints")"; }
@@ -39,21 +54,69 @@ walk() { xcrun simctl location "$phone" start --speed=2.5 --interval=1 "$@"; }
 xcrun simctl launch "$phone" "$id"
 sleep 20
 show 1-map
+start
 if [ "$test" = look ]; then
-  cp "$(dirname "$0")/look-ios.yaml" "$out/"
-  (cd "$out" && maestro --device "$phone" test look-ios.yaml 2>&1 | tail -90)
-  for picture in "$out"/look-*.png; do show "$(basename "$picture" .png)"; done
+  tap Layers 'Satellite.*'
+  picture look-01-layers
+  tap 'Satellite.*'
+  tap 'Swiss trails.*'
+  tap Close Record
+  picture look-02-satellite 8000
+  tap Layers 'OpenTopoMap.*'
+  tap 'OpenTopoMap.*'
+  tap Close Record
+  tap Locate
+  picture look-03-located 6000
+  tap Locate
+  picture look-04-compass
+  tap Plan Undo
+  step "tapOn: { point: '30%,25%' }"
+  step "tapOn: { point: '60%,35%' }"
+  picture look-05-plan 6000
+  tap Layers 'Swiss trails.*'
+  picture look-06-plan-layers
+  tap Close Undo
+  tap 'Hide all windows' 'Show all windows'
+  picture look-07-plan-map-only
+  tap 'Show all windows' Undo
+  tap 'Save route' 'Show on map'
+  picture look-08-route
+  step "scrollUntilVisible: { element: 'Start walking', timeout: 15000, optional: true }"
+  tap 'Start walking'
+  picture look-09-walking 6000
+  tap Allow
+  tap 'Hide map' 'Show map'
+  picture look-10-numbers
+  tap Emergency 'Close'
+  picture look-11-emergency
+  tap Close 'Show map'
+  tap 'Show map' 'Hide map'
+  picture look-12-map-again 5000
+  tap Finish Cancel
+  picture look-13-finish
+  step "tapOn: { text: Finish, below: 'Finish this hike.*', optional: true }"
+  picture look-14-finished
+  tap Places 'New list'
+  picture look-15-places
+  tap 'New list' 'Name'
+  step "tapOn: { text: Name, optional: true }"
+  picture look-16-keyboard
+  tap Close Hikes
+  tap Hikes Walked
+  picture look-17-hikes
+  tap Settings Appearance
+  picture look-18-settings
+  tap Close Record
+  tap 'Search the map'
+  picture look-19-search
+  tapAll
   errors 15m
   exit
 fi
-tap 'Layers'
-tap 'Satellite'
-tap 'Close'
+tap Record Pause
+tapAll
 sleep 8
-show 2-satellite
-tap 'Record'
-sleep 8
-show 3-recording
+show 2-recording
 points 'started'
 
 walk 46.6500,8.0500 46.6550,8.0500 # 556 m, almost 4 minutes
@@ -70,7 +133,7 @@ walk 46.6550,8.0500 46.6590,8.0500 # 445 m, 3 minutes
 for i in 1 2 3; do sleep 60; points "walking again, minute $i"; done
 xcrun simctl launch "$phone" "$id" > /dev/null
 sleep 5
-show 4-later
+show 3-later
 points 'app open again'
 db "SELECT time(t / 1000, 'unixepoch', 'localtime'), round((lat - 46.65) * 111195), ele FROM trackPoints" | awk 'NR % 5 == 1' | head -60
 errors 30m
