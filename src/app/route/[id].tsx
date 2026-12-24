@@ -189,16 +189,16 @@ export default function RouteScreen() {
               ['Time', formatDuration(walkingTimeMs(route.distance, route.ascent, route.descent))],
             ]}
           />
+          {canRecord && (
+            <View style={styles.buttons}>
+              <Button title="Start walking" kind="primary" onPress={() => walk({ type: 'route', id, day: null, reverse: false })} />
+              <Button title="Other way round" onPress={() => walk({ type: 'route', id, day: null, reverse: true })} />
+            </View>
+          )}
           <ElevationProfile points={route.points} />
         </>
       )}
       <WaySummary days={dayPoints(route.points, route.days)} />
-      {canRecord && !multiDay && (
-        <View style={styles.buttons}>
-          <Button title="Start walking" kind="primary" onPress={() => walk({ type: 'route', id, day: null, reverse: false })} />
-          <Button title="Other way round" onPress={() => walk({ type: 'route', id, day: null, reverse: true })} />
-        </View>
-      )}
       <View style={styles.buttons}>
         {route.ascent === null && <Button title={loading ? 'Loading heights…' : 'Load heights'} disabled={loading} onPress={loadHeights} />}
         {route.waypoints && <Button title="Edit points" onPress={edit} />}

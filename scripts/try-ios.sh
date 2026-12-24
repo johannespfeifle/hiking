@@ -150,7 +150,6 @@ if [ "$test" = look ]; then
   tap 'Make smaller' 'Make larger'
   picture look-07-small 5000
   tap 'Make larger' 'Export GPX'
-  scroll 'Start walking'
   tap 'Start walking'
   tap Allow
   picture look-08-walking 6000
@@ -184,6 +183,11 @@ if [ "$test" = look ]; then
   step 'pressKey: Enter'
   picture look-18-found 8000
   tapAll
+  echo 'Routes:'; db 'SELECT name FROM routes'
+  echo 'Hikes:'; db 'SELECT name, status FROM hikes'
+  # A tap can miss without an error, so look at what was saved.
+  [ "$(db 'SELECT count(*) FROM hikes WHERE endedAt IS NOT NULL')" -gt 0 ] || { echo '##[error]No hike was recorded and finished.'; failed=1; }
+  [ "$(db "SELECT count(*) FROM routes WHERE name LIKE '2%\_%' ESCAPE '\'")" -gt 0 ] || { echo '##[error]The route has no name with a date.'; failed=1; }
   errors 15m
   alive
   exit $?

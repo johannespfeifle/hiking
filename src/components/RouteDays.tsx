@@ -48,11 +48,11 @@ export function RouteDays({ route, onShow, onWalk }: {
             {isOpen && (
               <View style={{ gap: 12 }}>
                 <Stats items={[['Ascent', formatHeight(day.ascent)], ['Descent', formatHeight(day.descent)]]} />
-                <ElevationProfile points={parts[i]} />
                 <View style={styles.buttons}>
                   {onWalk && <Button title={`Start day ${i + 1}`} kind="primary" onPress={() => onWalk(i)} />}
                   <Button title={`Show day ${i + 1} on map`} onPress={() => onShow(parts[i])} />
                 </View>
+                <ElevationProfile points={parts[i]} />
               </View>
             )}
           </View>
