@@ -148,7 +148,8 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 | swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights | The map area of a route |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
-| Apple or Google, in the web version OpenStreetMap | Searching the map, places from Google lists | The search text, or name and rough position |
+| OpenStreetMap (Nominatim) | Searching the map, in the web version also places from Google lists | The search text, or name and rough position |
+| Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing, places from Google lists | The search text, or name and rough position |
 | Transitous | Stops, departures and lines, only while that layer is on | The map area you look at, the stop you tap |
 | transport.opendata.ch | Swiss timetable | Stops, date and time |
 | geo.admin.ch | Closed trails in Switzerland | The area around the route |
