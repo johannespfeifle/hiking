@@ -677,6 +677,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           <View
             onLayout={(e) => {
               covered.current = e.nativeEvent.layout.height;
+              // The window of the recording is read while walking, so it must not hide the location on a narrow screen.
+              if (recordWindow && !wide && follow && visible) showMe();
             }}
             style={[styles.card, wide ? { width: sidebar } : { width: '100%' }, { maxHeight: wide || keyboard ? '100%' : layers ? '55%' : '65%' }, empty && { display: 'none' }]}
           >
