@@ -235,17 +235,6 @@ export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void
   );
 }
 
-const Numbers = ({ items }: { items: [string, string][] }) => (
-  <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 }}>
-    {items.map(([label, value]) => (
-      <View key={label} style={{ width: '50%' }}>
-        <Text style={styles.statLabel}>{label}</Text>
-        <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-      </View>
-    ))}
-  </View>
-);
-
 /** Black screen with only the numbers. The map is not loaded at all while this is shown. `menu` is the room for the menu below. */
 export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
   const insets = useSafeAreaInsets();
@@ -255,26 +244,28 @@ export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 10, paddingBottom: menu + 20, gap: 20, justifyContent: 'space-between' }}>
-      <WindowTitle
-        title={guide ? guide.nav.name : title}
-        corner={<MenuItem label="Small window" icon="contract-outline" active onPress={() => showRecording()} />}
-      />
-      {guide && (
-        <View style={{ gap: 6 }}>
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[
-              styles.heading,
-              guide.warning && { borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12 },
-            ]}
-          >
-            {guide.headline}
-          </Text>
-          {guide.notes.map((n) => <Text key={n} style={styles.text}>{n}</Text>)}
-        </View>
-      )}
-      {guide && <Numbers items={guide.items} />}
-      <Numbers items={walked} />
+      <View style={{ gap: 16 }}>
+        <WindowTitle
+          title={guide ? guide.nav.name : title}
+          corner={<MenuItem label="Small window" icon="contract-outline" onPress={() => showRecording()} />}
+        />
+        {guide && (
+          <View style={{ gap: 6 }}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.heading,
+                guide.warning && { borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12 },
+              ]}
+            >
+              {guide.headline}
+            </Text>
+            {guide.notes.map((n) => <Text key={n} style={styles.text}>{n}</Text>)}
+          </View>
+        )}
+        {guide && <Stats items={guide.items} />}
+        <Stats items={walked} />
+      </View>
       <View style={{ gap: 12 }}>
         {guide && !alerts && <AlertsOff />}
         <Text style={styles.small}>
