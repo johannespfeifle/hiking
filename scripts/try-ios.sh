@@ -136,6 +136,9 @@ if [ "$test" = look ]; then
   picture look-03-located 6000
   tap 'My position'
   picture look-04-compass
+  # Moving the map ends the compass. Without it, the location has to come back to the middle after "Start walking".
+  step "swipe: { start: '50%,40%', end: '30%,30%', duration: 600 }"
+  tap 'My position'
   tap Plan 'Plan a route'
   step "tapOn: { point: '30%,25%' }"
   step "tapOn: { point: '60%,35%' }"
