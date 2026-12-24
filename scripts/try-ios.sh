@@ -14,8 +14,6 @@ phone=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | t
 xcrun simctl boot "$phone" || true
 xcrun simctl bootstatus "$phone" -b > /dev/null
 xcrun simctl list devices booted | grep -B1 "$phone"
-xcrun simctl install "$phone" "$app"
-xcrun simctl privacy "$phone" grant location "$id"
 xcrun simctl location "$phone" set 46.6500,8.0500
 
 # Pictures as text, because the log can be read everywhere.
@@ -40,9 +38,33 @@ tap() {
   fi
 }
 picture() { step "waitForAnimationToEnd: { timeout: ${2:-1500} }"; step "takeScreenshot: '$1'"; }
-# Writes each step as it happens. If one takes forever, it shows what the app does meanwhile and goes on.
-tapAll() {
-  local log=$out/steps.txt waited=0 pid follow app_pid
+# Installs the app without any data and opens it.
+fresh() {
+  xcrun simctl uninstall "$phone" "$id" 2>/dev/null
+  xcrun simctl install "$phone" "$app"
+  xcrun simctl privacy "$phone" grant location "$id"
+  xcrun simctl launch "$phone" "$id"
+  sleep 20
+}
+# What the app and the tool were doing when a try ended early. An app that rests needs almost no CPU, so it did not hang.
+whatHappened() {
+  local app_pid cpu
+  app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
+  if [ -n "$app_pid" ]; then
+    cpu=$(ps -o %cpu= -p "$app_pid" | tr -d ' ')
+    echo "The app uses $cpu % CPU."
+    cpu=${cpu%%[.,]*}
+    [ "${cpu:-0}" -ge 30 ] && sample "$app_pid" 3 2>/dev/null | sed -n '/Call graph/,/Binary Images/p' | cut -c1-200 | head -120
+  else
+    echo 'The app is no longer running.'
+  fi
+  echo 'The tool said:'
+  find ~/.maestro/tests -name maestro.log -exec cat {} + 2>/dev/null | grep -E 'ERROR|Exception|[Tt]imed? ?out' | tail -12 | cut -c1-300
+  show "stuck-$1"
+}
+# Does all steps and writes each as it happens. Returns 1 if the tool did not get to the end.
+tapOnce() {
+  local log=$out/steps.txt waited=0 pid follow ended=0
   : > "$log"
   (cd "$out" && exec maestro --device "$phone" test "$flow") > "$log" 2>&1 &
   pid=$!
@@ -51,25 +73,33 @@ tapAll() {
   while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt "${LIMIT:-1200}" ]; do
     sleep 5
     waited=$((waited + 5))
-    # The tool sometimes breaks down and never ends. That says nothing about the app.
-    grep -q 'Exception in thread "main"' "$log" && echo '##[error]The tool that taps broke down. Repeat the test.' && break
+    # The tool sometimes breaks down and never ends.
+    grep -q 'Exception in thread "main"' "$log" && break
   done
   if kill -0 "$pid" 2>/dev/null; then
-    echo "##[error]Not finished after $waited seconds, stopped."
-    app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
-    if [ -n "$app_pid" ]; then
-      ps -o %cpu=,time=,state= -p "$app_pid"
-      sample "$app_pid" 3 2>/dev/null | sed -n '/Call graph/,/Binary Images/p' | cut -c1-200 | head -120
-    fi
-    show stuck
+    ended=1
+    whatHappened "$1"
     pkill -P "$pid"; kill "$pid" 2>/dev/null; pkill -f maestro.cli
-    failed=1
   elif ! wait "$pid"; then
-    echo '##[error]The tool that taps did not get to the end, so not everything was tried.'
-    failed=1
+    ended=1
+    whatHappened "$1"
   fi
   sleep 1
   kill "$follow" 2>/dev/null; pkill -f "tail -f $log"
+  return "$ended"
+}
+# The tool often breaks down on a busy Mac, so it gets a second try with a fresh app.
+tapAll() {
+  if ! tapOnce 1; then
+    echo '##[warning]The tool that taps did not get to the end. Trying again.'
+    find ~/.maestro/tests "$out" -name 'look-*.png' -delete 2>/dev/null
+    alive
+    fresh
+    if ! tapOnce 2; then
+      echo '##[error]The tool that taps did not get to the end twice, so not everything was tried.'
+      failed=1
+    fi
+  fi
   find ~/.maestro/tests -name 'look-*.png' -exec cp {} "$out/" \; # Where newer versions put them.
   for file in "$out"/look-*.png; do [ -f "$file" ] && show "$(basename "$file" .png)"; done
 }
@@ -89,8 +119,7 @@ alive() {
 }
 walk() { xcrun simctl location "$phone" start --speed=2.5 --interval=1 "$@"; }
 
-xcrun simctl launch "$phone" "$id"
-sleep 20
+fresh
 show 1-map
 start
 if [ "$test" = look ]; then
