@@ -1,11 +1,11 @@
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { store, useStore } from '../data';
 import { LANGUAGES, type Language } from '../lib/wikipedia';
 import { BASEMAPS, OVERLAYS, overlaySetting, toBasemap, type Basemap, type Overlay } from '../services/mapStyles';
 import { showStops, useStopsSetting } from '../services/useStops';
 import { setWikipediaLanguage, showWikipedia, useWikipediaSetting } from '../services/useArticles';
 import { Text } from './Text';
-import { Button, Chip, Choice, styles, Toggle } from './ui';
+import { Chip, Choice, styles, Toggle } from './ui';
 
 const useChoices = () => ({
   basemap: toBasemap(useStore((s) => s.getSetting('basemap'))),
@@ -93,17 +93,6 @@ export function MapChips() {
           <Chip key={key} role="radio" title={BASEMAPS[key].name} on={key === basemap} onPress={() => chooseMap(key)} />
         ))}
       </View>
-    </View>
-  );
-}
-
-export function LayersPanel({ onClose }: { onClose: () => void }) {
-  return (
-    <View style={{ gap: 12 }}>
-      <ScrollView style={{ maxHeight: 360 }}>
-        <MapChoices />
-      </ScrollView>
-      <Button title="Done" onPress={onClose} />
     </View>
   );
 }

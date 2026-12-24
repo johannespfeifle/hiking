@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, usePathname, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { colors, CONTROL, styles, type IconName } from './ui';
 
@@ -67,11 +67,15 @@ export function PageItem({ href, onOpen, ...item }: ItemProps & { href: Href; on
   );
 }
 
-/** Just a circle, filled while the map follows the location, and gray until that is found. */
-export function LocateButton({ active, found, onPress }: { active: boolean; found: boolean; onPress: () => void }) {
+/** Just a circle, filled while the map follows the location, and gray until that is found. A compass while the map turns. */
+export function LocateButton({ active, found, turning, onPress }: { active: boolean; found: boolean; turning: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Locate" aria-pressed={active} onPress={onPress} style={local.square}>
-      <View style={[local.circle, active && { backgroundColor: found ? colors.text : colors.muted }]} />
+      {turning ? (
+        <Ionicons name="compass" size={26} color={colors.text} />
+      ) : (
+        <View style={[local.circle, active && { backgroundColor: found ? colors.text : colors.muted }]} />
+      )}
     </Pressable>
   );
 }
@@ -80,5 +84,6 @@ const local = StyleSheet.create({
   word: { height: CONTROL, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16 },
   circle: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.text },
   title: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL, marginRight: -6 },
-  square: { width: CONTROL, height: CONTROL, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
+  /** Narrower than high on the phone, so that everything fits in one line. */
+  square: { width: Platform.OS === 'web' ? CONTROL : 38, height: CONTROL, alignItems: 'center', justifyContent: 'center', borderRadius: 16 },
 });

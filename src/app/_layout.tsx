@@ -1,10 +1,9 @@
 import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { font } from '../components/Text';
-import { WebMap } from '../components/MapScreen';
-import { CloseButton } from '../components/WebMenu';
+import { MapScreen } from '../components/MapScreen';
+import { CloseButton } from '../components/Menu';
 import { colors, styles } from '../components/ui';
 import { recoverHike } from '../services/recording';
 
@@ -27,7 +26,7 @@ export default function RootLayout() {
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.background },
         animation: 'none',
-        ...(WEB && { headerRight: () => <CloseButton /> }),
+        headerRight: () => <CloseButton />,
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
@@ -41,10 +40,5 @@ export default function RootLayout() {
       <Stack.Screen name="emergency" options={{ title: 'Emergency' }} />
     </Stack>
   );
-  return (
-    <>
-      <StatusBar style="light" />
-      {WEB ? <WebMap pages={pages} /> : pages}
-    </>
-  );
+  return <MapScreen pages={pages} />;
 }

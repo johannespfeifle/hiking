@@ -8,34 +8,75 @@ on:
         type: choice
         options: [macos-26, macos-26-intel]
         default: macos-26
+      test:
+        description: "look: pictures of all screens. walk: records a hike in the background for 20 minutes."
+        type: choice
+        options: [look, walk, both]
+        default: both
 permissions:
   contents: read
+env:
+  APP: app/HikingApp.app
 jobs:
-  simulator:
+  build:
     # Macs cost money in private repositories.
     if: ${{ !github.event.repository.private }}
     runs-on: ${{ inputs.mac }}
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx expo prebuild --platform ios
+      # Building takes 20 minutes. If only the JavaScript changed, it is replaced in the app of an earlier run.
+      - id: earlier
+        uses: actions/cache/restore@v4
+        with:
+          path: app
+          key: ios-${{ inputs.mac }}-${{ hashFiles('package-lock.json', 'app.json', 'modules/**', '.github/workflows/ios.yml') }}
+      - name: Replace the JavaScript
+        if: steps.earlier.outputs.cache-hit == 'true'
+        run: |
+          rm "$APP/main.jsbundle"
+          npx expo export:embed --platform ios --dev false --entry-file index.js --bytecode --bundle-output "$APP/main.jsbundle" --assets-dest "$APP"
+          ls -l "$APP/main.jsbundle"
       - name: Build
+        if: steps.earlier.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
+          npx expo prebuild --platform ios
           xcodebuild -version
           xcodebuild -workspace ios/*.xcworkspace -scheme HikingApp -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) ONLY_ACTIVE_ARCH=YES \
             > build.log 2>&1 || { grep -E 'error:|fatal|FAILED' build.log | sort -u | head -40; tail -30 build.log; exit 1; }
           tail -3 build.log
           grep -E '/modules/.*warning:' build.log | sort -u | head -20 || true
+          mkdir app
+          mv build/Build/Products/Release-iphonesimulator/HikingApp.app app/
+      - uses: actions/cache/save@v4
+        if: steps.earlier.outputs.cache-hit != 'true'
+        with: { path: app, key: '${{ steps.earlier.outputs.cache-primary-key }}' }
+      - run: tar -czf app.tgz app
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: app.tgz, retention-days: 1 }
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        test: ${{ fromJSON(inputs.test == 'both' && '["look", "walk"]' || format('["{0}"]', inputs.test)) }}
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app }
       - name: Get the tool that taps on the screen
         run: |
+          tar -xzf app.tgz
           curl -fsSL -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
           unzip -q maestro.zip -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - name: Try it
         env: { MAESTRO_CLI_NO_ANALYTICS: '1' }
-        run: bash scripts/try-ios.sh build/Build/Products/Release-iphonesimulator/*.app
+        run: bash scripts/try-ios.sh "$APP" ${{ matrix.test }}

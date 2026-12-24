@@ -10,11 +10,12 @@ import { hikeStats, type HikeStats } from '../lib/geo';
 import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
 import type { Hike, TrackPoint } from '../lib/types';
-import { setMap } from '../services/mapState';
+import { chooseView, setMap } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
 import { allowNotifications, canNotify } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { useVisible } from '../services/useVisible';
+import { MenuItem } from './Menu';
 import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
@@ -132,7 +133,7 @@ function Controls({ hike }: { hike: Hike }) {
         onPress: () =>
           run('Could not finish', async () => {
             await finishHike(hike.id);
-            setMap({ follow: false, mapWhileRecording: false }); // Otherwise GPS would stay on for the map.
+            setMap({ follow: false }); // Otherwise GPS would stay on for the map.
             router.push(`/hike/${hike.id}`);
           }),
       },
@@ -149,17 +150,67 @@ function Controls({ hike }: { hike: Hike }) {
   );
 }
 
-/** Small panel on top of the map. */
+/** Everything around a route: the way back, the way home, and the end of it. */
+function GuideButtons({ hike, points, guide }: Props & { guide: ReturnType<typeof useRecording>['guide'] }) {
+  const goBack = () =>
+    attempt('Could not start the way back', async () => {
+      if (points.length < 2) throw new Error('Not enough of your track is recorded yet.');
+      setNavigation({ type: 'back', id: hike.id, until: points.at(-1)!.id });
+      await allowNotifications();
+      await updateGps();
+    });
+  if (!guide) return <Button title="Guide me back" icon="return-up-back" onPress={goBack} />;
+  const { target } = guide.nav;
+  return (
+    <>
+      {target.type === 'route' && (
+        <Button
+          title="Trains and buses"
+          icon="bus-outline"
+          onPress={() =>
+            router.push({
+              pathname: '/transport',
+              params: { route: target.id, day: String(target.day ?? ''), reverse: target.reverse ? '1' : '', way: 'home', at: String(Math.round(guide.arrival)) },
+            })
+          }
+        />
+      )}
+      <Button title="End route" icon="close" onPress={endRoute} />
+    </>
+  );
+}
+
+const AlertsOff = () => (
+  <View style={{ borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12, gap: 10 }}>
+    <Text style={styles.text}>
+      Notifications are off, so your phone cannot alert you if you leave the route. Look at this screen now and then, or
+      allow them.
+    </Text>
+    <Button
+      title="Allow in the settings"
+      icon="notifications-outline"
+      onPress={() => attempt('Could not open the settings', () => Linking.openSettings())}
+    />
+  </View>
+);
+
+/** The recording below the map. */
 export function RecordPanel(props: Props) {
-  const { walked, guide } = useRecording(props);
+  const { title, walked, guide } = useRecording(props);
+  const alerts = useAlerts(guide !== null);
   return (
     <View style={{ gap: 12 }}>
-      {guide && <Text style={styles.heading}>{guide.headline}</Text>}
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text style={[styles.heading, { flex: 1 }]}>{guide ? guide.headline : title}</Text>
+        <MenuItem label="Emergency" icon="medkit-outline" onPress={() => router.push('/emergency')} />
+      </View>
       <Stats compact items={guide ? [...guide.items, walked[3]] : walked} />
       <View style={styles.buttons}>
         <Controls hike={props.hike} />
-        <Button title="Hide map" onPress={() => setMap({ mapWhileRecording: false, follow: false })} />
+        <Button title="Hide map" icon="contrast-outline" onPress={() => chooseView(false)} />
+        <GuideButtons {...props} guide={guide} />
       </View>
+      {guide && !alerts && <AlertsOff />}
     </View>
   );
 }
@@ -175,27 +226,21 @@ const Numbers = ({ items, size }: { items: [string, string][]; size: number }) =
   </View>
 );
 
-/** Black screen with large numbers. The map is not loaded at all while this is shown. */
-export function RecordScreen(props: Props) {
+/** Black screen with large numbers. The map is not loaded at all while this is shown. `menu` is the room for the menu below. */
+export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
   const insets = useSafeAreaInsets();
   const { title, walked, guide } = useRecording(props);
   const { hike, points } = props;
-  const last = points.at(-1);
   const alerts = useAlerts(guide !== null);
 
-  const goBack = () =>
-    attempt('Could not start the way back', async () => {
-      if (points.length < 2) throw new Error('Not enough of your track is recorded yet.');
-      setNavigation({ type: 'back', id: hike.id, until: last!.id });
-      await allowNotifications();
-      await updateGps();
-    });
-
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 20, gap: 20, justifyContent: 'space-between' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text style={[styles.heading, { flex: 1 }]} numberOfLines={2}>{guide ? guide.nav.name : title}</Text>
-        <Button title="Emergency" icon="medkit-outline" onPress={() => router.push('/emergency')} />
+    <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 12, paddingBottom: menu + 20, gap: 20, justifyContent: 'space-between' }}>
+      <View style={{ gap: 16 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Button title="Show map" icon="map-outline" kind="primary" onPress={() => chooseView(true)} />
+          <Button title="Emergency" icon="medkit-outline" onPress={() => router.push('/emergency')} />
+        </View>
+        <Text style={styles.heading} numberOfLines={2}>{guide ? guide.nav.name : title}</Text>
       </View>
       {guide && (
         <View style={{ gap: 6 }}>
@@ -214,47 +259,14 @@ export function RecordScreen(props: Props) {
       {guide && <Numbers items={guide.items} size={34} />}
       <Numbers items={walked} size={guide ? 24 : 40} />
       <View style={{ gap: 12 }}>
-        {guide && !alerts && (
-          <View style={{ borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 12, gap: 10 }}>
-            <Text style={styles.text}>
-              Notifications are off, so your phone cannot alert you if you leave the route. Look at this screen now and then, or
-              allow them.
-            </Text>
-            <Button
-              title="Allow in the settings"
-              icon="notifications-outline"
-              onPress={() => attempt('Could not open the settings', () => Linking.openSettings())}
-            />
-          </View>
-        )}
+        {guide && !alerts && <AlertsOff />}
         <Text style={styles.small}>
           {guide && alerts ? 'You can lock your phone. It alerts you if you leave the route.' : 'You can lock your phone. Recording continues.'}
           {' '}Airplane mode saves the most battery. GPS still works, but calls to you do not arrive.
         </Text>
         <View style={styles.buttons}>
           <Controls hike={hike} />
-          <Button title="Show map" icon="map-outline" onPress={() => setMap({ mapWhileRecording: true, follow: true })} />
-          {guide ? (
-            <>
-              {guide.nav.target.type === 'route' && (
-                <Button
-                  title="Trains and buses"
-                  icon="bus-outline"
-                  onPress={() => {
-                    const { target } = guide.nav;
-                    if (target.type !== 'route') return;
-                    router.push({
-                      pathname: '/transport',
-                      params: { route: target.id, day: String(target.day ?? ''), reverse: target.reverse ? '1' : '', way: 'home', at: String(Math.round(guide.arrival)) },
-                    });
-                  }}
-                />
-              )}
-              <Button title="End route" icon="close" onPress={endRoute} />
-            </>
-          ) : (
-            <Button title="Guide me back" icon="return-up-back" onPress={goBack} />
-          )}
+          <GuideButtons hike={hike} points={points} guide={guide} />
         </View>
       </View>
     </ScrollView>

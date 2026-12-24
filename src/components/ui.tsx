@@ -37,9 +37,9 @@ type ButtonProps = {
   onPress: () => void;
 };
 
-/** In the web version the most important button is filled with the color of the text. */
-const PRIMARY = WEB ? { backgroundColor: colors.text } : { backgroundColor: colors.fill, borderColor: colors.muted };
-const ON_PRIMARY = WEB ? colors.background : colors.text;
+/** The most important button is filled with the color of the text. */
+const PRIMARY = { backgroundColor: colors.text };
+const ON_PRIMARY = colors.background;
 
 export function Button({ title, icon, kind = 'plain', disabled, onPress }: ButtonProps) {
   const color = kind === 'primary' ? ON_PRIMARY : colors.text;
@@ -70,21 +70,6 @@ export function Tab({ title, selected, onPress }: { title: string; selected: boo
       style={[styles.button, { flex: 1 }, selected && { borderColor: colors.text }]}
     >
       <Text style={[styles.buttonText, { color: selected ? colors.text : colors.muted }]}>{title}</Text>
-    </Pressable>
-  );
-}
-
-export function RoundButton({ icon, label, active, onPress }: {
-  icon: IconName; label: string; active?: boolean; onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.round, active && { backgroundColor: colors.text }, pressed && { opacity: 0.6 }]}
-    >
-      <Ionicons name={icon} size={22} color={active ? colors.background : colors.text} />
     </Pressable>
   );
 }
@@ -232,22 +217,16 @@ const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  /** What lies over the map in the web version. */
-  card: { borderRadius: 20, overflow: 'hidden', backgroundColor: colors.background, boxShadow: '0 1px 8px rgba(0, 0, 0, 0.3)' },
+  /** What lies over the map. Shadows would cost the phone work. */
+  card: { borderRadius: 20, overflow: 'hidden', backgroundColor: colors.background, ...(WEB && { boxShadow: '0 1px 8px rgba(0, 0, 0, 0.3)' }) },
   // The width only matters on large screens.
   content: { padding: 16, gap: 16, paddingBottom: 48, width: '100%', maxWidth: 720, alignSelf: 'center' },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: CONTROL,
-    ...(WEB
-      ? { paddingHorizontal: 12, borderRadius: 99, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.fill }
-      : { paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background }),
+    paddingHorizontal: WEB ? 12 : 14, borderRadius: 99, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.fill,
   },
-  buttonText: { ...text, fontWeight: WEB ? '400' : '700' },
-  round: {
-    width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.background, borderWidth: 1, borderColor: colors.line,
-  },
+  buttonText: text,
   label: small,
   input: {
     minHeight: CONTROL, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,

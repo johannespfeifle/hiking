@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import type { BackgroundLayerSpecification, RasterLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 import { photoAreaOf, type PhotoArea } from '../lib/photos';
 
@@ -49,7 +48,7 @@ const RASTER = {
   },
 } satisfies Record<string, Tiles>;
 
-type Photos = Pick<Tiles, 'tiles' | 'attribution'>;
+type Photos = Pick<Tiles, 'tiles' | 'attribution' | 'bounds'>;
 /** Seen from far away, and where no country offers better ones. The newer years may not be used in every app. */
 const WORLD: Photos = {
   tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
@@ -60,16 +59,16 @@ const WORLD: Photos = {
 const WORLD_ZOOM = 13;
 /** Sharp photos from planes. Outside of the country they are white. */
 const COUNTRY: Record<PhotoArea, Photos> = {
-  swiss: { tiles: [swiss('ch.swisstopo.swissimage', 'jpeg')], attribution: '© swisstopo' },
+  swiss: { tiles: [swiss('ch.swisstopo.swissimage', 'jpeg')], attribution: '© swisstopo', bounds: SWISS },
   austria: {
     tiles: ['https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg'],
-    attribution: '© basemap.at (CC BY 4.0)',
+    attribution: '© basemap.at (CC BY 4.0)', bounds: RASTER.austria.bounds,
   },
   southTyrol: {
     tiles: ['https://geoservices.buergernetz.bz.it/mapproxy/p_bz-Orthoimagery/wms?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=Aerial-2023-RGB&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&FORMAT=image/jpeg&WIDTH=256&HEIGHT=256'],
     attribution: '© Autonome Provinz Bozen – Südtirol (CC BY 4.0)',
   },
-  france: { tiles: ['https://data.geopf.fr/tms/1.0.0/ORTHOIMAGERY.ORTHOPHOTOS/{z}/{x}/{y}.jpeg'], attribution: '© IGN' },
+  france: { tiles: ['https://data.geopf.fr/tms/1.0.0/ORTHOIMAGERY.ORTHOPHOTOS/{z}/{x}/{y}.jpeg'], attribution: '© IGN', bounds: RASTER.france.bounds },
 };
 /** From this zoom on, the photos of the country are shown instead of the ones of the world. */
 const SHARP_ZOOM = 10;
@@ -93,8 +92,8 @@ export const mapsToSave = (points: { lat: number; lng: number }[]): RasterMap[] 
 ];
 export const toBasemap = (v: string | null): Basemap => (v !== null && v in BASEMAPS ? (v as Basemap) : 'topo');
 
-/** Dimming saves battery, so it is on unless turned off. In the browser it is the other way round. */
-export const isDim = (setting: string | null) => (setting === null ? Platform.OS !== 'web' : setting !== 'off');
+/** Off at first: a bright map is readable with less screen brightness, which saves more battery in daylight. */
+export const isDim = (setting: string | null) => setting === 'on';
 
 const background = (dim: boolean): BackgroundLayerSpecification => ({
   id: 'background', type: 'background', paint: { 'background-color': dim ? '#000' : '#e4e4e4' },

@@ -17,7 +17,7 @@ import { inSwitzerland } from '../../lib/transit';
 import type { Pt, Route } from '../../lib/types';
 import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
-import { getMap, setMap } from '../../services/mapState';
+import { getMap, setMap, showRecording } from '../../services/mapState';
 import { BASEMAPS, mapsToSave } from '../../services/mapStyles';
 import { setNavigation, type Target } from '../../services/navigation';
 import { allowNotifications } from '../../services/notify';
@@ -39,7 +39,8 @@ const walk = (target: Target) =>
       setNavigation(null);
       throw e;
     }
-    setMap({ shown: { type: 'route', id: target.id }, selectedPlace: null, candidate: null, plan: null, mapWhileRecording: false });
+    setMap({ shown: { type: 'route', id: target.id }, selectedPlace: null, candidate: null, plan: null });
+    showRecording();
     router.dismissTo('/');
   });
 

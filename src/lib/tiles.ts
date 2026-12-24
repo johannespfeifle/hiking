@@ -41,10 +41,19 @@ export function squaresIn([w, s, e, n]: Box, zoom: number, max: number): string[
   return squares.sort((a, b) => a.far - b.far).map((q) => q.key);
 }
 
+const lngAt = (x: number) => x * 360 - 180;
+const latAt = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
+
+/** Where the middle of the map has to be, so that a spot is seen this many screen points away from it. */
+export function middleFor([lng, lat]: [number, number], zoom: number, [x, y]: [number, number]): [number, number] {
+  const size = 512 * 2 ** zoom;
+  return [lngAt(worldX(lng) - x / size), latAt(worldY(lat) - y / size)];
+}
+
 export function squareBox(square: string, zoom: number): Box {
   const [x, y] = square.split('/').map(Number);
-  const lng = (at: number) => (at / 2 ** zoom) * 360 - 180;
-  const lat = (at: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * at) / 2 ** zoom))) * 180) / Math.PI;
+  const lng = (at: number) => lngAt(at / 2 ** zoom);
+  const lat = (at: number) => latAt(at / 2 ** zoom);
   return [lng(x), lat(y + 1), lng(x + 1), lat(y)];
 }
 

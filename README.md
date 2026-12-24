@@ -128,10 +128,10 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - **Rests:** when no new point has come for a few minutes, the app only asks for a position to 100 m, for which iOS can leave
   GPS off. After at most 100 m of walking it asks for exact points again. This can be turned off in Settings (iPhone).
 - Three GPS modes. At 20 % battery and in Low Power Mode the app switches to Saver by itself, and back after charging (iPhone).
-- During a recording the map is unloaded and a black screen shows the numbers, unless you tap "Show map".
+- During a recording, "Hide map" unloads the map and shows only the numbers on black. The next recording starts the way you left it.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
   have already seen are kept. Extra map layers are off by default.
-- On the phone, the interface is true black, without animations or shadows, the map is dimmed by default, and nothing is drawn
+- On the phone, the interface is true black, without animations or shadows, the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
   more than 60 times a second, the map 30 times.
 - Every hike shows how much battery the phone used, so changes can be measured.
 

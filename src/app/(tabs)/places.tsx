@@ -1,16 +1,14 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, SectionList, View } from 'react-native';
+import { SectionList, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { Button, Empty, Field, Row, styles } from '../../components/ui';
-import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useStore } from '../../data';
 import { useFit } from '../../services/useFit';
 
 export default function Places() {
   const lists = useStore((s) => s.lists());
   const places = useStore((s) => s.places());
-  const header = useHeaderHeight();
   const fit = useFit();
   const [query, setQuery] = useState('');
 
@@ -21,7 +19,7 @@ export default function Places() {
     .filter((s) => !q || s.data.length > 0);
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={header}>
+    <View style={styles.screen}>
     <SectionList
       ref={fit}
       style={{ flex: 1 }}
@@ -61,6 +59,6 @@ export default function Places() {
       <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
         <Field label="Search saved places" value={query} onChangeText={setQuery} clearButtonMode="while-editing" />
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }

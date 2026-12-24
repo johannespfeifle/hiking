@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
 import { store } from '../data';
@@ -91,7 +91,7 @@ export function PlanPanel({ plan, route, followTrails, corner }: {
         />
       </View>
       <View style={styles.buttons}>
-        <Button title={Platform.OS === 'web' ? 'Save route' : 'Save'} kind="primary" disabled={!enough || status === 'routing'} onPress={save} />
+        <Button title="Save route" kind="primary" disabled={!enough || status === 'routing'} onPress={save} />
         <Button title="Undo" disabled={waypoints.length === 0} onPress={() => update(undo(plan))} />
         <Button title="Loop" disabled={!enough} onPress={() => update({ overnight, waypoints: [...waypoints, waypoints[0]] })} />
         <Button title="Cancel" onPress={cancel} />

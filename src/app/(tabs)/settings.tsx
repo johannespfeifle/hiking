@@ -48,7 +48,7 @@ export default function Settings() {
       <Appearance />
       <Text style={styles.heading}>Map</Text>
       <MapChoices />
-      <Toggle label="Dim the map" detail={Platform.OS === 'web' ? 'More pleasant in the dark.' : 'Saves battery. Turn it off if the map is hard to read in the sun.'} value={dim} onChange={setOnOff('dimMap')} />
+      <Toggle label="Dim the map" detail="More pleasant in the dark. In daylight, a bright map is easier to read with less screen brightness." value={dim} onChange={setOnOff('dimMap')} />
       {maps.map((m) => (
         <View key={m.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={[styles.text, { flex: 1 }]}>
