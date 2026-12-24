@@ -46,9 +46,14 @@ tapAll() {
   pid=$!
   tail -f "$log" | while IFS= read -r line; do [ -n "${line// /}" ] && echo "$(date +%T) $line"; done &
   follow=$!
-  while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt "${LIMIT:-1200}" ]; do sleep 5; waited=$((waited + 5)); done
+  while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt "${LIMIT:-1200}" ]; do
+    sleep 5
+    waited=$((waited + 5))
+    # The tool sometimes breaks down and never ends. That says nothing about the app.
+    grep -q 'Exception in thread "main"' "$log" && echo '##[error]The tool that taps broke down. Repeat the test.' && break
+  done
   if kill -0 "$pid" 2>/dev/null; then
-    echo "##[error]Still busy after $waited seconds, stopped."
+    echo "##[error]Not finished after $waited seconds, stopped."
     app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
     if [ -n "$app_pid" ]; then
       ps -o %cpu=,time=,state= -p "$app_pid"
