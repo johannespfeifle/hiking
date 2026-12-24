@@ -135,6 +135,7 @@ if [ "$test" = look ]; then
   picture look-16-hikes
   tap Close
   tap 'Search the map'
+  step 'waitForAnimationToEnd: { timeout: 6000 }' # The first letters are lost while the keyboard still opens.
   step 'inputText: Faulhorn'
   picture look-17-search 5000
   step 'pressKey: Enter'

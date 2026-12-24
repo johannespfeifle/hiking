@@ -763,6 +763,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             onSubmitEditing={search}
             returnKeyType="search"
             selectTextOnFocus
+            // The phone would change names of places to words it knows.
+            autoCorrect={false}
+            spellCheck={false}
+            autoCapitalize="words"
             style={[styles.text, local.search]}
           />
           {canRecord ? (
