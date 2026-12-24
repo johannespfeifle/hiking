@@ -7,6 +7,8 @@ app=$1
 test=${2:-walk}
 id=com.hikingapp.personal
 out=$(mktemp -d)
+# The tool that taps needs minutes to start on a slow Mac.
+export MAESTRO_DRIVER_STARTUP_TIMEOUT=300000
 
 phone=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F]{8}-[0-9A-F-]{27}')
 xcrun simctl boot "$phone" || true
@@ -61,6 +63,9 @@ tapAll() {
     fi
     show stuck
     pkill -P "$pid"; kill "$pid" 2>/dev/null; pkill -f maestro.cli
+    failed=1
+  elif ! wait "$pid"; then
+    echo '##[error]The tool that taps did not get to the end, so not everything was tried.'
     failed=1
   fi
   sleep 1
