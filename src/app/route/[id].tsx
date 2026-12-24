@@ -13,8 +13,7 @@ import { store, useStore } from '../../data';
 import { dayPoints } from '../../lib/days';
 import { closuresUrl, parseClosures, type Closure } from '../../lib/closures';
 import { formatDistance, formatDuration, formatHeight } from '../../lib/format';
-import { walkingTimeMs } from '../../lib/geo';
-import { inSwitzerland } from '../../lib/transit';
+import { inSwitzerland, walkingTimeMs } from '../../lib/geo';
 import type { Pt, Route } from '../../lib/types';
 import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
@@ -203,7 +202,6 @@ export default function RouteScreen() {
         {route.ascent === null && <Button title={loading ? 'Loading heights…' : 'Load heights'} disabled={loading} onPress={loadHeights} />}
         {route.waypoints && <Button title="Edit points" onPress={edit} />}
         <Button title="Export GPX" onPress={() => attempt('Export failed', () => shareRoute(route))} />
-        <Button title="Trains and buses" onPress={() => router.push({ pathname: '/transport', params: { route: id } })} />
         {closures.button}
       </View>
       {closures.result}

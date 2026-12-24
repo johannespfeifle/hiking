@@ -90,7 +90,7 @@ function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
     ['Climb left', formatHeight(rest.up)],
     ['Arrival', state.arrived ? '–' : formatTime(arrival)],
   ];
-  return { nav, headline, warning: state.off, notes, items, arrival };
+  return { nav, headline, warning: state.off, notes, items };
 }
 
 /** False if notifications are off. Checked again whenever the person comes back, for example from the settings. */
@@ -150,8 +150,8 @@ function Controls({ hike }: { hike: Hike }) {
   );
 }
 
-/** Everything around a route: the way back, the way home, and the end of it. */
-function GuideButtons({ hike, points, guide }: Props & { guide: ReturnType<typeof useRecording>['guide'] }) {
+/** Along a route the end of it, otherwise the way back. */
+function GuideButton({ hike, points, following }: Props & { following: boolean }) {
   const goBack = () =>
     attempt('Could not start the way back', async () => {
       if (points.length < 2) throw new Error('Not enough of your track is recorded yet.');
@@ -159,24 +159,8 @@ function GuideButtons({ hike, points, guide }: Props & { guide: ReturnType<typeo
       await allowNotifications();
       await updateGps();
     });
-  if (!guide) return <Button title="Guide me back" onPress={goBack} />;
-  const { target } = guide.nav;
-  return (
-    <>
-      {target.type === 'route' && (
-        <Button
-          title="Trains and buses"
-          onPress={() =>
-            router.push({
-              pathname: '/transport',
-              params: { route: target.id, day: String(target.day ?? ''), reverse: target.reverse ? '1' : '', way: 'home', at: String(Math.round(guide.arrival)) },
-            })
-          }
-        />
-      )}
-      <Button title="End route" onPress={endRoute} />
-    </>
-  );
+  if (!following) return <Button title="Guide me back" onPress={goBack} />;
+  return <Button title="End route" onPress={endRoute} />;
 }
 
 const AlertsOff = () => (
@@ -229,7 +213,7 @@ export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void
         <Controls hike={props.hike} />
       </View>
       <View style={styles.buttons}>
-        <GuideButtons {...props} guide={guide} />
+        <GuideButton {...props} following={!!guide} />
       </View>
     </>
   );
@@ -276,7 +260,7 @@ export function RecordScreen({ menu, ...props }: Props & { menu: number }) {
           <Controls hike={hike} />
         </View>
         <View style={styles.buttons}>
-          <GuideButtons hike={hike} points={points} guide={guide} />
+          <GuideButton hike={hike} points={points} following={!!guide} />
         </View>
       </View>
     </ScrollView>

@@ -1,8 +1,7 @@
 import { store } from '../data';
-import { distance } from '../lib/geo';
+import { distance, inSwitzerland } from '../lib/geo';
 import { osmKindUrl, osmTownUrl, readNearestName, readTown, type Spot } from '../lib/osmSearch';
 import { isUnnamed, readSwissName, swissNamesUrl, tripName, unnamed } from '../lib/routeNames';
-import { inSwitzerland } from '../lib/transit';
 import type { LngLat, Route } from '../lib/types';
 import { APP_NAME, getJson } from './request';
 

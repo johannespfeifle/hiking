@@ -189,3 +189,7 @@ export function bounds(points: { lat: number; lng: number }[]): [number, number,
   }
   return [w, s, e, n];
 }
+
+/** Roughly, as a box around the country. */
+export const inSwitzerland = (p: { lat: number; lng: number }) =>
+  p.lat > 45.8 && p.lat < 47.82 && p.lng > 5.94 && p.lng < 10.5;

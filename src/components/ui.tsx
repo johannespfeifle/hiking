@@ -203,26 +203,6 @@ export function Toggle({ label, detail, value, onChange }: {
   );
 }
 
-/** One choice out of several. */
-export function Choice({ label, detail, selected, onPress }: {
-  label: string; detail?: string; selected: boolean; onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      aria-checked={selected}
-      onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: CONTROL }}
-    >
-      <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={colors.text} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.text}>{label}</Text>
-        {!!detail && <Text style={styles.small}>{detail}</Text>}
-      </View>
-    </Pressable>
-  );
-}
-
 /** Turns something on or off, or chooses one of several. A ring marks what is chosen, in `color` if it has its own. */
 export function Chip({ title, role, on, color = colors.text, onPress }: {
   title: string; role: 'switch' | 'radio'; on: boolean; color?: string; onPress: () => void;

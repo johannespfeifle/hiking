@@ -75,7 +75,7 @@ const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 const WEB = Platform.OS === 'web';
 
 /** Pages where work would be lost, so a click on a place does not leave them. */
-const BUSY = ['/sync', '/import', '/transport'];
+const BUSY = ['/sync', '/import'];
 /** The width of the menu and the sidebar on a wide screen. */
 const SIDEBAR = 440;
 /** The north arrow that the map library draws on the phone. */

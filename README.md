@@ -104,7 +104,6 @@ tracks themselves, and steps back while the lines of one stop are shown.
   visible, and at most 10 trips for the lines. Nothing loads while the layer is off.
 - Live delays only show where a country offers them. Swiss rack railways have the symbol of a train, since the timetable does not
   tell them apart from funiculars.
-- Connections to the start and end of a saved route are a separate page and come from the Swiss timetable.
 - `lib/stops.ts` reads the answers, `services/useStops.ts` loads them, and `services/useSquares.ts` is shared with the Wikipedia layer.
 
 ## Wikipedia
@@ -156,7 +155,6 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 | OpenStreetMap (Nominatim) | Searching the map, names of routes and hikes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing, places from Google lists | The search text, or name and rough position |
 | Transitous | Stops, departures and lines, only while that layer is on | The map area you look at, the stop you tap |
-| transport.opendata.ch | Swiss timetable | Stops, date and time |
 | geo.admin.ch | Closed trails, names of routes and hikes in Switzerland | The area around the route, the start and end of a route or hike |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
@@ -179,5 +177,5 @@ npm run lint
 - `src/lib`: pure logic without phone APIs, covered by `tests`.
 - `src/data`: the SQLite database. To change its layout, append to `MIGRATIONS` in `store.ts`.
   Screens read it with `useStore`, which reads again after every change except new GPS points. Those only reach `useTrack`.
-- `src/services`: GPS recording, navigation, files, routing, heights, saved maps, timetable and connections.
+- `src/services`: GPS recording, navigation, files, routing, heights, saved maps, stops and departures.
 - Files ending in `.web.ts` replace their neighbour in the browser. Give both the same ending (`.ts` or `.tsx`).
