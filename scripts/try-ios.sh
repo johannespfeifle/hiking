@@ -195,7 +195,9 @@ if [ "$test" = look ]; then
   scroll 'Delete hike'
   tap 'Share battery log'
   picture look-13-share 4000
-  step "swipe: { start: '50%,55%', end: '50%,98%', duration: 250 }" # Puts the list of apps away.
+  # A tap beside the list of apps closes it. The second one only hits the map, if the first was enough.
+  for i in 1 2; do step "tapOn: { point: '40%,14%' }"; step 'waitForAnimationToEnd: { timeout: 2000 }'; done
+  picture look-13-shared
   step "tapOn: { text: '[0-9]{8}_.*', index: 1, optional: true }" # The first one is the title.
   picture look-13-keyboard 5000
   tap Close
@@ -220,12 +222,23 @@ if [ "$test" = look ]; then
   picture look-16-saving 9000
   swipe UP
   picture look-16-scrolled 2000
-  step "swipe: { from: { text: 'Lower window' }, direction: DOWN, duration: 300, optional: true }"
+  swipe DOWN # Back to its beginning.
+  swipe DOWN
+  picture look-16-pulled 2000
+  swipe UP
+  step "swipe: { start: '45%,12%', end: '45%,24%', duration: 250 }" # At the title.
   picture look-16-lower 2000
   step "swipe: { from: { text: 'Taller window' }, direction: DOWN, duration: 300, optional: true }"
   picture look-16-small 4000
   tap Close
   tap Settings 'Planned hikes'
+  swipe UP
+  picture look-19-settings-tall 2000
+  swipe UP
+  picture look-19-settings-scrolled 2000
+  swipe DOWN
+  swipe DOWN
+  picture look-19-settings-low 2000
   tap 'Walked hikes'
   tap Close
   picture look-16-lines 5000
