@@ -2,11 +2,27 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 /** What the phone answers: after how many milliseconds, how exactly, and how old the position is. */
 type Answer = { after: number; accuracy: number; age?: number };
-const phone = vi.hoisted(() => ({ answers: [] as Answer[], asked: 0 }));
+const phone = vi.hoisted(() => {
+  const listeners: ((state: string) => void)[] = [];
+  const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
+  return {
+    answers: [] as Answer[], asked: 0, app, level: 0.8, moved: null as ((points: unknown) => Promise<void>) | null,
+    /** Locks the phone, or opens the app again. */
+    goes: (state: string) => {
+      app.currentState = state;
+      listeners.forEach((l) => l(state));
+    },
+  };
+});
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: { currentState: 'active' } }));
-vi.mock('expo-battery', () => ({ isLowPowerModeEnabledAsync: async () => false, getBatteryLevelAsync: async () => 0.8 }));
-vi.mock('expo-task-manager', () => ({ defineTask: () => {} }));
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: phone.app }));
+vi.mock('expo-battery', () => ({
+  isLowPowerModeEnabledAsync: async () => false,
+  getBatteryLevelAsync: async () => phone.level,
+  getPowerStateAsync: async () => ({ batteryLevel: phone.level, batteryState: 1, lowPowerMode: false }),
+  BatteryState: { UNPLUGGED: 1, CHARGING: 2, FULL: 3 },
+}));
+vi.mock('expo-task-manager', () => ({ defineTask: (_: string, task: (points: unknown) => Promise<void>) => void (phone.moved = task) }));
 vi.mock('expo-location', () => ({
   Accuracy: { Balanced: 3, High: 4, Highest: 5 },
   ActivityType: { Fitness: 3 },
@@ -26,6 +42,7 @@ vi.mock('expo-location', () => ({
 }));
 vi.mock('../src/services/backgroundSession', () => ({ startSession: async () => {}, stopSession: async () => {} }));
 vi.mock('../src/services/seaLevel', () => ({ toSeaLevel: async (at: unknown[]) => at.map(() => 500) }));
+vi.mock('../src/services/mapStyles', () => ({ OVERLAYS: { trails: {} }, overlaySetting: (key: string) => key, toBasemap: () => 'hiking' }));
 vi.mock('../src/services/navigation', () => ({ getNavigation: () => null, setNavigation: () => {}, followFixes: () => {} }));
 vi.mock('../src/data', async () => ({ store: (await import('./helpers')).testStore() }));
 
@@ -88,4 +105,56 @@ test('a hike that ends before the first position is asked for nothing more', asy
   const { asked } = phone;
   await vi.advanceTimersByTimeAsync(60_000);
   expect(phone.asked).toBe(asked);
+});
+
+/** Walks for a while: every minute some new points arrive, each 10 m further. */
+let walked = 0;
+async function walk(minutes: number) {
+  for (let i = 0; i < minutes; i++) {
+    await vi.advanceTimersByTimeAsync(60_000);
+    const locations = [3, 2, 1, 0].map((n) => ({
+      timestamp: Date.now() - n * 15_000, coords: { latitude: 47 + ++walked * 0.0001, longitude: 9, accuracy: 5, altitude: 500 },
+    }));
+    await phone.moved!({ data: { locations }, error: null });
+  }
+}
+
+test('the battery log notes what changes, and little else', async () => {
+  phone.level = 0.8;
+  await stand(2, { after: 1000, accuracy: 5 });
+  const { id } = store.activeHike()!;
+  phone.goes('inactive');
+  phone.goes('background');
+  await walk(4);
+  phone.level = 0.75;
+  await walk(1);
+  await walk(12);
+  phone.goes('active');
+  await vi.advanceTimersByTimeAsync(0);
+  await Promise.all([finishHike(id), vi.advanceTimersByTimeAsync(5000)]);
+  const log = store.powerLog(id);
+  expect(log.map((e) => [e.event, e.level, e.screen, e.gps, e.wakes])).toEqual([
+    ['start', 0.8, 'map', 'normal', 0],
+    ['', 0.8, 'off', 'normal', 0],
+    ['', 0.75, 'off', 'normal', 5],
+    ['', 0.75, 'off', 'normal', 5],
+    ['', 0.75, 'off', 'normal', 5],
+    ['', 0.75, 'map', 'normal', 2],
+    ['end', 0.75, 'map', 'normal', 0],
+  ]);
+  expect(log.reduce((sum, e) => sum + e.fixes, 0)).toBe(17 * 4);
+  expect(JSON.stringify(log)).not.toMatch(/47\.|lat|lng/);
+});
+
+test('the battery log notes rests and pauses, and goes with its hike', async () => {
+  await stand(2, { after: 1000, accuracy: 5 });
+  const { id } = store.activeHike()!;
+  await walk(2);
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  await Promise.all([pauseHike(id), vi.advanceTimersByTimeAsync(5000)]);
+  await resumeHike(id);
+  await Promise.all([finishHike(id), vi.advanceTimersByTimeAsync(5000)]);
+  expect(store.powerLog(id).map((e) => [e.event, e.gps])).toEqual([['start', 'normal'], ['', 'rest'], ['pause', 'off'], ['resume', 'normal'], ['end', 'normal']]);
+  store.deleteHike(id);
+  expect(store.powerLog(id)).toEqual([]);
 });

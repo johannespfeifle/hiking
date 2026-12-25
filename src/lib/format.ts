@@ -20,8 +20,8 @@ export function formatBattery(start: number | null, end: number | null, elapsedM
   if (start === null || end === null || end > start) return null;
   const percent = (start - end) * 100;
   const hours = elapsedMs / 3600000;
-  // The phone reports whole percents, so a rate is meaningless for short walks.
-  return hours < 1 ? `${Math.round(percent)} %` : `${Math.round(percent)} % (${(percent / hours).toFixed(1)} %/h)`;
+  // Since iOS 17, iPhones mostly tell apps only steps of 5 %, so a rate is meaningless for short walks. See drain in lib/batteryLog.
+  return hours < 3 ? `about ${Math.round(percent)} %` : `about ${Math.round(percent)} % (${Math.round(percent / hours)} %/h)`;
 }
 
 export function formatTime(t: number): string {

@@ -1,0 +1,40 @@
+import { expect, test } from 'vitest';
+import { batteryText, drain, isNews, type PowerEntry } from '../src/lib/batteryLog';
+
+const START = new Date(2026, 11, 25, 9, 0).getTime();
+const at = (minutes: number, level: number | null, more: Partial<PowerEntry> = {}): PowerEntry => ({
+  t: START + minutes * 60_000, event: '', level, charging: false, lowPower: false, screen: 'off', gps: 'normal', map: 'hiking', wakes: 2, fixes: 20, ...more,
+});
+
+test('an entry is only written if something changed, or after a while', () => {
+  expect(isNews(at(0, 0.9), at(2, 0.9, { wakes: 9 }))).toBe(false);
+  expect(isNews(at(0, 0.9), at(5, 0.9))).toBe(true);
+  expect(isNews(at(0, 0.9), at(1, 0.85))).toBe(true);
+  expect(isNews(at(0, 0.9), at(1, 0.9, { screen: 'map' }))).toBe(true);
+  expect(isNews(at(0, 0.9), at(1, 0.9, { event: 'pause' }))).toBe(true);
+});
+
+test('the use per hour counts from the first step to the last one', () => {
+  // Really 4 % per hour, from 94 %. The phone rounds to steps of 5 %, so start and end alone would say 95 to 80 in 3 hours.
+  const log = [at(0, 0.95), at(22.5, 0.9), at(60, 0.9), at(97.5, 0.85), at(172.5, 0.8), at(180, 0.8, { event: 'end' })];
+  expect(drain(log)!.perHour).toBeCloseTo(4);
+  expect(drain(log.slice(0, 3))).toBeNull(); // only one step
+  expect(drain([])).toBeNull();
+  expect(drain([at(0, null), at(60, null)])).toBeNull();
+  expect(drain([...log.slice(0, 3), at(80, 0.95, { charging: true }), ...log.slice(3)])).toBeNull();
+  // A cable at the very start, before the first step, does not matter.
+  expect(drain([at(0, 0.95, { charging: true }), ...log.slice(1)])!.perHour).toBeCloseTo(4);
+});
+
+test('the file says how long the screen was on, and lists every entry', () => {
+  const text = batteryText('Walk', 'App 1.0.0, ios 26.5', [
+    at(0, 0.95, { event: 'start', screen: 'map', wakes: 0, fixes: 0 }), at(10, 0.95), at(60, 0.9, { gps: 'rest' }), at(75, 0.9, { screen: 'numbers' }),
+    at(80, 0.9), at(160, 0.85, { lowPower: true }), at(200, 0.85, { event: 'end' }),
+  ]);
+  expect(text).toContain('App 1.0.0, ios 26.5');
+  expect(text).toContain('Battery: 95 % to 85 %');
+  expect(text).toContain('Use: 3.0 % per hour');
+  expect(text).toContain('  Phone locked or another app: 3 h 05\n  Map in view: 10 min\n  Only numbers in view: 5 min\nGPS\n  Normal: 3 h 05\n  Little, during a rest: 15 min\n  It woke the app 12 times and brought 120 positions');
+  expect(text).toContain('\n09:00:00,95,,,map,normal,hiking,0,0,start\n');
+  expect(text).toContain('\n11:40:00,85,,yes,off,normal,hiking,2,20,\n');
+});

@@ -1,3 +1,4 @@
+import type { PowerEntry } from '../lib/batteryLog';
 import { hikeStats, type Fix } from '../lib/geo';
 import type { Day, Hike, LngLat, Photo, Place, PlaceList, Pt, Route, TrackPoint } from '../lib/types';
 
@@ -67,6 +68,13 @@ const MIGRATIONS = [
   UPDATE routes SET updatedAt = createdAt;
   UPDATE hikes SET updatedAt = coalesce(endedAt, startedAt);
   CREATE TABLE deletions (kind TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, id));
+  `,
+  // What the phone did during a recording. Stays on this device: neither synced nor in the backup.
+  `
+  CREATE TABLE powerLog (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, hikeId TEXT NOT NULL REFERENCES hikes(id) ON DELETE CASCADE, data TEXT NOT NULL
+  );
+  CREATE INDEX powerLogByHike ON powerLog(hikeId, id);
   `,
 ];
 
@@ -328,6 +336,11 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
         }),
       );
     },
+    /** Tells nobody, because nothing on the screen shows it during a recording. */
+    addPower: (hikeId: string, entry: PowerEntry) =>
+      void db.runSync('INSERT INTO powerLog (hikeId, data) VALUES (?, ?)', [hikeId, JSON.stringify(entry)]),
+    powerLog: (hikeId: string): PowerEntry[] =>
+      db.getAllSync<{ data: string }>('SELECT data FROM powerLog WHERE hikeId = ? ORDER BY id', [hikeId]).map((r) => JSON.parse(r.data)),
     /** Stores GPS fixes that pass `accept`. Each batch is on disk before this returns. */
     addFixes(
       fixes: Fix[],

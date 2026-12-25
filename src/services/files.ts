@@ -1,7 +1,10 @@
+import Constants from 'expo-constants';
 import * as Crypto from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 import { store } from '../data';
 import { backupLines, createBackupReader, createLineSplitter } from '../lib/backup';
+import { batteryText } from '../lib/batteryLog';
 import { dayPoints, measure } from '../lib/days';
 import { fileName } from '../lib/format';
 import { segments } from '../lib/geo';
@@ -36,11 +39,18 @@ async function* one(text: string) {
   yield text;
 }
 
+const TEXT = { mime: 'text/plain', uti: 'public.plain-text' };
 const GPX = { mime: 'application/gpx+xml', uti: 'com.topografix.gpx' };
 const shareGpx = (name: string, gpx: string) => shareFile(`${fileName(name)}.gpx`, GPX, one(gpx));
 
 export const shareRoute = (r: Route) => shareGpx(r.name, buildGpx(r.name, dayPoints(r.points, r.days)));
 export const shareHike = (h: Hike) => shareGpx(h.name, buildGpx(h.name, segments(store.hikePoints(h.id))));
+
+export function shareBatteryLog(h: Hike) {
+  // The version for testing asks the computer for its code and draws more slowly, so its numbers do not count.
+  const about = `App ${Constants.expoConfig?.version}${__DEV__ ? ', only for testing (Debug)' : ''}, ${Platform.OS} ${Platform.Version}`;
+  return shareFile(`battery-${fileName(h.name)}.txt`, TEXT, one(batteryText(h.name, about, store.powerLog(h.id))));
+}
 
 /** Returns the new route's id, or null if the person cancelled. */
 export async function importGpx(): Promise<string | null> {
@@ -76,7 +86,7 @@ export async function exportBackup() {
     for await (const line of backupLines(store, readPhoto)) yield `${line}\n`;
   }
   const day = new Date().toISOString().slice(0, 10);
-  await shareFile(`hiking-backup-${day}.txt`, { mime: 'text/plain', uti: 'public.plain-text' }, lines());
+  await shareFile(`hiking-backup-${day}.txt`, TEXT, lines());
 }
 
 /** Returns false if the person cancelled. */

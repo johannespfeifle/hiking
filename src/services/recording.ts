@@ -7,6 +7,7 @@ import { acceptFix, startTime, type Fix } from '../lib/geo';
 import { unnamed } from '../lib/routeNames';
 import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
 import { startSession, stopSession } from './backgroundSession';
+import { countWake, logPower } from './batteryLog';
 import { GPS_MODES, toGpsMode, type GpsMode } from './gpsModes';
 import { followFixes, getNavigation, setNavigation } from './navigation';
 import { toSeaLevel } from './seaLevel';
@@ -31,7 +32,18 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
   }
   const fixes = await toFixes(data.locations);
   save(fixes);
+  countWake(fixes.length);
   await adapt(fixes).catch((e) => console.warn('Could not adapt the GPS:', e));
+  await log();
+});
+
+/** For measuring what a hike costs. The app is awake for something else each time. */
+const log = (event?: string) =>
+  logPower(!isRecording() ? 'off' : rest ? 'rest' : gpsMode(), event).catch((e) => console.warn('Battery log:', e));
+
+// Between the two, the app is only covered for a moment, for example by a message.
+AppState.addEventListener('change', (state) => {
+  if (state !== 'inactive') void log();
 });
 
 const isRecording = () => store.activeHike()?.status === 'recording';
@@ -84,7 +96,7 @@ function waitForRest(last: Fix | null) {
     if (!isRecording()) return;
     if (!isOnTime(due, Date.now())) return waitForRest(last);
     rest = { since: Date.now(), at: last };
-    requestUpdates().catch((e) => console.warn('Could not adapt the GPS:', e));
+    requestUpdates().then(() => log(), (e) => console.warn('Could not adapt the GPS:', e));
   }, time);
 }
 
@@ -174,6 +186,7 @@ export async function updateGps() {
   if (!CAN_ADAPT && AppState.currentState !== 'active') return;
   await checkBattery();
   await requestUpdates();
+  await log();
 }
 
 async function stopUpdates() {
@@ -189,23 +202,27 @@ export async function startHike() {
   await startUpdates();
   const now = Date.now();
   store.startHike(unnamed(now, 'Hike'), now, await batteryLevel());
+  await log('start');
   findFirstPoint();
 }
 
 export async function pauseHike(id: string) {
   await saveLastPoint();
   store.pauseHike(id, Date.now());
+  await log('pause');
   await stopUpdates();
 }
 
 export async function resumeHike(id: string) {
   await startUpdates();
   store.resumeHike(id, Date.now());
+  await log('resume');
   findFirstPoint();
 }
 
 export async function finishHike(id: string) {
   if (store.getHike(id)?.status === 'recording') await saveLastPoint();
+  await log('end');
   store.finishHike(id, Date.now(), await batteryLevel());
   setNavigation(null);
   await stopUpdates();
@@ -217,6 +234,7 @@ export async function recoverHike() {
   if (hike?.status === 'recording' && !(await Location.hasStartedLocationUpdatesAsync(TASK))) {
     const last = store.hikePoints(hike.id).at(-1);
     store.pauseHike(hike.id, Math.max(hike.segmentStartedAt, last?.t ?? 0));
+    await log('restart');
   } else if (hike?.status !== 'recording') {
     await stopUpdates();
   }

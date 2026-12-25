@@ -185,7 +185,18 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - Lines of all hikes on the map are simplified to 4 m, read once, and drawn once.
 - On the phone, the interface is true black, without shadows, and the only animation is a window that grows after a swipe (0.2 seconds), the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
   more than 60 times a second, the map 30 times.
-- Every hike shows how much battery the phone used, so changes can be measured.
+- Every hike shows roughly how much battery the phone used. Since iOS 17, iPhones mostly tell apps only steps of 5 %.
+
+### Measuring it
+
+While recording, the app notes whenever something changes: the battery level, the GPS mode, rests, and whether the map, only the
+numbers or nothing was on the screen. Without a change it adds a line every 5 minutes. It never wakes the phone for that, and the log holds no positions.
+"Share battery log" on the page of a finished hike sends it as a text file, with the use per hour at the top. That
+is measured between the moments when the level reached a new step, so it is more exact than the two levels of the hike.
+
+Install the finished version for that (step 5 above, with `Release`), since the one from the Run button of Xcode uses more. Walk for a few
+hours, so that the battery falls by at least two steps. The share of each app is in the iPhone settings under Battery, and
+the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://developer.apple.com/documentation/xcode/measuring-your-app-s-power-use-with-power-profiler).
 
 ## Outside services
 

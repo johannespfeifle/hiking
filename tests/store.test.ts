@@ -48,8 +48,8 @@ test('recording: pause, resume and finish', () => {
 
 test('battery drain is shown as a rate, unless it is unknown', () => {
   const h = 3600000;
-  expect(formatBattery(0.9, 0.78, 4 * h)).toBe('12 % (3.0 %/h)');
-  expect(formatBattery(0.9, 0.89, h / 2)).toBe('1 %');
+  expect(formatBattery(0.9, 0.78, 4 * h)).toBe('about 12 % (3 %/h)');
+  expect(formatBattery(0.9, 0.89, h / 2)).toBe('about 1 %');
   expect(formatBattery(0.5, 0.8, h)).toBeNull(); // charged on the way
   expect(formatBattery(null, 0.8, h)).toBeNull();
 });

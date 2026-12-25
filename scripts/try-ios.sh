@@ -104,6 +104,10 @@ tapAll() {
   for file in "$out"/look-*.png; do [ -f "$file" ] && show "$(basename "$file" .png)"; done
 }
 db() { sqlite3 "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/SQLite/hiking.db" "$1"; }
+batteryLog() {
+  echo 'Battery log:'; db 'SELECT data FROM powerLog ORDER BY id' | head -80
+  [ "$(db 'SELECT count(*) FROM powerLog')" -gt 1 ] || { echo '##[error]The battery log is empty.'; failed=1; }
+}
 points() { echo "$(date +%T) $1: $(db "SELECT count(*) || ' points, last ' || coalesce(time(max(t) / 1000, 'unixepoch', 'localtime'), '-') FROM trackPoints")"; }
 since() { xcrun simctl spawn "$phone" log show --style compact --info --last "$1" --predicate "process == 'HikingApp'" > "$out/log.txt" 2>/dev/null; }
 errors() {
@@ -182,6 +186,9 @@ if [ "$test" = look ]; then
   step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
   picture look-13-finished 3000
   scroll 'Delete hike'
+  tap 'Share battery log'
+  picture look-13-share 4000
+  step "swipe: { start: '50%,55%', end: '50%,98%', duration: 250 }" # Puts the list of apps away.
   step "tapOn: { text: '[0-9]{8}_.*', index: 1, optional: true }" # The first one is the title.
   picture look-13-keyboard 5000
   tap Close
@@ -227,6 +234,7 @@ if [ "$test" = look ]; then
   echo 'Hikes:'; db 'SELECT name, status FROM hikes'
   # A tap can miss without an error, so look at what was saved.
   [ "$(db 'SELECT count(*) FROM hikes WHERE endedAt IS NOT NULL')" -gt 0 ] || { echo '##[error]No hike was recorded and finished.'; failed=1; }
+  batteryLog
   points 'At the end'
   [ "$(db 'SELECT count(*) FROM trackPoints')" -gt 0 ] || { echo '##[error]The hike has no point, although the position was known.'; failed=1; }
   [ "$(db "SELECT count(*) FROM routes WHERE name LIKE '2%\_%' ESCAPE '\'")" -gt 0 ] || { echo '##[error]The route has no name with a date.'; failed=1; }
@@ -256,6 +264,7 @@ xcrun simctl launch "$phone" "$id" > /dev/null
 sleep 5
 show 3-later
 points 'app open again'
+batteryLog
 db "SELECT time(t / 1000, 'unixepoch', 'localtime'), round((lat - 46.65) * 111195), ele FROM trackPoints" | awk 'NR % 5 == 1' | head -60
 errors 30m
 alive
