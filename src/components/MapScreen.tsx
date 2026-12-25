@@ -615,8 +615,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       </GeoJSONSource>
       {/* Always there too. Thinner than what is chosen. */}
       <GeoJSONSource id="saved" data={savedLines}>
-        <Layer id="saved-edge" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#000', 'line-width': 5 }} />
-        <Layer id="saved" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3 }} />
+        {/* The trail below stays visible, and the chosen hike stands out. The edge is only beside the line, or it would shine through. */}
+        <Layer id="saved-edge" type="line" layout={{ 'line-join': 'round' }} paint={{ 'line-color': '#000', 'line-width': 1, 'line-gap-width': 3, 'line-opacity': 0.55 }} />
+        <Layer id="saved" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': 0.7 }} />
       </GeoJSONSource>
       {shownItem && <RouteLine id="shown" data={shownLine} />}
       {hike && <RouteLine id="track" data={trackLine} />}

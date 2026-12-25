@@ -58,7 +58,7 @@ it as tall as the screen, and lower again. On the phone, there are only gestures
 it you start. Swipe up to make it tall, then its content scrolls. Swipe down to make it lower again (in the content, pull at its beginning), and
 once more to make it small. Swiping a small window or the banner of a recording up opens it, and swiping the window of a recording up shows its numbers on black.
 
-Opening a hike in the list moves the map to it. All planned hikes are on the map, in blue. "Show all on the map" above the list turns them off, and
+Opening a hike in the list moves the map to it. All planned hikes are on the map, in blue, a bit see-through next to the opened one. "Show all on the map" above the list turns them off, and
 the walked ones on, in orange. A tap on a line opens it.
 
 The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
