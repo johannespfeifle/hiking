@@ -21,6 +21,7 @@ import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
 import { bounds, nearest, nearestLine, segments } from '../lib/geo';
+import { NAMES } from '../lib/hikingMap';
 import { photoArea } from '../lib/photos';
 import { MANY_PINS, middleFor, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
@@ -547,6 +548,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     );
   }
 
+  /**
+   * Public transport goes below the names. The street map is not ours and has no such layer. The browser finds its names anyway, and on the
+   * phone everything stays on top there. The phone closes the app if a layer loses its `beforeId`, so the layers get a new `key` instead.
+   */
+  const below = WEB || basemap !== 'street' ? NAMES : undefined;
   const position = <PositionButton active={follow} found={!!me} turning={turning} onPress={locate} />;
   const map = (
     <MapView
@@ -594,17 +600,17 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               id={key}
               type="raster"
               paint={{ 'raster-opacity': 0.75, 'raster-fade-duration': 0 }}
-              // The app puts new layers on top, so one that is turned on later would cover the route.
-              {...(!WEB && { beforeId: 'railways-edge' })}
+              // New layers go on top, so one that is turned on later would cover the route.
+              beforeId="railways-edge"
             />
           </RasterSource>
         );
       })}
-      {/* Below the route, and always there, because new layers go on top. */}
-      <RailwayLines data={railways} visible={showsStops} faint={!!stop} />
-      <GeoJSONSource id="stop-lines" data={stopLines}>
-        <Layer id="stop-lines-edge" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#fff', 'line-width': 6 }} />
-        <Layer id="stop-lines" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3.5 }} />
+      {/* Always there, because the layers above go below it. */}
+      <RailwayLines key={`railways-${below}`} data={railways} visible={showsStops} faint={!!stop} beforeId={below} />
+      <GeoJSONSource key={`stop-lines-${below}`} id="stop-lines" data={stopLines}>
+        <Layer id="stop-lines-edge" beforeId={below} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#fff', 'line-width': 6 }} />
+        <Layer id="stop-lines" beforeId={below} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3.5 }} />
       </GeoJSONSource>
       {/* Always there too. Thinner than what is chosen. */}
       <GeoJSONSource id="saved" data={savedLines}>
@@ -625,9 +631,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       )}
       {showsStops && <Images images={STOP_ICONS} />}
       {showsStops && (
-        <GeoJSONSource id="stops" data={stopIcons}>
+        <GeoJSONSource key={`stops-${below}`} id="stops" data={stopIcons}>
           <Layer
             id="stops"
+            beforeId={below}
             type="symbol"
             layout={{ 'icon-image': ['get', 'kind'], 'icon-size': ICON_SCALE, 'icon-allow-overlap': true, 'icon-ignore-placement': true }}
           />

@@ -18,11 +18,13 @@ const opacity = (value: number) => ['interpolate', ['linear'], ['zoom'], RAILWAY
 interface Props {
   data: GeoJSON.FeatureCollection;
   visible: boolean;
+  /** The layer that they go below. */
+  beforeId?: string;
   /** While the lines of one stop are shown, the others step back. */
   faint: boolean;
 }
 
-export function RailwayLines({ data, visible, faint }: Props) {
+export function RailwayLines({ data, visible, faint, beforeId }: Props) {
   const layout = { 'line-join': 'round', 'line-cap': 'round', visibility: visible ? 'visible' : 'none' } as const;
   return (
     <GeoJSONSource
@@ -34,6 +36,7 @@ export function RailwayLines({ data, visible, faint }: Props) {
     >
       <Layer
         id="railways-edge"
+        beforeId={beforeId}
         type="line"
         maxzoom={RAILWAYS_UNTIL}
         layout={layout}
@@ -41,6 +44,7 @@ export function RailwayLines({ data, visible, faint }: Props) {
       />
       <Layer
         id="railways"
+        beforeId={beforeId}
         type="line"
         maxzoom={RAILWAYS_UNTIL}
         layout={layout}

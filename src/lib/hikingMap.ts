@@ -99,6 +99,13 @@ const sources = (tiles: string): Record<string, SourceSpecification> => ({
   frenchHeights: vector('https://data.geopf.fr/tms/1.0.0/ISOHYPSE/{z}/{x}/{y}.pbf', 14, 14, FRANCE, '© IGN'),
   ...(tiles && { alps: vector(`${tiles}/{z}/{x}/{y}.pbf`, 12, 13, ALPS, 'TINITALY / INGV') }),
 });
+/**
+ * An invisible layer in every style of ours, right below all names. What is drawn on the map goes below it, so that names stay readable.
+ * Every style needs it: a layer that should go below one that does not exist is never shown on the phone.
+ */
+export const NAMES = 'names';
+export const namesFromHere: LayerSpecification = { id: NAMES, type: 'background', layout: { visibility: 'none' } };
+
 /** From this zoom on the same tiles are only drawn larger. */
 export const HIKING_MAP_ZOOM = 14;
 
@@ -283,6 +290,7 @@ function layers(c: MapColors, light: number): LayerSpecification[] {
     icon('icon-church', 'poi', all(kind('place_of_worship'), sub('christian')), 'church', { from: 14 }),
     icon('icon-hospital', 'poi', sub('hospital'), 'hospital', { from: 13 }),
 
+    namesFromHere,
     ...contourNames,
     label('name-stream', 'waterway', all(has('name'), not(tunnel)), name, 13, { from: 13.4, font: 'Italic', color: c.waterText, layout: { 'symbol-placement': 'line', 'symbol-spacing': 500, 'text-letter-spacing': 0.05 } }),
     label('name-river', 'waterway', all(kind('river'), has('name')), name, at(15, 16, 17, 18, 20), { from: 11, font: 'Italic', color: c.waterText, layout: { 'symbol-placement': 'line', 'symbol-spacing': 600, 'text-letter-spacing': 0.08 } }),

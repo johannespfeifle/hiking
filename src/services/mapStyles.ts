@@ -1,5 +1,5 @@
 import type { BackgroundLayerSpecification, RasterLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
-import { hikingMap } from '../lib/hikingMap';
+import { hikingMap, namesFromHere } from '../lib/hikingMap';
 import { photoAreaOf, type PhotoArea } from '../lib/photos';
 import { mapFiles, mapTiles } from './mapFiles';
 
@@ -124,14 +124,14 @@ const world = (id: string, dim: boolean, zooms?: { maxzoom: number }): RasterLay
 /** At any zoom only one of the two sources is visible, so only that one is loaded. */
 function satelliteStyle(area: PhotoArea | null, dim: boolean): StyleSpecification {
   const source = { ...WORLD, type: 'raster', tileSize: 256 } as const;
-  if (!area) return { version: 8, sources: { base: { ...source, maxzoom: WORLD_ZOOM } }, layers: [background(dim), world('base', dim)] };
+  if (!area) return { version: 8, sources: { base: { ...source, maxzoom: WORLD_ZOOM } }, layers: [background(dim), world('base', dim), namesFromHere] };
   return {
     version: 8,
     sources: {
       far: { ...source, maxzoom: SHARP_ZOOM },
       base: { ...COUNTRY[area], type: 'raster', tileSize: 256, minzoom: SHARP_ZOOM, maxzoom: 18 },
     },
-    layers: [background(dim), world('far', dim, { maxzoom: SHARP_ZOOM }), raster('base', dim, { minzoom: SHARP_ZOOM })],
+    layers: [background(dim), world('far', dim, { maxzoom: SHARP_ZOOM }), raster('base', dim, { minzoom: SHARP_ZOOM }), namesFromHere],
   };
 }
 
@@ -143,7 +143,7 @@ export function ownStyle(map: OwnStyle, dim: boolean, area: PhotoArea | null): S
   return {
     version: 8,
     sources: { base: { type: 'raster', tiles, tileSize: 256, maxzoom, attribution, ...(bounds && { bounds }) } },
-    layers: [background(dim), raster('base', dim)],
+    layers: [background(dim), raster('base', dim), namesFromHere],
   };
 }
 

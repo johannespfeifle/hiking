@@ -1,7 +1,7 @@
 import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { existsSync, readFileSync } from 'fs';
 import { describe, expect, test } from 'vitest';
-import { dimmed, hikingMap } from '../src/lib/hikingMap';
+import { dimmed, hikingMap, NAMES } from '../src/lib/hikingMap';
 
 const FILES = 'https://example.org/map';
 const TILES = 'https://example.org/tiles';
@@ -11,6 +11,11 @@ describe.each([['bright', 1], ['dimmed', 0.65]])('our own map, %s', (_, light) =
   test('is valid', () => {
     expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
     expect(new Set(style.layers.map((l) => l.id)).size).toBe(style.layers.length);
+  });
+  test('has a place for other layers below all names and above everything else', () => {
+    const at = style.layers.findIndex((l) => l.id === NAMES);
+    expect(style.layers.slice(at + 1).filter((l) => l.type !== 'symbol')).toEqual([]);
+    expect(style.layers.slice(0, at).filter((l) => l.id.startsWith('name-'))).toEqual([]);
   });
   test('uses every service, and only symbols and letters that exist', () => {
     const used = new Set(style.layers.map((l) => ('source' in l ? l.source : null)));

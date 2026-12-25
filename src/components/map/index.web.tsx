@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { NAMES } from '../../lib/hikingMap';
 import { colors, styles } from '../ui';
 
 /** The parts of the native map library that this app uses, on top of its browser version. */
@@ -172,8 +173,15 @@ export function Corner({ children }: { children: ReactNode }) {
   );
 }
 
-type LayerProps = { id: string; type: string; maxzoom?: number; layout?: object; paint?: object };
+type LayerProps = { id: string; type: string; /** Goes below this one, or below the names if it does not exist. */ beforeId?: string; maxzoom?: number; layout?: object; paint?: object };
 export const Layer = (_: LayerProps) => null;
+
+/** Where the names of the map begin. Styles of ours have a layer for that, in others they are the last symbols. */
+function firstName(map: GlMap) {
+  if (map.getLayer(NAMES)) return NAMES;
+  const own = map.getStyle().layers.filter((l) => !('source' in l) || map.getSource(l.source as string)?.type === 'vector');
+  return own[own.findLastIndex((l) => l.type !== 'symbol') + 1]?.id;
+}
 
 function useSource(id: string, source: object, children: ReactNode) {
   const { map, version } = useContext(MapContext)!;
@@ -184,16 +192,14 @@ function useSource(id: string, source: object, children: ReactNode) {
   useEffect(() => {
     const layers = Children.toArray(first.current.children)
       .filter((c): c is ReactElement<LayerProps> => isValidElement(c))
-      .map((c) => ({ ...c.props, source: id }) as LayerSpecification);
+      .map(({ props: { beforeId, ...layer } }) => ({ beforeId, layer: { ...layer, source: id } as LayerSpecification }));
     map.addSource(id, first.current.source as Parameters<GlMap['addSource']>[1]);
-    // Routes stay on top of layers that are turned on later.
-    const isRoute = (l: LayerSpecification) => 'source' in l && map.getSource(l.source as string)?.type === 'geojson';
-    const above = (first.current.source as { type: string }).type === 'raster' ? map.getStyle().layers.find(isRoute)?.id : undefined;
-    layers.forEach((l) => map.addLayer(l, above));
+    // Without one, it goes on top.
+    layers.forEach(({ layer, beforeId }) => map.addLayer(layer, beforeId && (map.getLayer(beforeId) ? beforeId : firstName(map))));
     return () => {
       // After a change of style, or when the map itself is gone, there is nothing left to remove.
       if (!map.style || !map.getSource(id)) return;
-      layers.forEach((l) => map.getLayer(l.id) && map.removeLayer(l.id));
+      layers.forEach(({ layer: l }) => map.getLayer(l.id) && map.removeLayer(l.id));
       map.removeSource(id);
     };
   }, [map, version, id]);

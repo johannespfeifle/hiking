@@ -132,6 +132,20 @@ if [ "$test" = look ]; then
   tap Settings 'Hiking map'
   tap 'Hiking map'
   picture look-02-back 2000
+  # Its lines and symbols go below the names of the map. The street map has no place for that, so there they are on top.
+  tap 'Public transport'
+  tap Close
+  picture look-02-transport 8000
+  tap Settings 'Street map'
+  tap 'Street map'
+  tap Close
+  picture look-02-street 8000
+  tap Settings 'Hiking map'
+  tap 'Hiking map'
+  tap Close
+  picture look-02-transport-again 6000
+  tap Settings 'Public transport'
+  tap 'Public transport'
   tap Close
   tap 'My position'
   picture look-03-located 6000
