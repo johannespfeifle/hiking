@@ -87,6 +87,8 @@ const COMPASS = 40;
 /** The height of the menu. */
 const MENU = CONTROL + 8;
 const DRAFT = 'draftPlan';
+/** In degrees. What is smaller fits above an open window at zoom 16. */
+const TINY = 0.001;
 
 /** Places are small on an overview and grow while zooming in. */
 const iconSize = (zoom: number) => Math.min(22, Math.max(8, Math.round(zoom * 1.5 - 4)));
@@ -302,10 +304,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     const padding = wide
       ? { top, bottom: 70, left: sidebar + 40, right: 60 }
       : { top, bottom: Math.min(height - top - 90, Math.max(getMap().plan ? height * 0.5 : 170, window)), left: 40, right: 60 };
-    const isPoint = box[0] === box[2] && box[1] === box[3];
-    if (isPoint && !WEB) {
+    if (!WEB && Math.max(box[2] - box[0], box[3] - box[1]) < TINY) {
+      // The phone would zoom in to a hike of a few metres until nothing is left to see. The web version knows a limit.
+      const zoom = box[0] === box[2] && box[1] === box[3] ? 14 : 16;
       const off: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
-      camera.current?.jumpTo({ center: middleFor([box[0], box[1]], 14, off), zoom: 14 });
+      camera.current?.jumpTo({ center: middleFor([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], zoom, off), zoom });
     } else camera.current?.fitBounds(box, { padding, duration: 0 });
   }, [wide, sidebar, height, insets.top, bottom]);
   useEffect(() => {

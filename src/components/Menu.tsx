@@ -221,7 +221,7 @@ const local = StyleSheet.create({
   /** Leaves out the symbols at both ends of the title. */
   handle: { position: 'absolute', top: 0, left: EDGE + SQUARE, right: 2 * (EDGE + SQUARE), height: CONTROL + 8, alignItems: 'center' },
   grip: { width: '100%', height: '100%', alignItems: 'center' },
-  pill: { width: 36, height: 4, borderRadius: 2, marginTop: 6, backgroundColor: colors.line },
+  pill: { width: 36, height: 3, borderRadius: 2, marginTop: 4, backgroundColor: colors.line },
   summary: { flex: 1, minWidth: 0, minHeight: CONTROL, justifyContent: 'center', paddingVertical: 4, paddingRight: 8 },
   header: { paddingBottom: 4, backgroundColor: colors.background },
   /** Narrower than high on the phone, so that everything fits in one line. */
