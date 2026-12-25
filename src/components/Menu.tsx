@@ -67,6 +67,7 @@ export const Smaller = ({ onPress }: { onPress: () => void }) => <MenuItem label
 export const Larger = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make larger" icon="expand-outline" onPress={onPress} />;
 
 const SWIPE = 28; // screen points
+const TAB = 72;
 
 /** Calls `up` or `down` once per swipe, already while the finger moves. Give the result to a view. */
 function useSwipe(up?: () => void, down?: () => void) {
@@ -94,21 +95,20 @@ function useSwipe(up?: () => void, down?: () => void) {
 }
 
 /**
- * Lies over the title of an open window, between its symbols. A swipe up makes the window taller, one down lower again and
- * then small. `grows` is false if all of it is in view already. A tap on the handle does the same, for the mouse and screen readers.
+ * Lies over the title of an open window, between its symbols. A swipe up makes the window as tall as the screen, one down lower again
+ * and then small. A tap on the handle does the same, for screen readers. The web version has a button instead, see TallButton.
  */
-export function Handle({ tall, grows, onTall, onSmaller }: {
-  tall: boolean; grows: boolean; onTall: (tall: boolean) => void; onSmaller: () => void;
+export function Handle({ tall, onTall, onSmaller }: {
+  tall: boolean; onTall: (tall: boolean) => void; onSmaller: () => void;
 }) {
   const change = (to: boolean) => {
     if (!WEB) LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
     onTall(to);
   };
-  const swipe = useSwipe(() => grows && change(true), () => (tall ? change(false) : onSmaller()));
-  const shown = tall || grows;
+  const swipe = useSwipe(() => change(true), () => (tall ? change(false) : onSmaller()));
   return (
-    <View {...swipe} style={[local.handle, WEB && ({ touchAction: 'none' } as object)]}>
-      {shown && (
+    <View {...swipe} style={[local.handle, WEB && ({ touchAction: 'none', userSelect: 'none' } as object)]}>
+      {!WEB && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={tall ? 'Lower window' : 'Taller window'}
@@ -119,6 +119,21 @@ export function Handle({ tall, grows, onTall, onSmaller }: {
         </Pressable>
       )}
     </View>
+  );
+}
+
+/** On the web, on top of every open window: makes it as tall as the screen, and back. */
+export const TALL_BUTTON = 24;
+export function TallButton({ tall, onTall, middle }: { tall: boolean; onTall: (tall: boolean) => void; /** Of the window, from the left. */ middle?: number }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={tall ? 'Lower window' : 'Taller window'}
+      onPress={() => onTall(!tall)}
+      style={[local.tab, middle === undefined ? { alignSelf: 'center' } : { marginLeft: middle - TAB / 2 }]}
+    >
+      <Icon name={tall ? 'chevron-down' : 'chevron-up'} size={20} color={colors.text} />
+    </Pressable>
   );
 }
 
@@ -221,6 +236,11 @@ const local = StyleSheet.create({
   /** Leaves out the symbols at both ends of the title. */
   handle: { position: 'absolute', top: 0, left: EDGE + SQUARE, right: 2 * (EDGE + SQUARE), height: CONTROL + 8, alignItems: 'center' },
   grip: { width: '100%', height: '100%', alignItems: 'center' },
+  /** Sits on the edge of the window below, without the space that is usually between two things. */
+  tab: {
+    width: TAB, height: TALL_BUTTON, marginBottom: -12, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 12, borderTopRightRadius: 12,
+    backgroundColor: colors.background, ...(WEB && { boxShadow: '0 -2px 5px rgba(0, 0, 0, 0.15)' }),
+  },
   pill: { width: 36, height: 3, borderRadius: 2, marginTop: 4, backgroundColor: colors.line },
   summary: { flex: 1, minWidth: 0, minHeight: CONTROL, justifyContent: 'center', paddingVertical: 4, paddingRight: 8 },
   header: { paddingBottom: 4, backgroundColor: colors.background },

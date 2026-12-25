@@ -53,8 +53,9 @@ Settings. All windows look the same: an x in the top right corner closes them, a
 plan, a route, a hike or a place is then one line above the menu, and the map is free. A tap on that line makes it large again.
 Closing a route, a hike or a place also takes it off the map.
 
-On a narrow screen, a window covers at most two thirds of the map. Swipe its title up to make it as tall as the screen, down to
-make it lower again, and down once more to make it small. A tap on the short line above the title does the same.
+A window covers at most two thirds of the height at first. In the web version, the button with an arrow on top of every window makes
+it as tall as the screen, and lower again. On the phone, swipe the title up for that, down to make the window lower again, and down
+once more to make it small. A tap on the short line above the title does the same as the button.
 
 Opening a hike in the list moves the map to it. With "Planned hikes" and "Walked hikes" in Settings, all of them stay on the map,
 planned ones in blue, walked ones in orange. A tap on a line opens it.

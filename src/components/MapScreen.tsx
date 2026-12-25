@@ -9,7 +9,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import { ArticlePanel } from './ArticlePanel';
 import { MapChips } from './LayersPanel';
 import { Camera, Corner, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
-import { CloseButton, closePages, Handle, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, WindowTitle } from './Menu';
+import { CloseButton, closePages, Handle, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, TALL_BUTTON, TallButton, WindowTitle } from './Menu';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordPanel, RecordScreen } from './RecordPanel';
@@ -173,8 +173,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** The height of the open window, 0 while there is none, and of the lines below it. */
   const covered = useRef(0);
   const lower = useRef(MENU);
-  /** How tall a window can be at most. */
-  const free = useRef(0);
   /** The same height, for the black screen, which leaves room for it. */
   const [room, setRoom] = useState(MENU);
   const [query, setQuery] = useState('');
@@ -718,15 +716,16 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setPlanSmall(false);
   };
   const details = !searchWindow && !pagesShown && !layers && !recordWindow && !numbers && (about || (!plan && chosenItem));
-  /** The open window, by name. A narrow screen has one at a time, which a swipe makes taller. */
+  /** The open window, by name. A swipe or a button makes it taller. */
   const openWindow = searchWindow ? '' : pagesShown ? path : recordWindow ? 'recording' : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
   const [tallWindow, setTallWindow] = useState('');
   if (tallWindow && tallWindow !== openWindow) setTallWindow('');
-  const tall = !!tallWindow && !wide;
-  /** How much of that a window takes on a narrow screen, so that the map stays in view. */
-  const share = layers ? 0.55 : 0.65;
-  /** False if everything in the window is in view already. */
-  const [grows, setGrows] = useState(false);
+  const tall = !!tallWindow;
+  /** Only on a wide screen. They share the whole height. */
+  const two = planWindow && pagesShown;
+  /** How much of the height a window takes at first, so that the map stays in view. */
+  const share = layers && !wide ? 0.55 : 0.65;
+  const full = (WEB ? `calc(100% - ${TALL_BUTTON}px)` : '100%') as '100%';
   const smaller = () => {
     const [, type, id] = path.match(/^\/(route|hike|place)\/([^/]+)$/) ?? [];
     if (pagesShown) {
@@ -759,20 +758,26 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={8}
       >
-        <View style={local.upper} pointerEvents="box-none" onLayout={(e) => (free.current = e.nativeEvent.layout.height)}>
+        <View style={local.upper} pointerEvents="box-none">
           {hint && !details && !numbers && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
+          {WEB && !!openWindow && !two && !keyboard && (
+            <TallButton tall={tall} onTall={(to) => setTallWindow(to ? openWindow : '')} middle={wide ? sidebar / 2 : undefined} />
+          )}
           <View
             onLayout={(e) => {
               covered.current = e.nativeEvent.layout.height;
               // The window of the recording is read while walking, so it must not hide the location on a narrow screen.
               if (recordWindow && !wide && follow && visible) showMe();
-              if (!wide && !tall) {
-                setGrows(covered.current > free.current * share - 2);
-                // The page of the hike, or the line that is left of it.
-                if (!openWindow || /^\/(route|hike)\//.test(openWindow)) refit();
-              }
+              // The page of the hike, or the line that is left of it.
+              if (!tall && (!openWindow || /^\/(route|hike)\//.test(openWindow))) refit();
             }}
-            style={[styles.card, wide ? { width: sidebar } : { width: '100%' }, { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : wide || keyboard || tall ? '100%' : `${share * 100}%` }, WEB && local.glide, empty && { display: 'none' }]}
+            style={[
+              styles.card,
+              { width: wide ? sidebar : '100%', minHeight: tall ? full : 0 },
+              { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : tall ? full : two || keyboard ? '100%' : `${share * 100}%` },
+              WEB && local.web,
+              empty && { display: 'none' },
+            ]}
           >
             {planWindow && (
               <ScrollView key="plan" style={local.plan} contentContainerStyle={styles.window}>
@@ -801,8 +806,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </View>
             )}
             {details && <View key="details" style={[!!about && styles.window, { flexShrink: 1 }]}>{details}</View>}
-            {!wide && !!openWindow && !keyboard && (
-              <Handle tall={tall} grows={grows} onTall={(to) => setTallWindow(to ? openWindow : '')} onSmaller={smaller} />
+            {!!openWindow && !two && !keyboard && (
+              <Handle tall={tall} onTall={(to) => setTallWindow(to ? openWindow : '')} onSmaller={smaller} />
             )}
           </View>
         </View>
@@ -897,7 +902,7 @@ const local = StyleSheet.create({
   field: { flex: 1, minWidth: 0, marginHorizontal: 4 },
   /** The field is only there while it is used, so it needs no ring around it. */
   /** The browser moves the edge of the window, the phone does it by itself. */
-  glide: WEB ? ({ transitionProperty: 'max-height', transitionDuration: '180ms' } as object) : {},
+  web: WEB ? ({ flexShrink: 1, transitionProperty: 'min-height, max-height', transitionDuration: '180ms' } as object) : {},
   noRing: WEB ? ({ outlineStyle: 'none' } as object) : {},
   search: { width: '100%', height: CONTROL, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
   /** Shrinks last, because the page below can scroll. */

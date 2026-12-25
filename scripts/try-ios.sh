@@ -179,6 +179,9 @@ if [ "$test" = look ]; then
   tap Close
   tap Hikes Walked
   picture look-16-hikes
+  step "swipe: { from: { text: 'Taller window' }, direction: UP, duration: 300, optional: true }"
+  picture look-16-hikes-tall 2000
+  step "swipe: { from: { text: 'Lower window' }, direction: DOWN, duration: 300, optional: true }"
   step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }"
   picture look-16-opened 5000
   step "swipe: { from: { text: 'Taller window' }, direction: UP, duration: 300, optional: true }"
