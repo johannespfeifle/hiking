@@ -55,8 +55,17 @@ const withEdge = (widths: number[], more = 0) => widths.map((w, i) => (w ? w + 2
 /** Seen from far away, all roads get thinner. */
 const wide = (widths: number[]) =>
   x(['interpolate', ['linear'], ['zoom'], 7, widths[0] * 0.25, 10, widths[0] * 0.55, ...widths.flatMap((w, i) => [12 + i, w])]);
-/** Moves the two directions of a motorway apart, so that one black line stays between them. */
-const APART = at(1.3, 0.7, 0, 0, 0);
+/** Moves the two directions of a motorway apart, so that one black line stays between them. Further out they become one road. */
+const APART = x(['interpolate', ['linear'], ['zoom'], 9.5, 0, 11, 0.9, 12, 1.3, 13, 0.7, 14, 0]);
+
+/** Widths below are close to the original map. All lines are thinner here, roads and gravel roads the most. */
+const THINNER = { roads: 0.8, lines: 0.85, asGiven: 1 };
+/** A width times a factor. The zoom may only be used on the outside, so the factor has to go to each step. */
+const times = (width: Value, by: number): Value => {
+  if (typeof width === 'number') return width * by;
+  const [kind, ...rest] = width as unknown as [string, ...Value[]];
+  return x(kind === 'interpolate' ? [kind, ...rest.map((v, i) => (i > 1 && i % 2 ? times(v, by) : v))] : ['*', by, width]);
+};
 
 /** Where the services have data. Outside of it nothing is requested. */
 const SWISS: Bounds = [5.9, 45.7, 10.6, 47.9];
@@ -101,13 +110,13 @@ interface Extra {
 /** `light`: how bright the symbols are, from 0 to 1. The colors are already dimmed. */
 function layers(c: MapColors, light: number): LayerSpecification[] {
   const line = (id: string, layer: string, filter: Filter | null, color: string | ExpressionSpecification, width: Value, o: Extra & {
-    dash?: number[]; offset?: Value; gap?: Value; opacity?: Value; butt?: boolean;
+    dash?: number[]; offset?: Value; gap?: Value; opacity?: Value; butt?: boolean; size?: keyof typeof THINNER;
   } = {}): LayerSpecification => ({
     id, type: 'line', source: o.source ?? 'base', 'source-layer': layer, ...(filter && { filter: filter as FilterSpecification }), minzoom: o.from ?? 0, maxzoom: o.to ?? 24,
     layout: { 'line-join': 'round', 'line-cap': o.butt || o.dash ? 'butt' : 'round' },
     paint: {
-      'line-color': color, 'line-width': width, ...(o.opacity !== undefined && { 'line-opacity': o.opacity }), ...(o.dash && { 'line-dasharray': o.dash }),
-      ...(o.offset && { 'line-offset': o.offset }), ...(o.gap && { 'line-gap-width': o.gap }),
+      'line-color': color, 'line-width': times(width, THINNER[o.size ?? 'lines']), ...(o.opacity !== undefined && { 'line-opacity': o.opacity }), ...(o.dash && { 'line-dasharray': o.dash }),
+      ...(o.offset && { 'line-offset': times(o.offset, THINNER.roads) }), ...(o.gap && { 'line-gap-width': times(o.gap, THINNER.roads) }),
     },
   });
   const fill = (id: string, layer: string, filter: Filter | null, color: string, o: Extra & { opacity?: Value } = {}): LayerSpecification => ({
@@ -179,13 +188,19 @@ function layers(c: MapColors, light: number): LayerSpecification[] {
     pattern('rock-scree', 'landcover', sub('scree'), 'scree', { from: 12.6 }),
     // Lighter, because these strokes are wider than ours.
     fill('rock-swiss', 'hachure', null, c.swissRock, { source: 'swissRock', from: 13 }),
-    line('rock-alps-far', 'rock', has('far'), c.rock, stroke, { source: 'alps', from: 13, to: 14, butt: true }),
-    line('rock-alps', 'rock', not(has('far')), c.rock, stroke, { source: 'alps', from: 14, butt: true }),
+    line('rock-alps-far', 'rock', has('far'), c.rock, stroke, { source: 'alps', from: 13, to: 14, butt: true, size: 'asGiven' }),
+    line('rock-alps', 'rock', not(has('far')), c.rock, stroke, { source: 'alps', from: 14, butt: true, size: 'asGiven' }),
   ];
 
-  const wayStart = (id: string) => (id === 'track' ? 14 : id === 'service' ? 13 : id === 'minor' ? 11.5 : id === 'tertiary' ? 10 : id === 'secondary' ? 8.5 : 0);
+  // Below zoom 6 the data only has loose pieces of motorways.
+  const wayStart = (id: string) => (id === 'track' ? 14 : id === 'service' ? 13 : id === 'minor' ? 11.5 : id === 'tertiary' ? 10 : id === 'secondary' ? 8.5 : 6);
   const offset = (id: string) => (id === 'motorway' ? { offset: APART } : {});
-  const onGround = (filter: Filter) => all(filter, not(tunnel), not(bridge));
+  // Seen from further out, tunnels look like the rest, so that no road has gaps.
+  const throughTunnels = x(['any', ['<', ['zoom'], 12], not(tunnel)]);
+  // Expressways are only pieces between main roads, which the data has from zoom 7 on.
+  const connected = x(['any', ['>=', ['zoom'], 7], not(kind('trunk'))]);
+  // Bridges are drawn here too, because the layers for them on top only have their edges from close by.
+  const onGround = (filter: Filter) => all(filter, throughTunnels, connected);
   const footways = sub('footway', 'cycleway', 'pedestrian', 'steps', 'bridleway');
   const path = wide([0.9, 1.1, 1.45, 1.7, 2.1]);
   const field = wide([0.9, 1.2, 1.7, 2, 2.4]);
@@ -226,38 +241,38 @@ function layers(c: MapColors, light: number): LayerSpecification[] {
     // Paths: a thin line for field tracks, dashes for footpaths. The worldwide data only has most of them from zoom 14 on.
     line('way-foot', 'transportation', all(kind('path'), footways, not(tunnel)), c.edge, wide([0.7, 0.8, 0.95, 1.1, 1.5]), { from: 14.2, dash: [4, 1.6] }),
     line('way-path', 'transportation', all(kind('path'), not(footways), not(sub('platform')), not(tunnel)), c.edge, path, { from: 14, dash: [6, 1.8] }),
-    line('way-field', 'transportation', all(kind('track'), not(paved), not(tunnel)), c.edge, field, { from: 14 }),
+    line('way-field', 'transportation', all(kind('track'), not(paved), not(tunnel)), c.edge, field, { from: 14, size: 'roads' }),
     line('way-path-swiss', 'transportation', all(kind('path'), not(tunnel)), c.edge, path, { source: 'swiss', from: 12.6, to: 14, dash: [6, 1.8] }),
-    line('way-field-swiss', 'transportation', all(kind('track'), not(tunnel)), c.edge, field, { source: 'swiss', from: 12.6, to: 14 }),
+    line('way-field-swiss', 'transportation', all(kind('track'), not(tunnel)), c.edge, field, { source: 'swiss', from: 12.6, to: 14, size: 'roads' }),
     line('way-path-alps', 'way', kind('path'), c.edge, path, { source: 'alps', from: 13, to: 14, dash: [6, 1.8] }),
-    line('way-field-alps', 'way', kind('track'), c.edge, field, { source: 'alps', from: 13, to: 14 }),
-    line('way-field-german', 'Verkehrslinie', klasse('Wirtschaftsweg'), c.edge, x(['match', get('oberflaeche'), 'Leicht befestigt', 1.2, 0.8]), { source: 'german', from: 13, to: 14 }),
-    line('way-lane-german-edge', 'Verkehrslinie', klasse('Hauptwirtschaftsweg'), c.edge, at(0, 3.2, 4.9), { source: 'german', from: 13, to: 14 }),
-    line('way-lane-german', 'Verkehrslinie', klasse('Hauptwirtschaftsweg'), c.road, at(0, 1.1, 2.3), { source: 'german', from: 13, to: 14 }),
+    line('way-field-alps', 'way', kind('track'), c.edge, field, { source: 'alps', from: 13, to: 14, size: 'roads' }),
+    line('way-field-german', 'Verkehrslinie', klasse('Wirtschaftsweg'), c.edge, x(['match', get('oberflaeche'), 'Leicht befestigt', 1.2, 0.8]), { source: 'german', from: 13, to: 14, size: 'roads' }),
+    line('way-lane-german-edge', 'Verkehrslinie', klasse('Hauptwirtschaftsweg'), c.edge, at(0, 3.2, 4.9), { source: 'german', from: 13, to: 14, size: 'roads' }),
+    line('way-lane-german', 'Verkehrslinie', klasse('Hauptwirtschaftsweg'), c.road, at(0, 1.1, 2.3), { source: 'german', from: 13, to: 14, size: 'roads' }),
 
     // The outline makes small houses larger than they are, as in the original.
     ...([['german', 'Gebaeudeflaeche'], ['swiss', 'building']] as const).flatMap(([source, layer]) => [
       fill(`building-${source}`, layer, null, c.building, { source, from: 13, to: 14 }),
-      line(`building-${source}-edge`, layer, null, c.building, 1, { source, from: 13, to: 14 }),
+      line(`building-${source}-edge`, layer, null, c.building, 1, { source, from: 13, to: 14, size: 'asGiven' }),
     ]),
     fill('building', 'building', null, c.building, { from: 13 }),
-    line('building-edge', 'building', null, c.building, at(0.8, 1, 1.1, 0.8, 0.4), { from: 13 }),
+    line('building-edge', 'building', null, c.building, at(0.8, 1, 1.1, 0.8, 0.4), { from: 13, size: 'asGiven' }),
 
     // Below ground: only the edges, dashed.
-    line('edge-tunnel', 'transportation', all(tunnel, kind('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor')), c.edge, 1.1, { from: 12, dash: [4, 2.5], gap: at(3, 4, 5.5, 7, 11) }),
-    line('rail-tunnel', 'transportation', all(tunnel, kind('rail')), c.rail, 1.3, { from: 11, dash: [4, 2.5] }),
+    line('edge-tunnel', 'transportation', all(tunnel, kind('motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor')), c.edge, 1.1, { from: 12, dash: [4, 2.5], gap: at(3, 4, 5.5, 7, 11), size: 'roads' }),
+    line('rail-tunnel', 'transportation', all(tunnel, kind('rail'), not(has('service'))), c.rail, x(['interpolate', ['linear'], ['zoom'], 8, 0.7, 11, 1.3]), { dash: [4, 2.5] }),
     // All black edges first, then all colors, so that crossings stay open.
-    ...ROADS.map(([id, , filter, w]) => line(`edge-${id}`, 'transportation', onGround(filter), c.edge, wide(withEdge(w)), { from: wayStart(id), ...offset(id) })),
-    ...ROADS.map(([id, color, filter, w]) => line(`road-${id}`, 'transportation', onGround(filter), c[color], wide(w), { from: wayStart(id), ...offset(id) })),
+    ...ROADS.map(([id, , filter, w]) => line(`edge-${id}`, 'transportation', onGround(filter), c.edge, wide(withEdge(w)), { from: wayStart(id), ...offset(id), size: 'roads' })),
+    ...ROADS.map(([id, color, filter, w]) => line(`road-${id}`, 'transportation', onGround(filter), c[color], wide(w), { from: wayStart(id), ...offset(id), size: 'roads' })),
     line('rail-siding', 'transportation', all(kind('rail'), has('service'), not(tunnel)), c.rail, at(0, 0.8, 1, 1.3, 1.8), { from: 13 }),
     line('rail', 'transportation', all(kind('rail'), not(has('service')), not(tunnel)), c.rail, wide([2.8, 2.8, 2.6, 2.8, 3.2])),
     line('lift', 'transportation', all(kind('aerialway'), not(cableCar)), c.edge, at(0.7, 0.8, 1, 1.2, 1.6), { from: 13 }),
     line('lift-cable-car', 'transportation', all(kind('aerialway'), cableCar), c.rail, at(1, 1.2, 1.4, 1.6, 2), { from: 11 }),
     // Bridges lie on top of everything they cross.
-    ...ROADS.map(([id, , filter, w]) => line(`edge-over-${id}`, 'transportation', all(filter, bridge), c.edge, wide(withEdge(w, 0.5)), { butt: true, from: Math.max(13, wayStart(id)), ...offset(id) })),
-    ...ROADS.map(([id, color, filter, w]) => line(`road-over-${id}`, 'transportation', all(filter, bridge), c[color], wide(w), { butt: true, from: wayStart(id), ...offset(id) })),
+    ...ROADS.map(([id, , filter, w]) => line(`edge-over-${id}`, 'transportation', all(filter, bridge), c.edge, wide(withEdge(w, 0.5)), { butt: true, from: Math.max(13, wayStart(id)), ...offset(id), size: 'roads' })),
+    ...ROADS.map(([id, color, filter, w]) => line(`road-over-${id}`, 'transportation', all(filter, bridge), c[color], wide(w), { butt: true, from: wayStart(id), ...offset(id), size: 'roads' })),
 
-    line('forest-row', 'Vegetationslinie', null, c.forestEdge, at(0, 2, 3, 3.6, 5), { source: 'german', from: 13.6, dash: [1, 1.4] }),
+    line('forest-row', 'Vegetationslinie', null, c.forestEdge, at(0, 2, 3, 3.6, 5), { source: 'german', from: 13.6, dash: [1, 1.4], size: 'asGiven' }),
     {
       id: 'forest-tree', type: 'circle', source: 'german', 'source-layer': 'Vegetationspunkt', minzoom: 13.6,
       paint: { 'circle-color': c.forestEdge, 'circle-radius': at(1, 1.6, 2, 2.4, 3) },

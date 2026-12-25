@@ -96,7 +96,9 @@ looks up the name around that spot, if you agree. What it cannot find is listed 
 ## Our own map
 
 "Hiking map" is the map at first. It looks like the Swiss national map, also outside of Switzerland: `src/lib/hikingMap.ts` draws it on the device
-from open vector data, so colors and line widths are ours. Roads are a quarter thinner than in the original, and rocks are grey.
+from open vector data, so colors and line widths are ours. All lines are thinner than in the original, roads by 40 %
+(`THINNER` changes them all at once), and rocks are grey. Below zoom 12, roads run through tunnels without a gap. Below zoom 7, only motorways are
+shown and below zoom 6 no roads, because the data only has loose pieces of them there.
 
 | Where | Contour lines | Rocks |
 | --- | --- | --- |

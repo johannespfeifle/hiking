@@ -1,4 +1,4 @@
-import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { existsSync, readFileSync } from 'fs';
 import { describe, expect, test } from 'vitest';
 import { dimmed, hikingMap } from '../src/lib/hikingMap';
@@ -27,6 +27,31 @@ describe.each([['bright', 1], ['dimmed', 0.65]])('our own map, %s', (_, light) =
       for (const range of ['0-255', '256-511', '8192-8447']) expect(existsSync(`public/map/letters/${(l.layout['text-font'] as string[]).join()}/${range}.pbf`)).toBe(true);
     }
   });
+});
+
+describe('roads and railways have no gaps seen from further out', () => {
+  const lines = hikingMap(FILES, TILES, 1).layers.filter((l) => l.type === 'line' && l.source === 'base' && l['source-layer'] === 'transportation');
+  /** Solid lines that show this way on a map of this zoom. */
+  const shown = (zoom: number, properties: Record<string, string>) =>
+    lines.filter((l) => l.type === 'line' && !l.paint?.['line-dasharray'] && zoom >= l.minzoom! && zoom < l.maxzoom!
+      && featureFilter(l.filter!, 'filter').filter({ zoom }, { type: 2, properties } as never)).map((l) => l.id);
+
+  test.each([['motorway', 6], ['trunk', 7], ['primary', 7], ['secondary', 9], ['tertiary', 11]])('%s', (kind, first) => {
+    for (let zoom = first; zoom < 12; zoom++) {
+      const open = shown(zoom, { class: kind });
+      expect(open.length).toBeGreaterThanOrEqual(2); // black edge and color
+      for (const brunnel of ['tunnel', 'bridge']) expect(shown(zoom, { class: kind, brunnel })).toEqual(expect.arrayContaining(open));
+    }
+  });
+  test('railways are dashed in tunnels at every zoom', () => {
+    const dashed = lines.find((l) => l.id === 'rail-tunnel')!;
+    expect(dashed).toMatchObject({ minzoom: 0, paint: { 'line-dasharray': expect.any(Array) } });
+  });
+  test('nothing where the data only has loose pieces', () => {
+    expect(shown(5, { class: 'motorway' })).toEqual([]);
+    expect(shown(6, { class: 'trunk' })).toEqual([]);
+  });
+  test('tunnels are only dashed from close by', () => expect(shown(13, { class: 'primary', brunnel: 'tunnel' })).toEqual([]));
 });
 
 test('works without our own tiles', () => {
