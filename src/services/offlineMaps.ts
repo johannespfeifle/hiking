@@ -2,7 +2,7 @@ import { OfflineManager } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 import { photoAreaOf } from '../lib/photos';
-import { HIKING_MAP_ZOOM } from '../lib/hikingMap';
+import { HIKING_MAP_ZOOM, onlyIn } from '../lib/hikingMap';
 import { bestZoom, boxAround } from '../lib/tiles';
 import type { Pt } from '../lib/types';
 import { BASEMAPS, ownStyle, type OwnStyle } from './mapStyles';
@@ -91,9 +91,11 @@ export async function saveMap(routeId: string, name: string, days: Pt[][], map: 
   const boxes = days.map((d) => boxAround(d, MARGIN));
   const maxZoom = bestZoom(boxes, MIN_ZOOM, map === 'hiking' ? HIKING_MAP_ZOOM : MAX_ZOOM, MAX_TILES);
   const area = map === 'satellite' ? photoAreaOf(days.flat()) : null;
-  const style = new File(Paths.document, `style-${[map, area].filter(Boolean).join('-')}.json`);
+  const wanted = onlyIn(ownStyle(map, true, area), boxes);
+  // A file for each choice of sources, because a download that was interrupted reads it again.
+  const style = new File(Paths.document, `style-${[map, area, ...(map === 'hiking' ? Object.keys(wanted.sources) : [])].filter(Boolean).join('-')}.json`);
   style.create({ overwrite: true });
-  style.write(JSON.stringify(ownStyle(map, true, area)));
+  style.write(JSON.stringify(wanted));
   for (const bounds of boxes) {
     const pack = await OfflineManager.createPack(
       { mapStyle: style.uri, bounds, minZoom: MIN_ZOOM, maxZoom, metadata: { routeId, name, map } },

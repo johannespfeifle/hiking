@@ -1,4 +1,6 @@
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+import { isIn } from './photos';
+import type { Box } from './tiles';
 
 // Our own map, in the manner of the Swiss national map. It is drawn on the device from open data of many services, which each
 // only cover their country. Several layers for the same thing are therefore normal: at any place only one of them has data.
@@ -19,7 +21,6 @@ export const dimmed = (hex: string, by: number) =>
 
 type Value = number | ExpressionSpecification;
 type Filter = ExpressionSpecification;
-type Bounds = [west: number, south: number, east: number, north: number];
 
 const x = (v: unknown) => v as ExpressionSpecification;
 /** A size at zoom 12, 13 and so on. */
@@ -68,15 +69,15 @@ const times = (width: Value, by: number): Value => {
 };
 
 /** Where the services have data. Outside of it nothing is requested. */
-const SWISS: Bounds = [5.9, 45.7, 10.6, 47.9];
-const GERMANY: Bounds = [5.8, 47.2, 15.1, 55.1];
-const AUSTRIA: Bounds = [9.4, 46.3, 17.2, 49.1];
-const FRANCE: Bounds = [-5.3, 41.2, 9.7, 51.2];
+const SWISS: Box = [5.9, 45.7, 10.6, 47.9];
+const GERMANY: Box = [5.8, 47.2, 15.1, 55.1];
+const AUSTRIA: Box = [9.4, 46.3, 17.2, 49.1];
+const FRANCE: Box = [-5.3, 41.2, 9.7, 51.2];
 /** The squares of scripts/map/tiles.py. */
-const ALPS: Bounds = [5.6, 43.7, 16.6, 48];
+const ALPS: Box = [5.6, 43.7, 16.6, 48];
 
 const BKG = 'https://sgx.geodatenzentrum.de/gdz_basemapde_vektor/tiles/v2';
-const vector = (tiles: string, minzoom: number, maxzoom: number, bounds: Bounds, attribution: string): SourceSpecification => ({
+const vector = (tiles: string, minzoom: number, maxzoom: number, bounds: Box, attribution: string): SourceSpecification => ({
   type: 'vector', tiles: [tiles], minzoom, maxzoom, bounds, attribution,
 });
 /** `tiles`: where our own tiles are. */
@@ -329,4 +330,23 @@ export function hikingMap(files: string, tiles: string, light: number): StyleSpe
     sources: sources(tiles),
     layers: layers(colors, light).filter((l) => tiles || !('source' in l) || l.source !== 'alps'),
   };
+}
+
+/** A square of the map that touches the area can reach this far beyond it. */
+const NEAR = 0.1; // degrees
+const FIFTHS = [0, 0.25, 0.5, 0.75, 1];
+
+/**
+ * Only the sources that have something in one of these areas. Saving a map asks every source for the whole area, unlike showing it, and only
+ * a few requests run at a time. So a German server that does not answer would hold up a map of Switzerland.
+ */
+export function onlyIn(style: StyleSpecification, boxes: Box[]): StyleSpecification {
+  const wide = boxes.map(([w, s, e, n]): Box => [w - NEAR, s - NEAR, e + NEAR, n + NEAR]);
+  const touches = ([w, s, e, n]: Box) => wide.some((b) => b[0] < e && b[2] > w && b[1] < n && b[3] > s);
+  // Switzerland lies within the box around France.
+  const french = () => wide.some(([w, s, e, n]) => FIFTHS.some((i) => FIFTHS.some((k) => isIn('france', [w + (e - w) * i, s + (n - s) * k]))));
+  const sources = Object.fromEntries(
+    Object.entries(style.sources).filter(([key, s]) => !('bounds' in s && s.bounds && !touches(s.bounds)) && (key !== 'frenchHeights' || french())),
+  );
+  return { ...style, sources, layers: style.layers.filter((l) => !('source' in l) || (l.source as string) in sources) };
 }

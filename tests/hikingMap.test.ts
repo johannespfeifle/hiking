@@ -1,7 +1,7 @@
 import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { existsSync, readFileSync } from 'fs';
 import { describe, expect, test } from 'vitest';
-import { dimmed, hikingMap, NAMES } from '../src/lib/hikingMap';
+import { dimmed, hikingMap, NAMES, onlyIn } from '../src/lib/hikingMap';
 
 const FILES = 'https://example.org/map';
 const TILES = 'https://example.org/tiles';
@@ -31,6 +31,25 @@ describe.each([['bright', 1], ['dimmed', 0.65]])('our own map, %s', (_, light) =
       if (l.type !== 'symbol' || !l.layout?.['text-font']) continue;
       for (const range of ['0-255', '256-511', '8192-8447']) expect(existsSync(`public/map/letters/${(l.layout['text-font'] as string[]).join()}/${range}.pbf`)).toBe(true);
     }
+  });
+});
+
+describe('a saved map only asks the services that have something there', () => {
+  const at = (lng: number, lat: number) => {
+    const style = onlyIn(hikingMap(FILES, TILES, 1), [[lng - 0.02, lat - 0.02, lng + 0.02, lat + 0.02]]);
+    expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
+    return Object.keys(style.sources).filter((s) => s !== 'base' && s !== 'heights' && s !== 'alps');
+  };
+  test.each([
+    ['Grindelwald', 8.04, 46.62, ['swiss', 'swissRock']],
+    ['Garmisch', 11.1, 47.49, ['german', 'germanHeights', 'austrianHeights']],
+    ['Chamonix', 6.87, 45.92, ['swiss', 'swissRock', 'frenchHeights']],
+    ['Großglockner', 12.69, 47.07, ['austrianHeights']],
+    ['Lyon', 4.84, 45.76, ['frenchHeights']],
+  ])('%s', (_, lng, lat, services) => expect(at(lng, lat)).toEqual(services));
+  test('everything for a hike across a border', () => {
+    const style = hikingMap(FILES, TILES, 1);
+    expect(Object.keys(onlyIn(style, [[9.5, 47.3, 9.8, 47.6], [6.8, 45.9, 6.9, 46]]).sources)).toEqual(Object.keys(style.sources));
   });
 });
 

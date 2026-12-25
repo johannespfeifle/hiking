@@ -15,12 +15,14 @@ export function isInside(ring: number[][], [lng, lat]: LngLat): boolean {
   return inside;
 }
 
+export const isIn = (key: PhotoArea, at: LngLat) => areas[key].some((ring) => isInside(ring, at));
+
 /** The country with sharp photos at this place, or null. */
 export const photoArea = (at: LngLat): PhotoArea | null =>
-  PHOTO_AREAS.find((key) => areas[key].some((ring) => isInside(ring, at))) ?? null;
+  PHOTO_AREAS.find((key) => isIn(key, at)) ?? null;
 
 /** The one country with sharp photos that has all of these points, or null. */
 export function photoAreaOf(points: { lat: number; lng: number }[]): PhotoArea | null {
   if (points.length === 0) return null;
-  return PHOTO_AREAS.find((key) => points.every((p) => areas[key].some((ring) => isInside(ring, [p.lng, p.lat])))) ?? null;
+  return PHOTO_AREAS.find((key) => points.every((p) => isIn(key, [p.lng, p.lat]))) ?? null;
 }
