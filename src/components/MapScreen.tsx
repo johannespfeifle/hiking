@@ -773,7 +773,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             }}
             style={[
               styles.card,
-              { width: wide ? sidebar : '100%', minHeight: tall ? full : 0 },
+              { width: wide ? sidebar : '100%' },
+              // The phone counts a minHeight in percent from the space with the menu, and pushes the window under the clock.
+              WEB ? { minHeight: tall ? full : 0 } : tall && { flexGrow: 1 },
               { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : tall ? full : two || keyboard ? '100%' : `${share * 100}%` },
               WEB && local.web,
               empty && { display: 'none' },
