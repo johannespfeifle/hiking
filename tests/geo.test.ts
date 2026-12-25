@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { acceptFix, climb, densify, distance, hikeStats, knownHeight, pathLength, startTime, walkingTimeMs } from '../src/lib/geo';
+import { acceptFix, climb, densify, distance, hikeStats, knownHeight, nearestLine, pathLength, simplify, startTime, walkingTimeMs } from '../src/lib/geo';
 import type { TrackPoint } from '../src/lib/types';
 
 test('distance: one degree of latitude is about 111.2 km', () => {
@@ -64,4 +64,25 @@ test('a height is only known with an accuracy', () => {
   expect(knownHeight(1240, null)).toBe(1240);
   expect(knownHeight(0, undefined)).toBeNull();
   expect(knownHeight(null, null)).toBeNull();
+});
+
+test('simplify keeps the ends and the bends, and nothing on a straight line', () => {
+  const at = (lat: number, lng: number) => ({ lat, lng });
+  const straight = Array.from({ length: 50 }, (_, i) => at(47 + i * 0.0001, 11));
+  expect(simplify(straight, 4)).toEqual([straight[0], straight[49]]);
+  // About 7.6 m beside the line, then only 2.3 m.
+  expect(simplify([at(47, 11), at(47.0005, 11.0001), at(47.001, 11)], 4)).toHaveLength(3);
+  expect(simplify([at(47, 11), at(47.0005, 11.00003), at(47.001, 11)], 4)).toHaveLength(2);
+  expect(simplify([], 4)).toEqual([]);
+});
+
+test('a tap finds the nearest line, also between its points', () => {
+  const line = (lng: number) => [[{ lat: 47, lng }, { lat: 47.02, lng }]];
+  const lines = [line(11), line(11.001), []];
+  // At this zoom, 22 points on the screen are about 143 m.
+  expect(nearestLine(lines, [11.0001, 47.01], 13)).toBe(0);
+  expect(nearestLine(lines, [11.0009, 47.0123], 13)).toBe(1);
+  expect(nearestLine(lines, [11.004, 47.01], 13)).toBe(-1);
+  // The end of a line counts, not what would come after it.
+  expect(nearestLine(lines, [11, 47.03], 13)).toBe(-1);
 });

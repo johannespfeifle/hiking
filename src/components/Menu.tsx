@@ -1,6 +1,6 @@
 import { router, usePathname, type Href } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { LayoutAnimation, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { setMap } from '../services/mapState';
 import { colors, CONTROL, Icon, styles, type IconName } from './ui';
@@ -66,12 +66,69 @@ export function PageHeader({ options, back, navigation }: {
 export const Smaller = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make smaller" icon="contract-outline" onPress={onPress} />;
 export const Larger = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make larger" icon="expand-outline" onPress={onPress} />;
 
+const SWIPE = 28; // screen points
+
+/** Calls `up` or `down` once per swipe, already while the finger moves. Give the result to a view. */
+function useSwipe(up?: () => void, down?: () => void) {
+  const act = useRef({ up, down });
+  useEffect(() => {
+    act.current = { up, down };
+  });
+  // Read while a finger moves, not while drawing. Must stay the same during a swipe.
+  // eslint-disable-next-line react-hooks/refs
+  const [responder] = useState(() => {
+    let done = false;
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderGrant: () => {
+        done = false;
+      },
+      onPanResponderMove: (_, g) => {
+        if (done || Math.abs(g.dy) < SWIPE) return;
+        done = true;
+        (g.dy < 0 ? act.current.up : act.current.down)?.();
+      },
+    });
+  });
+  return responder.panHandlers;
+}
+
+/**
+ * Lies over the title of an open window, between its symbols. A swipe up makes the window taller, one down lower again and
+ * then small. `grows` is false if all of it is in view already. A tap on the handle does the same, for the mouse and screen readers.
+ */
+export function Handle({ tall, grows, onTall, onSmaller }: {
+  tall: boolean; grows: boolean; onTall: (tall: boolean) => void; onSmaller: () => void;
+}) {
+  const change = (to: boolean) => {
+    if (!WEB) LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
+    onTall(to);
+  };
+  const swipe = useSwipe(() => grows && change(true), () => (tall ? change(false) : onSmaller()));
+  const shown = tall || grows;
+  return (
+    <View {...swipe} style={[local.handle, WEB && ({ touchAction: 'none' } as object)]}>
+      {shown && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={tall ? 'Lower window' : 'Taller window'}
+          onPress={() => change(!tall)}
+          style={local.grip}
+        >
+          <View style={local.pill} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 /** A window made small: one line that leaves the map free. A tap on it does the same as its first symbol or button, `children`. */
 export function SmallWindow({ title, detail, onPress, onClose, children }: {
   title: string; detail?: string; onPress: () => void; onClose: () => void; children: ReactNode;
 }) {
+  const swipe = useSwipe(onPress);
   return (
-    <View role="toolbar" aria-label={title} style={local.small}>
+    <View role="toolbar" aria-label={title} {...swipe} style={[local.small, WEB && ({ touchAction: 'none' } as object)]}>
       <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [local.summary, pressed && { opacity: 0.6 }]}>
         <Text style={styles.rowTitle} numberOfLines={2}>{title}</Text>
         {!!detail && <Text style={styles.small} numberOfLines={1}>{detail}</Text>}
@@ -161,6 +218,10 @@ const local = StyleSheet.create({
   back: { marginLeft: -EDGE },
   small: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL + 8, paddingLeft: 16, paddingRight: 16 - EDGE },
   symbols: { flexDirection: 'row', alignItems: 'center' },
+  /** Leaves out the symbols at both ends of the title. */
+  handle: { position: 'absolute', top: 0, left: EDGE + SQUARE, right: 2 * (EDGE + SQUARE), height: CONTROL + 8, alignItems: 'center' },
+  grip: { width: '100%', height: '100%', alignItems: 'center' },
+  pill: { width: 36, height: 4, borderRadius: 2, marginTop: 6, backgroundColor: colors.line },
   summary: { flex: 1, minWidth: 0, minHeight: CONTROL, justifyContent: 'center', paddingVertical: 4, paddingRight: 8 },
   header: { paddingBottom: 4, backgroundColor: colors.background },
   /** Narrower than high on the phone, so that everything fits in one line. */

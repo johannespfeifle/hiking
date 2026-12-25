@@ -53,6 +53,12 @@ Settings. All windows look the same: an x in the top right corner closes them, a
 plan, a route, a hike or a place is then one line above the menu, and the map is free. A tap on that line makes it large again.
 Closing a route, a hike or a place also takes it off the map.
 
+On a narrow screen, a window covers at most two thirds of the map. Swipe its title up to make it as tall as the screen, down to
+make it lower again, and down once more to make it small. A tap on the short line above the title does the same.
+
+Opening a hike in the list moves the map to it. With "Planned hikes" and "Walked hikes" in Settings, all of them stay on the map,
+planned ones in blue, walked ones in orange. A tap on a line opens it.
+
 The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
 summits, huts, passes, lakes, villages and stops, the ones near the middle of the map first. Enter also asks OpenStreetMap and goes
 straight there if only one place has that name. Coordinates such as `46.6749, 7.9993` work too.
@@ -146,7 +152,8 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - During a recording, the two arrows of its window unload the map and show only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
   have already seen are kept. Extra map layers are off by default.
-- On the phone, the interface is true black, without animations or shadows, the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
+- Lines of all hikes on the map are simplified to 4 m, read once, and drawn once.
+- On the phone, the interface is true black, without shadows, and the only animation is a window that grows after a swipe (0.2 seconds), the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
   more than 60 times a second, the map 30 times.
 - Every hike shows how much battery the phone used, so changes can be measured.
 

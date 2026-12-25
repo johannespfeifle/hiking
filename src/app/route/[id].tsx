@@ -26,6 +26,7 @@ import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/of
 import { canRecord, startHike, updateGps } from '../../services/recording';
 import { getJson } from '../../services/request';
 import { reuseTrails } from '../../services/usePlannedRoute';
+import { useShowOnMap } from '../../services/useShowOnMap';
 import { useUnsaved } from '../../services/useUnsaved';
 
 /** Records a hike and guides along the route. */
@@ -117,12 +118,15 @@ function OfflineMap({ route }: { route: Route }) {
   );
 }
 
+const NONE: Pt[] = [];
+
 export default function RouteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const route = useStore((s) => s.getRoute(id), id);
   // The name of a new route arrives a moment later. What is typed wins.
   const [typed, setName] = useState<string | null>(null);
   const name = typed ?? route?.name ?? '';
+  useShowOnMap('route', id, route?.points ?? NONE);
   useEffect(() => void nameRoute(id).catch((e) => console.warn('Name of the route:', e)), [id]);
   const [note, setNote] = useState(route?.note ?? '');
   const [loading, setLoading] = useState(false);

@@ -11,6 +11,7 @@ import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight
 import { shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
 import { nameHike } from '../../services/names';
+import { useShowOnMap } from '../../services/useShowOnMap';
 import { useUnsaved } from '../../services/useUnsaved';
 
 export default function HikeScreen() {
@@ -20,6 +21,7 @@ export default function HikeScreen() {
   // The name of a new hike arrives a moment later. What is typed wins.
   const [typed, setName] = useState<string | null>(null);
   const name = typed ?? hike?.name ?? '';
+  useShowOnMap('hike', id, points);
   useEffect(() => void nameHike(id).catch((e) => console.warn('Name of the hike:', e)), [id]);
   const [note, setNote] = useState(hike?.note ?? '');
 

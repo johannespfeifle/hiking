@@ -178,7 +178,20 @@ if [ "$test" = look ]; then
   tap Close
   tap Hikes Walked
   picture look-16-hikes
+  step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }"
+  picture look-16-opened 5000
+  step "swipe: { from: { text: 'Taller window' }, direction: UP, duration: 300, optional: true }"
+  picture look-16-tall 2000
+  step "swipe: { from: { text: 'Lower window' }, direction: DOWN, duration: 300, optional: true }"
+  picture look-16-lower 2000
+  step "swipe: { from: { text: 'Taller window' }, direction: DOWN, duration: 300, optional: true }"
+  picture look-16-small 4000
   tap Close
+  tap Settings 'Planned hikes'
+  tap 'Planned hikes'
+  tap 'Walked hikes'
+  tap Close
+  picture look-16-lines 5000
   tap Search 'Search the map'
   step 'waitForAnimationToEnd: { timeout: 6000 }' # The first letters are lost while the keyboard still opens.
   step 'inputText: Faulhorn'

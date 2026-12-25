@@ -14,10 +14,9 @@ const cache = new Map<string, Hit[]>();
 /** What fits the text: what the person saved, and places that come while they type. `near` is the middle of the map. */
 export function useSearch(typed: string, near: Spot) {
   const text = typed.trim();
-  const places = useStore((s) => s.places());
-  const lists = useStore((s) => s.lists());
-  const routes = useStore((s) => s.routes());
-  const hikes = useStore((s) => s.hikes());
+  const on = text.length >= ENOUGH;
+  // Only read while something is looked for.
+  const saved = useStore((s) => (on ? { places: s.places(), lists: s.lists(), routes: s.routeList(), hikes: s.hikes() } : null), String(on));
   /** `text` is what the answer is for, `full` if OpenStreetMap was asked too. */
   const [found, setFound] = useState<{ text: string; hits: Hit[]; full: boolean; problem: string }>({ text: '', hits: [], full: false, problem: '' });
   const now = useRef({ text, near });
@@ -26,7 +25,7 @@ export function useSearch(typed: string, near: Spot) {
   });
 
   useEffect(() => {
-    if (text.length < ENOUGH) return;
+    if (!on) return;
     let stale = false;
     const timer = setTimeout(async () => {
       const url = suggestUrl(text, now.current.near);
@@ -42,11 +41,11 @@ export function useSearch(typed: string, near: Spot) {
       stale = true;
       clearTimeout(timer);
     };
-  }, [text]);
+  }, [text, on]);
 
-  const own = useMemo(() => (text.length < ENOUGH ? [] : findOwn(text, { places, lists, routes, hikes })), [text, places, lists, routes, hikes]);
+  const own = useMemo(() => (saved ? findOwn(text, saved) : []), [text, saved]);
   const all = (hits: Hit[]) => {
-    if (text.length < ENOUGH) return [];
+    if (!on) return [];
     const spot = readCoordinates(text);
     return spot ? [spot] : [...own, ...rank(hits, text, near)];
   };
@@ -54,7 +53,7 @@ export function useSearch(typed: string, near: Spot) {
   return {
     /** While the answer for a new letter is on its way, what fits from the last one stays. */
     hits: all(found.hits),
-    busy: text.length >= ENOUGH && found.text !== text,
+    busy: on && found.text !== text,
     problem: found.text === text ? found.problem : '',
     full: found.full && found.text === text,
     /** Also asks OpenStreetMap, once the person has finished typing. Resolves with everything found, or null if they typed on. */

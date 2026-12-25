@@ -280,6 +280,9 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       db.getAllSync<Hike>("SELECT * FROM hikes WHERE status = 'finished' ORDER BY startedAt DESC", []),
     getHike,
     hikePoints,
+    /** What there is and when it last changed, without reading any points. */
+    changeTimes: (table: 'routes' | 'hikes') =>
+      db.getAllSync<{ id: string; updatedAt: number }>(`SELECT id, updatedAt FROM ${table}${table === 'hikes' ? " WHERE status = 'finished'" : ''}`, []),
     /** Same as hikePoints, but fast for a hike that is being recorded: only its new points are read. */
     track(hikeId: string): TrackPoint[] {
       const known = track?.hikeId === hikeId ? track.points : [];

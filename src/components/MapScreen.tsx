@@ -9,7 +9,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import { ArticlePanel } from './ArticlePanel';
 import { MapChips } from './LayersPanel';
 import { Camera, Corner, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
-import { CloseButton, closePages, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, WindowTitle } from './Menu';
+import { CloseButton, closePages, Handle, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, WindowTitle } from './Menu';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordPanel, RecordScreen } from './RecordPanel';
@@ -20,7 +20,7 @@ import { attempt, Button, colors, CONTROL, groundColors, styles } from './ui';
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
-import { bounds, nearest, segments } from '../lib/geo';
+import { bounds, nearest, nearestLine, segments } from '../lib/geo';
 import { photoArea } from '../lib/photos';
 import { MANY_PINS, middleFor, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
@@ -39,6 +39,7 @@ import { useBarStyle } from '../services/useBarStyle';
 import { usePlannedRoute } from '../services/usePlannedRoute';
 import { useRailways } from '../services/useRailways';
 import { useDepartures, useStops, useStopsSetting } from '../services/useStops';
+import { useSavedLines } from '../services/useSavedLines';
 import { useVisible } from '../services/useVisible';
 
 type Line = { color: string; points: { lat: number; lng: number }[] };
@@ -149,6 +150,12 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** On the iPhone, the map library already keeps its own buttons below the camera. */
   const ornaments = Platform.OS === 'ios' ? 12 : insets.top + 12;
   const camera = useRef<CameraRef>(null);
+  /** The hikes that are always on the map. */
+  const saved = useSavedLines();
+  const savedLines = useMemo(
+    () => lines(saved.flatMap((l) => l.parts.map((points) => ({ color: l.type === 'route' ? colors.route : colors.track, points })))),
+    [saved],
+  );
   /** The next position after a tap on "follow" also zooms in. */
   const zoomIn = useRef(false);
   const { plan, shown, selectedPlace, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
@@ -164,6 +171,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** The height of the open window, 0 while there is none, and of the lines below it. */
   const covered = useRef(0);
   const lower = useRef(MENU);
+  /** How tall a window can be at most. */
+  const free = useRef(0);
   /** The same height, for the black screen, which leaves room for it. */
   const [room, setRoom] = useState(MENU);
   const [query, setQuery] = useState('');
@@ -281,24 +290,39 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     })().catch((e) => console.warn('No position:', e));
   }, [visible, recording]);
 
+  /** What the map was moved to last, until the person moves it, and how much of it was covered then. */
+  const fitted = useRef<{ points: NonNullable<typeof focus>; covered: number } | null>(null);
+  const fitMap = useCallback((points: NonNullable<typeof focus>) => {
+    const box = bounds(points);
+    if (!box) return;
+    fitted.current = { points, covered: covered.current };
+    // Keep clear of what lies over the map: the menu and the sidebar.
+    const top = insets.top + 50;
+    const window = covered.current ? bottom + lower.current + 12 + covered.current + 30 : 0;
+    const padding = wide
+      ? { top, bottom: 70, left: sidebar + 40, right: 60 }
+      : { top, bottom: Math.min(height - top - 90, Math.max(getMap().plan ? height * 0.5 : 170, window)), left: 40, right: 60 };
+    const isPoint = box[0] === box[2] && box[1] === box[3];
+    if (isPoint && !WEB) {
+      const off: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
+      camera.current?.jumpTo({ center: middleFor([box[0], box[1]], 14, off), zoom: 14 });
+    } else camera.current?.fitBounds(box, { padding, duration: 0 });
+  }, [wide, sidebar, height, insets.top, bottom]);
   useEffect(() => {
     if (!focus || !mapReady) return;
     positioned = true;
-    const box = bounds(focus);
-    if (box) {
-      // Keep clear of what lies over the map: the menu and the sidebar.
-      const top = insets.top + 50;
-      const padding = wide
-        ? { top, bottom: 70, left: sidebar + 40, right: 60 }
-        : { top, bottom: getMap().plan ? height * 0.5 : 170, left: 40, right: 60 };
-      const isPoint = box[0] === box[2] && box[1] === box[3];
-      if (isPoint && !WEB) {
-        const off: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
-        camera.current?.jumpTo({ center: middleFor([box[0], box[1]], 14, off), zoom: 14 });
-      } else camera.current?.fitBounds(box, { padding, duration: 0 });
-    }
+    fitMap(focus);
     setMap({ focus: null });
-  }, [focus, mapReady, wide, sidebar, height, insets.top]);
+  }, [focus, mapReady, fitMap]);
+  /** The page of a hike is only as tall as it wants to be a moment after it opened. */
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const refit = () => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const last = fitted.current;
+      if (last && !wide && last.covered !== covered.current && getMap().shown && !getMap().follow) fitMap(last.points);
+    }, 120);
+  };
 
   // GPS only runs while the map is on screen and follows the location. During a recording, the
   // recorded points are used instead of a second GPS request.
@@ -382,8 +406,15 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       if (!leavePage()) return;
       closeWindows();
       setMap({ selectedPlace: null, candidate: spot });
-      // Nothing closes by a tap next to it.
-    } else if (current) tapPlan([lng, lat]);
+      return;
+    }
+    if (current) return tapPlan([lng, lat]);
+    const line = saved[nearestLine(saved.map((l) => l.parts), [lng, lat], zoom)];
+    // Nothing closes by a tap next to it.
+    if (!line || !leavePage()) return;
+    fitted.current = null;
+    closeWindows();
+    setMap({ shown: { type: line.type, id: line.id }, selectedPlace: null, candidate: null });
   };
   const longPressMap = ([lng, lat]: LngLat) => {
     if (getMap().plan || !leavePage()) return;
@@ -533,6 +564,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         // Dragging the map ends following.
         if (!e.nativeEvent.userInteraction) return;
         positioned = true;
+        fitted.current = null;
         if (getMap().follow) setMap({ follow: false });
       }}
       onRegionDidChange={(e) => {
@@ -572,6 +604,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       <GeoJSONSource id="stop-lines" data={stopLines}>
         <Layer id="stop-lines-edge" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#fff', 'line-width': 6 }} />
         <Layer id="stop-lines" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3.5 }} />
+      </GeoJSONSource>
+      {/* Always there too. Thinner than what is chosen. */}
+      <GeoJSONSource id="saved" data={savedLines}>
+        <Layer id="saved-edge" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#000', 'line-width': 5 }} />
+        <Layer id="saved" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3 }} />
       </GeoJSONSource>
       {shownItem && <RouteLine id="shown" data={shownLine} />}
       {hike && <RouteLine id="track" data={trackLine} />}
@@ -678,6 +715,26 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setPlanSmall(false);
   };
   const details = !searchWindow && !pagesShown && !layers && !recordWindow && !numbers && (about || (!plan && chosenItem));
+  /** The open window, by name. A narrow screen has one at a time, which a swipe makes taller. */
+  const openWindow = searchWindow ? '' : pagesShown ? path : recordWindow ? 'recording' : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
+  const [tallWindow, setTallWindow] = useState('');
+  if (tallWindow && tallWindow !== openWindow) setTallWindow('');
+  const tall = !!tallWindow && !wide;
+  /** How much of that a window takes on a narrow screen, so that the map stays in view. */
+  const share = layers ? 0.55 : 0.65;
+  /** False if everything in the window is in view already. */
+  const [grows, setGrows] = useState(false);
+  const smaller = () => {
+    const [, type, id] = path.match(/^\/(route|hike|place)\/([^/]+)$/) ?? [];
+    if (pagesShown) {
+      if (type === 'place' && id !== 'new') setMap({ selectedPlace: id, candidate: null });
+      else if (type === 'route' || type === 'hike') setMap({ shown: { type, id }, selectedPlace: null, candidate: null, focus: fitted.current?.points ?? null });
+      closePages();
+    } else if (recordWindow) setRecordOpen(false);
+    else if (layers) setLayersOpen(false);
+    else if (planWindow) setPlanSmall(true);
+    else setMap({ candidate: null });
+  };
   const empty = !planWindow && !searchWindow && !pagesShown && !layers && !recordWindow && !details;
   useEffect(() => {
     if (empty) covered.current = 0;
@@ -699,15 +756,20 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={8}
       >
-        <View style={local.upper} pointerEvents="box-none">
+        <View style={local.upper} pointerEvents="box-none" onLayout={(e) => (free.current = e.nativeEvent.layout.height)}>
           {hint && !details && !numbers && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
           <View
             onLayout={(e) => {
               covered.current = e.nativeEvent.layout.height;
               // The window of the recording is read while walking, so it must not hide the location on a narrow screen.
               if (recordWindow && !wide && follow && visible) showMe();
+              if (!wide && !tall) {
+                setGrows(covered.current > free.current * share - 2);
+                // The page of the hike, or the line that is left of it.
+                if (!openWindow || /^\/(route|hike)\//.test(openWindow)) refit();
+              }
             }}
-            style={[styles.card, wide ? { width: sidebar } : { width: '100%' }, { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : wide || keyboard ? '100%' : layers ? '55%' : '65%' }, empty && { display: 'none' }]}
+            style={[styles.card, wide ? { width: sidebar } : { width: '100%' }, { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : wide || keyboard || tall ? '100%' : `${share * 100}%` }, WEB && local.glide, empty && { display: 'none' }]}
           >
             {planWindow && (
               <ScrollView key="plan" style={local.plan} contentContainerStyle={styles.window}>
@@ -736,6 +798,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </View>
             )}
             {details && <View key="details" style={[!!about && styles.window, { flexShrink: 1 }]}>{details}</View>}
+            {!wide && !!openWindow && !keyboard && (
+              <Handle tall={tall} grows={grows} onTall={(to) => setTallWindow(to ? openWindow : '')} onSmaller={smaller} />
+            )}
           </View>
         </View>
         <View
@@ -828,6 +893,8 @@ const local = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 4 },
   field: { flex: 1, minWidth: 0, marginHorizontal: 4 },
   /** The field is only there while it is used, so it needs no ring around it. */
+  /** The browser moves the edge of the window, the phone does it by itself. */
+  glide: WEB ? ({ transitionProperty: 'max-height', transitionDuration: '180ms' } as object) : {},
   noRing: WEB ? ({ outlineStyle: 'none' } as object) : {},
   search: { width: '100%', height: CONTROL, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
   /** Shrinks last, because the page below can scroll. */

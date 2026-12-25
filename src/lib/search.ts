@@ -114,7 +114,7 @@ export const isSure = (hits: Hit[], text: string) =>
   hits.length === 1 || (hits.length > 0 && fit(text, hits[0].name) === 0 && hits.slice(1).every((h) => fit(text, h.name) > 0 || (!h.own && distance(h, hits[0]) < NEAR)));
 
 /** Works without a connection. */
-export function findOwn(text: string, saved: { places: Place[]; lists: PlaceList[]; routes: Route[]; hikes: Hike[] }): Hit[] {
+export function findOwn(text: string, saved: { places: Place[]; lists: PlaceList[]; routes: Pick<Route, 'id' | 'name' | 'distance'>[]; hikes: Hike[] }): Hit[] {
   const { places, lists, routes, hikes } = saved;
   const all: Hit[] = [
     ...places.map((p): Hit => {

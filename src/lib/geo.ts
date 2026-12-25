@@ -34,6 +34,58 @@ export function nearest(points: ({ lat: number; lng: number } | null)[], [lng, l
   return best;
 }
 
+type Spot = { lat: number; lng: number };
+/** Metres east and north of `from`. Good enough for what fits on a screen. */
+const flat = (from: Spot) => {
+  const east = 111195 * Math.cos(rad(from.lat));
+  return (p: Spot): [number, number] => [(p.lng - from.lng) * east, (p.lat - from.lat) * 111195];
+};
+/** From a point to the nearest spot of a straight leg. */
+function toLeg([x, y]: [number, number], [ax, ay]: [number, number], [bx, by]: [number, number]): number {
+  const [dx, dy] = [bx - ax, by - ay];
+  const long = dx * dx + dy * dy;
+  const t = long === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / long));
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+}
+
+/** The position in `lines` of the one a finger at this spot of the map means, or -1. */
+export function nearestLine(lines: Spot[][][], [lng, lat]: LngLat, zoom: number): number {
+  const at = flat({ lat, lng });
+  let best = -1;
+  let bestDistance = (FINGER * 78271.517 * Math.cos(rad(lat))) / 2 ** zoom;
+  lines.forEach((parts, i) => {
+    for (const part of parts) {
+      for (let k = 1; k < part.length; k++) {
+        const d = toLeg([0, 0], at(part[k - 1]), at(part[k]));
+        if (d < bestDistance) [best, bestDistance] = [i, d];
+      }
+    }
+  });
+  return best;
+}
+
+/** Leaves out points until the line would be off by more than so many metres. */
+export function simplify(points: Spot[], tolerance: number): Spot[] {
+  if (points.length < 3) return points;
+  const xy = points.map(flat(points[0]));
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[points.length - 1] = 1;
+  const legs: [number, number][] = [[0, points.length - 1]];
+  while (legs.length > 0) {
+    const [a, b] = legs.pop()!;
+    let far = a;
+    let most = tolerance;
+    for (let i = a + 1; i < b; i++) {
+      const d = toLeg(xy[i], xy[a], xy[b]);
+      if (d > most) [far, most] = [i, d];
+    }
+    if (far === a) continue;
+    keep[far] = 1;
+    legs.push([a, far], [far, b]);
+  }
+  return points.filter((_, i) => keep[i]).map(({ lat, lng }) => ({ lat, lng }));
+}
+
 /** Splits long legs so that heights can be read along the line, not only at its corners. */
 export function densify(pts: Pt[], maxSamples = 500, minStep = 30): Pt[] {
   const step = Math.max(minStep, pathLength(pts) / maxSamples);

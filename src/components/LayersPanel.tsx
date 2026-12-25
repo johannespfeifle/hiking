@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { store, useStore } from '../data';
 import { LANGUAGES, type Language } from '../lib/wikipedia';
 import { BASEMAPS, OVERLAYS, overlaySetting, toBasemap, type Basemap, type Overlay } from '../services/mapStyles';
+import { LINES, type LineSetting } from '../services/useSavedLines';
 import { showStops, useStopsSetting } from '../services/useStops';
 import { setWikipediaLanguage, showWikipedia, useWikipediaSetting } from '../services/useArticles';
 import { Text } from './Text';
@@ -14,9 +15,15 @@ const ARTICLES = { name: 'Wikipedia', about: 'History and sights. Tap a dot to r
 export function MapChips({ explain }: { explain?: boolean }) {
   const basemap = toBasemap(useStore((s) => s.getSetting('basemap')));
   const on = useStore((s) => (Object.keys(OVERLAYS) as Overlay[]).filter((key) => s.getSetting(overlaySetting(key)) === 'on'));
+  const lines = useStore((s) => (Object.keys(LINES) as LineSetting[]).filter((key) => s.getSetting(key) === 'on'));
   const stops = useStopsSetting();
   const wikipedia = useWikipediaSetting();
   const layers: { name: string; about: string; on: boolean; set: (on: boolean) => void }[] = [
+    ...(Object.keys(LINES) as LineSetting[]).map((key) => ({
+      ...LINES[key],
+      on: lines.includes(key),
+      set: (v: boolean) => store.setSetting(key, v ? 'on' : 'off'),
+    })),
     ...(Object.keys(OVERLAYS) as Overlay[]).map((key) => ({
       ...OVERLAYS[key],
       on: on.includes(key),
