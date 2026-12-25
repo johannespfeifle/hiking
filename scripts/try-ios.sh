@@ -129,8 +129,9 @@ if [ "$test" = look ]; then
   tap 'Satellite.*'
   tap Close
   picture look-02-satellite 8000
-  tap Settings 'OpenTopoMap.*'
-  tap 'OpenTopoMap.*'
+  tap Settings 'Hiking map'
+  tap 'Hiking map'
+  picture look-02-back 2000
   tap Close
   tap 'My position'
   picture look-03-located 6000
@@ -182,6 +183,8 @@ if [ "$test" = look ]; then
   picture look-16-opened 5000
   step "swipe: { from: { text: 'Taller window' }, direction: UP, duration: 300, optional: true }"
   picture look-16-tall 2000
+  tap 'Save Hiking map' 'Remove map'
+  picture look-16-saving 9000
   step "swipe: { from: { text: 'Lower window' }, direction: DOWN, duration: 300, optional: true }"
   picture look-16-lower 2000
   step "swipe: { from: { text: 'Taller window' }, direction: DOWN, duration: 300, optional: true }"

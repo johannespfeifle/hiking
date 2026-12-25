@@ -93,6 +93,33 @@ Places > Import from Google Maps reads the ZIP of Google Takeout ("Saved" and "M
 it. Starred places come with their location. Lists only hold links, whose codes are up to a few kilometres off, so the app
 looks up the name around that spot, if you agree. What it cannot find is listed and not saved.
 
+## Our own map
+
+"Hiking map" is the map at first. It looks like the Swiss national map, also outside of Switzerland: `src/lib/hikingMap.ts` draws it on the device
+from open vector data, so colors and line widths are ours. Roads are a quarter thinner than in the original, and rocks are grey.
+
+| Where | Contour lines | Rocks |
+| --- | --- | --- |
+| Switzerland and its border ranges | swisstopo | swisstopo, the original drawing |
+| Germany | basemap.de | our tiles (Alps) |
+| Austria | basemap.at, every 20 m from zoom 14 on | our tiles |
+| France | IGN from zoom 14 on, below that our tiles every 100 m (Alps) | our tiles |
+| Italy | our tiles, only in the Alps | our tiles |
+| Elsewhere | none, only shading | none |
+
+Everything else is OpenStreetMap from [OpenFreeMap](https://openfreemap.org), the shading comes from Terrain Tiles. OpenFreeMap leaves most
+houses and trails out below zoom 14, so at zoom 13 they come from swisstopo, basemap.de and, for trails in the other Alps, our tiles.
+
+- `public/map` holds letters and symbols. The web version brings them along, and the iPhone app loads them from there.
+- Our tiles for zoom 12 and 13 are 267 MB, so they have a repository of their own, `hiking-map`, with its own website. Without it, the map lacks contour
+  lines in Italy, rocks outside of Switzerland, and some trails at zoom 13.
+- `app.config.js` takes both addresses from the owner of the git remote. `MAP_FILES=https://…/map` and `MAP_TILES=https://…` set others.
+  Build with `npx expo export --clear` after a change, because Expo keeps the old addresses in its cache.
+- `scripts/map` makes these files, see `download.py`. Rocks are strokes along the upper edge of steep faces, more of them on the shaded side.
+- Heights for our tiles: TINITALY 1.1 (INGV, CC BY 4.0) in Italy, RGE ALTI (IGN) in France, Terrain Tiles elsewhere. Rocks and trails: Overture Maps.
+- OpenFreeMap allows saving up to 3,000 tiles at once. Its address without a date (`planet/latest`) has to stay, because a saved map
+  would be lost with the next weekly update otherwise.
+
 ## Public transport on the map
 
 Settings > Public transport shows stops with a symbol for trains, cable cars, boats, trams and buses. Trams and buses only appear
@@ -161,9 +188,9 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 
 | Service | Used for | Receives |
 | --- | --- | --- |
-| OpenTopoMap, swisstopo, basemap.at, basemap.de, IGN, OpenFreeMap, Waymarked Trails | Maps | The map area you look at |
+| OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles) | Maps | The map area you look at |
 | swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
-| Terrain Tiles on AWS | Heights | The map area of a route |
+| Terrain Tiles on AWS | Heights, shading of our own map | The map area of a route, or the one you look at |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
 | OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing, places from Google lists | The search text, or name and rough position |
@@ -171,7 +198,7 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 | geo.admin.ch | Closed trails, names of routes and hikes in Switzerland | The area around the route, the start and end of a route or hike |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
-Only swisstopo, basemap.at, basemap.de, Plan IGN and the sharp part of the satellite map can be saved for offline use, because of
+Only our own map, swisstopo, basemap.at, basemap.de, Plan IGN and the sharp part of the satellite map can be saved for offline use, because of
 their open licences.
 
 The satellite map shows the photos of the country in the middle of the map: Switzerland, Austria, South Tyrol and France. Outside of

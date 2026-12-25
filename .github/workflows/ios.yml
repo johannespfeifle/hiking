@@ -33,7 +33,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: app
-          key: ios-${{ inputs.mac }}-${{ hashFiles('package-lock.json', 'app.json', 'modules/**', '.github/workflows/ios.yml') }}
+          key: ios-${{ inputs.mac }}-${{ hashFiles('package-lock.json', 'app.json', 'app.config.js', 'modules/**', '.github/workflows/ios.yml') }}
       - name: Replace the JavaScript
         if: steps.earlier.outputs.cache-hit == 'true'
         run: |

@@ -2,23 +2,24 @@ import { OfflineManager } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 import { photoAreaOf } from '../lib/photos';
+import { HIKING_MAP_ZOOM } from '../lib/hikingMap';
 import { bestZoom, boxAround } from '../lib/tiles';
 import type { Pt } from '../lib/types';
-import { BASEMAPS, rasterStyle, type RasterMap } from './mapStyles';
+import { BASEMAPS, ownStyle, type OwnStyle } from './mapStyles';
 
 /** Loading maps at home over Wi-Fi saves the mobile radio, a large consumer in areas with poor signal. */
 export const canSaveMaps = true;
 
 const MIN_ZOOM = 8;
 const MAX_ZOOM = 16;
-/** Keeps downloads small for the public map services, about 100 MB at most. */
-const MAX_TILES = 4000;
+/** Keeps downloads small for the public map services, about 100 MB at most. OpenFreeMap asks for no more than 3000 at once. */
+const MAX_TILES = 3000;
 const MARGIN = 1000; // m
 
 export interface SavedMap {
   routeId: string;
   name: string;
-  map: RasterMap;
+  map: OwnStyle;
   /** From 0 to 100. */
   percent: number;
   bytes: number;
@@ -83,16 +84,16 @@ export function useSavedMaps(): SavedMap[] {
 }
 
 /** Saves the map along a route, one area for each day. */
-export async function saveMap(routeId: string, name: string, days: Pt[][], map: RasterMap) {
+export async function saveMap(routeId: string, name: string, days: Pt[][], map: OwnStyle) {
   if (!BASEMAPS[map].offline) throw new Error('This map may not be saved.');
   await load();
   await removeMap(routeId);
   const boxes = days.map((d) => boxAround(d, MARGIN));
-  const maxZoom = bestZoom(boxes, MIN_ZOOM, MAX_ZOOM, MAX_TILES);
+  const maxZoom = bestZoom(boxes, MIN_ZOOM, map === 'hiking' ? HIKING_MAP_ZOOM : MAX_ZOOM, MAX_TILES);
   const area = map === 'satellite' ? photoAreaOf(days.flat()) : null;
   const style = new File(Paths.document, `style-${[map, area].filter(Boolean).join('-')}.json`);
   style.create({ overwrite: true });
-  style.write(JSON.stringify(rasterStyle(map, true, area)));
+  style.write(JSON.stringify(ownStyle(map, true, area)));
   for (const bounds of boxes) {
     const pack = await OfflineManager.createPack(
       { mapStyle: style.uri, bounds, minZoom: MIN_ZOOM, maxZoom, metadata: { routeId, name, map } },

@@ -1,5 +1,7 @@
 import type { BackgroundLayerSpecification, RasterLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+import { hikingMap } from '../lib/hikingMap';
 import { photoAreaOf, type PhotoArea } from '../lib/photos';
+import { mapFiles, mapTiles } from './mapFiles';
 
 /** Dimming saves energy, since bright pixels cost the most on OLED screens. */
 const BRIGHTNESS = 0.65;
@@ -73,9 +75,16 @@ const COUNTRY: Record<PhotoArea, Photos> = {
 /** From this zoom on, the photos of the country are shown instead of the ones of the world. */
 const SHARP_ZOOM = 10;
 
-export type RasterMap = keyof typeof RASTER | 'satellite';
-export type Basemap = RasterMap | 'street';
+type RasterMap = keyof typeof RASTER | 'satellite';
+/** Maps with a style of ours. The others belong to a service and cannot be saved. */
+export type OwnStyle = RasterMap | 'hiking';
+export type Basemap = OwnStyle | 'street';
 export const BASEMAPS: Record<Basemap, Pick<Tiles, 'name' | 'about' | 'offline' | 'bounds'>> = {
+  hiking: {
+    name: 'Hiking map',
+    about: 'Our own map, drawn like the Swiss national map. Contour lines in Switzerland, Germany, Austria, France and the Italian Alps',
+    offline: true,
+  },
   ...RASTER,
   satellite: {
     name: 'Satellite', about: 'Photos from above. Sharp in Switzerland, Austria, South Tyrol and France, coarse elsewhere', offline: true,
@@ -83,14 +92,17 @@ export const BASEMAPS: Record<Basemap, Pick<Tiles, 'name' | 'about' | 'offline' 
   street: { name: 'Street map', about: 'Towns and roads, whole world', offline: false },
 };
 /** Maps that may be saved on the phone and cover all of these points. */
-export const mapsToSave = (points: { lat: number; lng: number }[]): RasterMap[] => [
+export const mapsToSave = (points: { lat: number; lng: number }[]): OwnStyle[] => [
+  'hiking',
   ...(Object.keys(RASTER) as (keyof typeof RASTER)[]).filter((key) => {
     const { offline, bounds: b }: Tiles = RASTER[key];
     return offline && (!b || points.every((p) => p.lng >= b[0] && p.lat >= b[1] && p.lng <= b[2] && p.lat <= b[3]));
   }),
   ...(photoAreaOf(points) ? (['satellite'] as const) : []),
 ];
-export const toBasemap = (v: string | null): Basemap => (v !== null && v in BASEMAPS ? (v as Basemap) : 'topo');
+/** Our own map needs its files. Who builds the app from the public code without them still gets a map. */
+const DEFAULT: Basemap = mapFiles ? 'hiking' : 'topo';
+export const toBasemap = (v: string | null): Basemap => (v !== null && v in BASEMAPS ? (v as Basemap) : DEFAULT);
 
 /** Off at first: a bright map is readable with less screen brightness, which saves more battery in daylight. */
 export const isDim = (setting: string | null) => setting === 'on';
@@ -124,7 +136,8 @@ function satelliteStyle(area: PhotoArea | null, dim: boolean): StyleSpecificatio
 }
 
 /** `area`: whose photos to show, if the map is made of photos. */
-export function rasterStyle(map: RasterMap, dim: boolean, area: PhotoArea | null): StyleSpecification {
+export function ownStyle(map: OwnStyle, dim: boolean, area: PhotoArea | null): StyleSpecification {
+  if (map === 'hiking') return hikingMap(mapFiles, mapTiles, dim ? BRIGHTNESS : 1);
   if (map === 'satellite') return satelliteStyle(area, dim);
   const { tiles, maxzoom, attribution, bounds }: Tiles = RASTER[map];
   return {
@@ -140,7 +153,7 @@ const styles = new Map<string, StyleSpecification | string>();
 export function mapStyle(basemap: Basemap, dim: boolean, area: PhotoArea | null): StyleSpecification | string {
   if (basemap === 'street') return `https://tiles.openfreemap.org/styles/${dim ? 'dark' : 'liberty'}`;
   const key = basemap === 'satellite' ? `${basemap}/${area}/${dim}` : `${basemap}/${dim}`;
-  if (!styles.has(key)) styles.set(key, rasterStyle(basemap, dim, area));
+  if (!styles.has(key)) styles.set(key, ownStyle(basemap, dim, area));
   return styles.get(key)!;
 }
 
