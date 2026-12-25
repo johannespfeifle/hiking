@@ -1,6 +1,6 @@
 import {
   AttributionControl, Map as GlMap, Marker as GlMarker, NavigationControl, setWorkerUrl, type LayerSpecification,
-  type LngLatBoundsLike, type StyleSpecification,
+  type LngLatBoundsLike, type PositionAnchor, type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
@@ -252,8 +252,9 @@ export function RasterSource({ id, children, ...source }: {
   return null;
 }
 
-export function Marker({ lngLat, onPress, children }: {
-  id?: string; lngLat: LngLat; onPress?: () => void; children: ReactElement;
+/** `anchor`: the side of the marker that is at the spot. It is only read at first, like `offset`. */
+export function Marker({ lngLat, anchor = 'center', offset = [0, 0], onPress, children }: {
+  id?: string; lngLat: LngLat; anchor?: PositionAnchor; offset?: [x: number, y: number]; onPress?: () => void; children: ReactElement;
 }) {
   const map = useContext(MapContext)!.map;
   const [element] = useState(() => document.createElement('div'));
@@ -280,7 +281,8 @@ export function Marker({ lngLat, onPress, children }: {
   }, [element]);
   useEffect(() => {
     if (marker.current) marker.current.setLngLat([lng, lat]);
-    else marker.current = new GlMarker({ element }).setLngLat([lng, lat]).addTo(map);
+    else marker.current = new GlMarker({ element, anchor, offset }).setLngLat([lng, lat]).addTo(map);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, element, lng, lat]);
   useEffect(
     () => () => {

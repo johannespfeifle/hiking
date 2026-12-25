@@ -82,7 +82,7 @@ export type Basemap = OwnStyle | 'street';
 export const BASEMAPS: Record<Basemap, Pick<Tiles, 'name' | 'about' | 'offline' | 'bounds'>> = {
   hiking: {
     name: 'Hiking map',
-    about: 'Our own map, drawn like the Swiss national map. Contour lines in Switzerland, Germany, Austria, France and the Italian Alps',
+    about: 'Our own map, drawn like the Swiss national map. Contour lines in Switzerland, Germany, Austria, France and Italy',
     offline: true,
   },
   ...RASTER,

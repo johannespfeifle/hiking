@@ -2,7 +2,7 @@ import { router, usePathname, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderHandlers } from 'react-native';
 import { Text } from './Text';
-import { setMap } from '../services/mapState';
+import { getMap, setMap } from '../services/mapState';
 import { colors, CONTROL, Icon, styles, type IconName } from './ui';
 
 const WEB = Platform.OS === 'web';
@@ -47,7 +47,7 @@ export function PageHeader({ options, back, navigation }: {
   const close = () => {
     closePages();
     // What the page was about also leaves the map. To keep it there, make the page small.
-    if (path.startsWith('/place/')) setMap({ selectedPlace: null });
+    if (path === `/place/${getMap().selectedPlace}`) setMap({ selectedPlace: null });
     else if (path.startsWith('/route/') || path.startsWith('/hike/')) setMap({ shown: null });
   };
   return (

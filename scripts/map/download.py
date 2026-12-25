@@ -89,13 +89,13 @@ def overture():
 
 def italy():
     page = urllib.request.urlopen(TINITALY).read().decode()
-    # The names hold the lower left corner in UTM zone 32: north / 10 km, then east / 10 km.
-    squares = sorted(set(re.findall(r'w(\d{5})_s10', page)))
+    # The names hold the lower left corner in UTM zone 32: north / 10 km, then east / 10 km without its hundreds. From 1050 km on, they begin with e.
+    squares = sorted(set(re.findall(r'([we]\d{5})_s10', page)))
 
     def load(n):
-        if os.path.exists(f'tif/w{n}_s10.tif'):
+        if os.path.exists(f'tif/{n}_s10.tif'):
             return
-        with urllib.request.urlopen(f'{TINITALY}w{n}_s10/w{n}_s10.zip') as answer, open(f'tif/{n}.zip', 'wb') as file:
+        with urllib.request.urlopen(f'{TINITALY}{n}_s10/{n}_s10.zip') as answer, open(f'tif/{n}.zip', 'wb') as file:
             while part := answer.read(1 << 22):
                 file.write(part)
         with zipfile.ZipFile(f'tif/{n}.zip') as z:
@@ -103,7 +103,7 @@ def italy():
             with z.open(name) as a, open(f'tif/{n}.part', 'wb') as b:
                 while part := a.read(1 << 22):
                     b.write(part)
-        os.replace(f'tif/{n}.part', f'tif/w{n}_s10.tif')
+        os.replace(f'tif/{n}.part', f'tif/{n}_s10.tif')
         os.remove(f'tif/{n}.zip')
 
     with concurrent.futures.ThreadPoolExecutor(4) as pool:

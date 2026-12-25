@@ -50,6 +50,19 @@ export function middleFor([lng, lat]: [number, number], zoom: number, [x, y]: [n
   return [lngAt(worldX(lng) - x / size), latAt(worldY(lat) - y / size)];
 }
 
+/** Which side of a name is at its place: `top` hangs below it, `bottom-left` starts above it and goes to the right. */
+export type NameSide = `${'top' | 'bottom'}${'' | '-left' | '-right'}`;
+const NAME = { width: 270, height: 80 }; // the largest name, in screen points
+
+/** Keeps the name of a tapped place on the screen, if the place is close to an edge. `top` is what the clock covers. */
+export function nameSide([lng, lat]: [number, number], view: { center: number[]; zoom: number }, screen: { width: number; height: number; top: number }): NameSide {
+  const size = 512 * 2 ** view.zoom;
+  const x = screen.width / 2 + (worldX(lng) - worldX(view.center[0])) * size;
+  const y = screen.height / 2 + (worldY(lat) - worldY(view.center[1])) * size;
+  const across = x < NAME.width / 2 ? '-left' : x > screen.width - NAME.width / 2 ? '-right' : '';
+  return `${y < screen.top + NAME.height ? 'top' : 'bottom'}${across}`;
+}
+
 export function squareBox(square: string, zoom: number): Box {
   const [x, y] = square.split('/').map(Number);
   const lng = (at: number) => lngAt(at / 2 ** zoom);

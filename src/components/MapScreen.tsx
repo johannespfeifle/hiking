@@ -17,14 +17,14 @@ import { RecordBanner, RecordScreen } from './RecordPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
-import { attempt, Button, colors, CONTROL, groundColors, styles } from './ui';
+import { attempt, Button, colors, Icon, CONTROL, groundColors, styles } from './ui';
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
 import { bounds, nearest, nearestLine, segments } from '../lib/geo';
 import { NAMES } from '../lib/hikingMap';
 import { photoArea } from '../lib/photos';
-import { MANY_PINS, middleFor, pinsNear, type Box } from '../lib/tiles';
+import { MANY_PINS, middleFor, nameSide, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
 import type { Pt } from '../lib/types';
 import { groundParts, wayLengths } from '../lib/ways';
@@ -162,7 +162,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   );
   /** The next position after a tap on "follow" also zooms in. */
   const zoomIn = useRef(false);
-  const { plan, shown, selectedPlace, moving, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
+  const { plan, shown, selectedPlace, nameSide: side, moving, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
   useDraft(plan);
   const keyboard = useKeyboard();
   const [mapReady, setMapReady] = useState(false);
@@ -302,11 +302,14 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     const padding = wide
       ? { top, bottom: 70, left: sidebar + 40, right: 60 }
       : { top, bottom: Math.min(height - top - 90, Math.max(getMap().plan ? height * 0.5 : 170, window)), left: 40, right: 60 };
-    if (!WEB && Math.max(box[2] - box[0], box[3] - box[1]) < TINY) {
+    const spot = box[0] === box[2] && box[1] === box[3];
+    if (spot || (!WEB && Math.max(box[2] - box[0], box[3] - box[1]) < TINY)) {
       // The phone would zoom in to a hike of a few metres until nothing is left to see. The web version knows a limit.
-      const zoom = box[0] === box[2] && box[1] === box[3] ? 14 : 16;
-      const off: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
-      camera.current?.jumpTo({ center: middleFor([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], zoom, off), zoom });
+      // Going from one place to the next keeps the zoom, unless the map is far away.
+      const zoom = !spot ? 16 : lastView && lastView.zoom >= 11 ? lastView.zoom : 14;
+      const offset: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
+      const center: LngLat = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+      camera.current?.jumpTo(WEB ? { center, zoom, ...{ offset } } : { center: middleFor(center, zoom, offset), zoom });
     } else camera.current?.fitBounds(box, { padding, duration: 0 });
   }, [wide, sidebar, height, insets.top, bottom]);
   useEffect(() => {
@@ -321,7 +324,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     clearTimeout(settle.current);
     settle.current = setTimeout(() => {
       const last = fitted.current;
-      if (last && !wide && last.covered !== covered.current && getMap().shown && !getMap().follow) fitMap(last.points);
+      if (last && !wide && last.covered !== covered.current && (getMap().shown || getMap().selectedPlace) && !getMap().follow) fitMap(last.points);
     }, 120);
   };
 
@@ -385,7 +388,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
 
   const tapPlan = (at: LngLat) => {
     const current = getMap().plan;
-    if (current) setMap({ plan: { ...current, ...tap(current, at, lastView?.zoom ?? 14) } });
+    if (current) setMap({ plan: { ...current, ...tap(current, at, lastView?.zoom ?? 14) }, selectedPlace: null });
   };
   /** Makes room for a place or spot that was clicked. Returns false if it has to wait. */
   const leavePage = () => {
@@ -421,7 +424,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     }
     if (current) return tapPlan([lng, lat]);
     const line = saved[nearestLine(saved.map((l) => l.parts), [lng, lat], zoom)];
-    // Nothing closes by a tap next to it.
+    // No window closes by a tap next to it, only the name of a place goes.
+    if (!line && getMap().selectedPlace) setMap({ selectedPlace: null });
     if (!line || !leavePage()) return;
     fitted.current = null;
     closeWindows();
@@ -544,18 +548,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         <Button title="Save place" kind="primary" onPress={saveCandidate} />
       </SmallWindow>
     );
-  } else if (place) {
-    const open = () => router.push(`/place/${place.id}`);
-    chosenItem = (
-      <SmallWindow
-        title={`${lists.find((l) => l.id === place.listId)?.emoji ?? ''} ${place.name}`.trim()}
-        detail={[place.rough ? 'Only roughly here' : '', place.note].filter(Boolean).join(' · ')}
-        onPress={open}
-        onClose={() => setMap({ selectedPlace: null })}
-      >
-        <Larger onPress={open} />
-      </SmallWindow>
-    );
   } else if (shown && shownItem && !(hike && guided === shown.id)) {
     const open = () => router.push(`/${shown.type}/${shown.id}`);
     chosenItem = (
@@ -676,12 +668,14 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             lngLat={[p.lng, p.lat]}
             onPress={() => {
               if (putPlace([p.lng, p.lat])) return;
+              const again = getMap().selectedPlace === p.id;
               // While planning, a tap on a place adds it to the route.
               if (getMap().plan) tapPlan([p.lng, p.lat]);
-              else if (leavePage()) {
-                setLayersOpen(false);
-                setMap({ selectedPlace: p.id, candidate: null });
-              }
+              // Only its name shows. All windows stay as they are.
+              setMap(again ? { selectedPlace: null } : {
+                selectedPlace: p.id,
+                nameSide: lastView ? nameSide([p.lng, p.lat], lastView, { width, height, top: insets.top }) : 'bottom',
+              });
             }}
           >
             <View
@@ -693,6 +687,24 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           </Marker>
         );
       })}
+      {place && (
+        <Marker
+          key={`name-${place.id}-${side}`}
+          id="name"
+          lngLat={[place.lng, place.lat]}
+          anchor={side}
+          offset={[side.endsWith('left') ? -20 : side.endsWith('right') ? 20 : 0, side.startsWith('top') ? 20 : -20]}
+          onPress={() => path !== `/place/${place.id}` && router.push(`/place/${place.id}`)}
+        >
+          <View accessibilityRole="button" accessibilityLabel={`Open ${place.name}`} style={[styles.card, local.name]}>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.rowTitle} numberOfLines={2}>{place.name}</Text>
+              {!!place.rough && <Text style={styles.small}>Only roughly here</Text>}
+            </View>
+            <Icon name="chevron-forward" size={16} color={colors.muted} />
+          </View>
+        </Marker>
+      )}
       {nights.map((at, i) => (
         <Marker key={`night-${i}`} id={`night-${i}`} lngLat={at} onPress={() => tapPlan(at)}>
           <View accessibilityLabel={`End of day ${i + 1}`} style={local.night}>
@@ -747,6 +759,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
   const [tallWindow, setTallWindow] = useState('');
   if (tallWindow && tallWindow !== openWindow) setTallWindow('');
+  // A place chosen in a tall list is somewhere below it.
+  if (tallWindow && focus && selectedPlace && !wide) setTallWindow('');
   const tall = !!tallWindow;
   const upper = useRef(0);
   const makeTall = (to: boolean) => setTallWindow(to ? openWindow : '');
@@ -758,7 +772,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const smaller = () => {
     const [, type, id] = path.match(/^\/(route|hike|place)\/([^/]+)$/) ?? [];
     if (pagesShown) {
-      if (type === 'place' && id !== 'new') setMap({ selectedPlace: id, candidate: null });
+      if (type === 'place' && id !== 'new') setMap({ selectedPlace: id });
       else if (type === 'route' || type === 'hike') setMap({ shown: { type, id }, selectedPlace: null, candidate: null, focus: fitted.current?.points ?? null });
       closePages();
     } else if (layers) setLayersOpen(false);
@@ -806,7 +820,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             onHeight={(h) => {
               covered.current = h;
               // The page of the hike, or the line that is left of it.
-              if (!tall && (!openWindow || /^\/(route|hike)\//.test(openWindow))) refit();
+              if (!tall && (!openWindow || getMap().selectedPlace || /^\/(route|hike)\//.test(openWindow))) refit();
             }}
             style={[
               styles.card,
@@ -937,6 +951,8 @@ const local = StyleSheet.create({
   below: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   hint: { alignSelf: 'flex-start', backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
   /** Larger than the icon, so that it is easy to hit. */
+  /** The name of a place, above its symbol. */
+  name: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 260, borderRadius: 14, paddingLeft: 12, paddingRight: 8, paddingVertical: 6 },
   pin: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   me: { width: 20, height: 20, borderRadius: 10, borderWidth: 3, borderColor: '#fff', backgroundColor: '#1a73e8' },
   night: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#000', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },

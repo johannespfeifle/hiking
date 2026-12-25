@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { PlanPoints } from '../lib/days';
 import type { MapStop } from '../lib/stops';
+import type { NameSide } from '../lib/tiles';
 import type { Article } from '../lib/wikipedia';
 
 /** What the map currently shows. Lives outside React so that other screens can set it. */
@@ -8,6 +9,8 @@ export interface MapState {
   plan: ({ routeId: string | null } & PlanPoints) | null;
   shown: { type: 'route' | 'hike'; id: string } | null;
   selectedPlace: string | null;
+  /** Where its name is. Above it, unless it was tapped near an edge of the screen. */
+  nameSide: NameSide;
   /** A saved place that gets a new spot with the next tap on the map. */
   moving: string | null;
   /** A long-pressed or searched spot, one from Wikipedia, or a stop, that is not saved yet. */
@@ -26,6 +29,7 @@ let state: MapState = {
   plan: null,
   shown: null,
   selectedPlace: null,
+  nameSide: 'bottom',
   moving: null,
   candidate: null,
   follow: false,
@@ -36,7 +40,7 @@ let state: MapState = {
 const listeners = new Set<() => void>();
 
 export function setMap(patch: Partial<MapState>) {
-  state = { ...state, ...patch };
+  state = { ...state, ...(patch.selectedPlace && { nameSide: 'bottom' }), ...patch };
   if (patch.plan || patch.shown || patch.candidate || patch.selectedPlace) state = { ...state, moving: null };
   // Whoever moves the camera or chooses something on the map wants to see it.
   if (patch.plan || patch.candidate || patch.selectedPlace || patch.focus) state = { ...state, mapWhileRecording: true };

@@ -4,6 +4,8 @@ import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync, Cryp
  * Passes one short message each way between two devices that know the same word, so that they can find each other. It goes through
  * ntfy.sh, a free service for short messages without an account. The service sees neither the word nor what the messages say: they are
  * encrypted with a key made from the word, and so is the name of the topic. What is synced never goes this way.
+ *
+ * ntfy.sh takes no messages from pages of other websites (403 "blocked"), so a browser can only listen. The iPhone app can do both.
  */
 const HOST = 'ntfy.sh';
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -27,13 +29,21 @@ export async function openMailbox(word: string): Promise<Mailbox> {
   let socket: WebSocket | undefined;
   return {
     async post(text) {
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), 10_000);
-      try {
-        const res = await fetch(`https://${HOST}/${topic}`, { method: 'POST', body: await seal(text), signal: abort.signal });
-        if (!res.ok) throw new Error(`${HOST} did not answer (${res.status}).`);
-      } finally {
-        clearTimeout(timer);
+      const body = await seal(text);
+      // A phone that just joined the Wi-Fi often fails at first.
+      for (let left = 2; ; left--) {
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), 5000);
+        try {
+          const res = await fetch(`https://${HOST}/${topic}`, { method: 'POST', body, signal: abort.signal });
+          if (res.ok) return;
+          throw new Error(`${HOST} did not take the message (${res.status}).`);
+        } catch (e) {
+          if (left === 0 || closed) throw e;
+        } finally {
+          clearTimeout(timer);
+        }
+        await pause(1000);
       }
     },
     async next(fits, patience) {

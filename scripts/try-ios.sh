@@ -182,12 +182,11 @@ if [ "$test" = look ]; then
   tap 'Start walking'
   tap Allow
   picture look-08-walking 6000
-  tap Recording Pause
-  picture look-09-recording
-  swipe UP Pause # Starts on a button, which must not count as a tap.
-  picture look-10-numbers
+  tap 'Show the recording' Finish # The banner. The circle does the same.
+  picture look-09-numbers
   swipe DOWN
   picture look-11-map-again 5000
+  tap Recording Finish
   tap Finish Cancel
   picture look-12-finish
   step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
@@ -201,7 +200,7 @@ if [ "$test" = look ]; then
   step "tapOn: { text: '[0-9]{8}_.*', index: 1, optional: true }" # The first one is the title.
   picture look-13-keyboard 5000
   tap Close
-  tap Places 'Been there'
+  tap Places 'Been there.*'
   picture look-14-places
   swipe UP
   picture look-14-places-tall
@@ -248,6 +247,16 @@ if [ "$test" = look ]; then
   picture look-17-search 5000
   step 'pressKey: Enter'
   picture look-18-found 8000
+  tap 'Save place' Note
+  tap Save
+  picture look-20-place 5000
+  tap Places 'Been there.*'
+  tap 'Faulhorn.*' # The row, which moves the map. The window stays.
+  picture look-21-place-in-list 5000
+  tap 'Favourites, [0-9]+' # Folds the list.
+  picture look-22-folded 2000
+  tap Close
+  picture look-23-name 3000
   # A real phone keeps measuring while it lies still. The simulator does not, so it moves by a metre now and then.
   (while true; do for lat in 46.65001 46.65000; do xcrun simctl location "$phone" set "$lat,8.0500"; sleep 8; done; done) > /dev/null 2>&1 &
   still=$!

@@ -73,8 +73,8 @@ const SWISS: Box = [5.9, 45.7, 10.6, 47.9];
 const GERMANY: Box = [5.8, 47.2, 15.1, 55.1];
 const AUSTRIA: Box = [9.4, 46.3, 17.2, 49.1];
 const FRANCE: Box = [-5.3, 41.2, 9.7, 51.2];
-/** The squares of scripts/map/tiles.py. */
-const ALPS: Box = [5.6, 43.7, 16.6, 48];
+/** The squares of scripts/map/tiles.py: the Alps and all of Italy. */
+const OURS: Box = [5.6, 35.3, 18.7, 48];
 
 const BKG = 'https://sgx.geodatenzentrum.de/gdz_basemapde_vektor/tiles/v2';
 const vector = (tiles: string, minzoom: number, maxzoom: number, bounds: Box, attribution: string): SourceSpecification => ({
@@ -98,7 +98,7 @@ const sources = (tiles: string): Record<string, SourceSpecification> => ({
   germanHeights: vector(`${BKG}/bm_web_hl_de_3857/{z}/{x}/{y}.pbf`, 12, 14, GERMANY, '© basemap.de / BKG'),
   austrianHeights: vector('https://mapsneu.wien.gv.at/basemapv/bmapvhl/3857/tile/{z}/{y}/{x}.pbf', 12, 14, AUSTRIA, '© basemap.at'),
   frenchHeights: vector('https://data.geopf.fr/tms/1.0.0/ISOHYPSE/{z}/{x}/{y}.pbf', 14, 14, FRANCE, '© IGN'),
-  ...(tiles && { alps: vector(`${tiles}/{z}/{x}/{y}.pbf`, 12, 13, ALPS, 'TINITALY / INGV') }),
+  ...(tiles && { alps: vector(`${tiles}/{z}/{x}/{y}.pbf`, 12, 13, OURS, 'TINITALY / INGV') }),
 });
 /**
  * An invisible layer in every style of ours, right below all names. What is drawn on the map goes below it, so that names stay readable.

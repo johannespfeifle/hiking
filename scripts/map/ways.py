@@ -13,7 +13,7 @@ BL = open('blocks.txt').read().split()
 near = shapely.union_all(
     [shapely.box(*(v * 8 - 0.1 for v in q), *(v * 8 + 8.1 for v in q)) for q in (tuple(map(int, b.split('/'))) for b in BL)]
 )
-skip = shapely.union(t.B['CH'], t.B['DE'])
+skip = shapely.union_all([t.B[c] for c in ('CH', 'DE') if c in t.B])
 shapely.prepare(skip)
 shapely.prepare(near)
 G = []

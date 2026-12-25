@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
 import { Smaller } from '../../components/Menu';
 import { Page } from '../../components/Page';
@@ -26,6 +26,11 @@ export default function PlaceScreen() {
       : store.getPlace(params.id),
   );
   const lists = useStore((s) => s.lists());
+  // Shows where it is, but leaves the map to the person during a recording.
+  useEffect(() => {
+    const at = !isNew && !store.activeHike() && store.getPlace(params.id);
+    if (at) setMap({ selectedPlace: params.id, focus: [at] });
+  }, [params.id, isNew]);
   const photos = useStore((s) => (isNew ? [] : s.photos(params.id)), params.id);
   const [name, setName] = useState(place?.name ?? '');
   const [note, setNote] = useState(place?.note ?? '');

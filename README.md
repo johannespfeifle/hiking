@@ -50,8 +50,12 @@ The map always fills the window. At its top right are a north arrow, which turns
 follows your location. The menu floats at the bottom left in one line: settings, places, hikes, plan and the search. What you
 choose opens in a window that is only as tall as its content, and a second click closes it again. Maps and layers are in
 Settings. All windows look the same: an x in the top right corner closes them, and two arrows make what is on the map small: a
-plan, a route, a hike or a place is then one line above the menu, and the map is free. A tap on that line makes it large again.
-Closing a route, a hike or a place also takes it off the map.
+plan, a route or a hike is then one line above the menu, and the map is free. A tap on that line makes it large again.
+Closing a route or a hike also takes it off the map.
+
+A tap on a place in the list moves the map there and shows its name above its symbol, while the list stays open. The arrow of the row opens its page. A tap
+on a place on the map also only shows the name, and leaves all windows as they are. A tap on the name opens the page, a second tap on
+the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
 
 A window covers at most two thirds of the height at first. In the web version, the button with an arrow on top of every window makes
 it as tall as the screen, and lower again. On the phone, there are only gestures for that: the window follows your finger, wherever in
@@ -113,14 +117,14 @@ shown and below zoom 6 no roads, because the data only has loose pieces of them 
 | Germany | basemap.de | our tiles (Alps) |
 | Austria | basemap.at, every 20 m from zoom 14 on | our tiles |
 | France | IGN from zoom 14 on, below that our tiles every 100 m (Alps) | our tiles |
-| Italy | our tiles, only in the Alps | our tiles |
+| Italy | our tiles | our tiles |
 | Elsewhere | none, only shading | none |
 
 Everything else is OpenStreetMap from [OpenFreeMap](https://openfreemap.org), the shading comes from Terrain Tiles. OpenFreeMap leaves most
-houses and trails out below zoom 14, so at zoom 13 they come from swisstopo, basemap.de and, for trails in the other Alps, our tiles.
+houses and trails out below zoom 14, so at zoom 13 they come from swisstopo, basemap.de and, for trails in the rest of the Alps and in Italy, our tiles.
 
 - `public/map` holds letters and symbols. The web version brings them along, and the iPhone app loads them from there.
-- Our tiles for zoom 12 and 13 are 267 MB, so they have a repository of their own, `hiking-map`, with its own website. Without it, the map lacks contour
+- Our tiles for zoom 12 and 13 are 443 MB, so they have a repository of their own, `hiking-map`, with its own website. Without it, the map lacks contour
   lines in Italy, rocks outside of Switzerland, and some trails at zoom 13.
 - `app.config.js` takes both addresses from the owner of the git remote. `MAP_FILES=https://…/map` and `MAP_TILES=https://…` set others.
   Build with `npx expo export --clear` after a change, because Expo keeps the old addresses in its cache.
@@ -166,7 +170,9 @@ Settings > Sync on both devices, in the same Wi-Fi or on the hotspot of the phon
 letters. Then the devices connect directly over WebRTC, encrypted. Entries merge by last change, deletions included.
 
 To connect, each device needs the network addresses and the key fingerprint of the other. They go through ntfy.sh, a free service for short
-messages, encrypted with a key made from the code (`src/services/relay.ts`). Without internet, the second device shows a code too, and the first scans it.
+messages, encrypted with a key made from the code (`src/services/relay.ts`). That service takes no messages from
+other websites, so a browser only listens: show the code in the browser and scan it with the phone. Without internet, or if a browser scans,
+the second device shows a code too, and the first scans it.
 
 ## Navigation
 

@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { getRandomBytes } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -15,8 +16,8 @@ import { openMailbox, type Mailbox } from '../services/relay';
 
 type Step =
   | { name: 'choose' | 'enter' | 'busy' }
-  /** This device began: shows its code and waits for the answer. `word` is what the code starts with. */
-  | { name: 'show'; code: string; word: string }
+  /** This device began: shows its code and waits for the answer. `word` is what the code starts with, and enough if the rest was sent. */
+  | { name: 'show'; code: string; word: string; sent: boolean }
   /** Without internet, the answer comes as a second code. */
   | { name: 'scan-answer' }
   /** This device has the code of the other one. `answer` is shown if the internet cannot bring it there. */
@@ -90,13 +91,17 @@ export default function Sync() {
       if (!open.current) return l.close();
       syncWhenConnected(l);
       const word = makeWord(getRandomBytes(WORD));
-      setStep({ name: 'show', code: joinCode(word, l.code), word });
+      setStep({ name: 'show', code: joinCode(word, l.code), word, sent: false });
       // Without internet this fails, and the answer has to be scanned.
       void (async () => {
         const box = await openMailbox(word);
         if (current.current !== l) return;
         mailbox.current = box;
-        await box.post(l.code);
+        // A browser cannot send, but listen.
+        box.post(l.code).then(
+          () => setStep((s) => (s.name === 'show' && s.word === word ? { ...s, sent: true } : s)),
+          (e) => console.warn('The code has to be scanned:', e),
+        );
         const answer = await box.next(isAnswer, PATIENCE);
         if (current.current !== l) return;
         setStep({ name: 'busy' });
@@ -147,6 +152,7 @@ export default function Sync() {
       setTimeout(() => (handling.current = false), 1500);
     });
   };
+  const copy = (code: string) => attempt('Could not copy', () => Clipboard.setStringAsync(code));
   const restart = () => {
     drop();
     setTyped('');
@@ -161,14 +167,17 @@ export default function Sync() {
             Copies places, routes, hikes and photos directly from device to device, in both directions. If the same entry was changed on both, the
             newer version stays.
           </Text>
-          <Text style={styles.text}>Connect both devices to the same Wi-Fi and open this screen on both. One shows a code, the other scans or types it.</Text>
+          <Text style={styles.text}>
+            Connect both devices to the same Wi-Fi and open this screen on both. One shows a code, the other scans it. If one of them is a browser, show the
+            code there and scan it with the phone.
+          </Text>
           <View style={styles.buttons}>
             <Button title="Show a code" kind="primary" onPress={() => begin()} />
             <Button title="Scan or type a code" onPress={() => setStep({ name: 'enter' })} />
           </View>
           <Text style={styles.small}>
             The devices find each other through ntfy.sh, a free service that passes on their network addresses, encrypted. Everything else goes directly from
-            device to device, encrypted too. Without internet it works with two codes.
+            device to device, encrypted too. It takes a second code, back from the other device, without internet or if a browser does the scanning.
           </Text>
         </>
       )}
@@ -176,11 +185,16 @@ export default function Sync() {
         <>
           <Text style={styles.heading}>Scan this with the other device</Text>
           <QrCode text={step.code} />
-          <Text style={styles.text}>Or type this there:</Text>
-          <Text style={[styles.heading, { textAlign: 'center' }]} selectable accessibilityLabel={[...step.word].join(' ')}>{showWord(step.word)}</Text>
-          <Text style={styles.small}>Then it starts by itself. Does the other device show a code as well? Then it has no internet, so scan that one here.</Text>
+          {step.sent && (
+            <>
+              <Text style={styles.text}>Or type this there:</Text>
+              <Text style={[styles.heading, { textAlign: 'center' }]} selectable accessibilityLabel={[...step.word].join(' ')}>{showWord(step.word)}</Text>
+            </>
+          )}
+          <Text style={styles.small}>Then it starts by itself. If the other device shows a code as well, scan that one here.</Text>
           <View style={styles.buttons}>
             <Button title="Scan its code" onPress={() => setStep({ name: 'scan-answer' })} />
+            <Button title="Copy the code" onPress={() => copy(step.code)} />
           </View>
         </>
       )}
@@ -188,6 +202,10 @@ export default function Sync() {
         <>
           <Text style={styles.heading}>Scan the code the other device shows</Text>
           <QrScanner onCode={takeCode} />
+          <Field label="Or paste it" value={typed} onChangeText={setTyped} autoCapitalize="none" autoCorrect={false} />
+          <View style={styles.buttons}>
+            <Button title="Connect" kind="primary" disabled={!typed.trim()} onPress={() => takeCode(typed.trim())} />
+          </View>
         </>
       )}
       {step.name === 'enter' && (
@@ -212,8 +230,11 @@ export default function Sync() {
           <Text style={styles.heading}>{step.late ? 'Show this to the other device' : 'Connecting…'}</Text>
           {step.late && (
             <>
-              <Text style={styles.text}>The other device did not answer over the internet. Tap &quot;Scan its code&quot; there.</Text>
+              <Text style={styles.text}>It still needs the code of this one. Tap &quot;Scan its code&quot; there.</Text>
               <QrCode text={step.answer} />
+              <View style={styles.buttons}>
+                <Button title="Copy the code" onPress={() => copy(step.answer)} />
+              </View>
             </>
           )}
         </>
