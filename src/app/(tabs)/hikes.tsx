@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { attempt, Button, Empty, Row, Stats, styles, Tabs } from '../../components/ui';
-import { useStore } from '../../data';
+import { attempt, Button, Empty, Row, Stats, styles, Tabs, Toggle } from '../../components/ui';
+import { store, useStore } from '../../data';
 import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
 import { importGpx } from '../../services/files';
 import { canRecord } from '../../services/recording';
 import { useFit } from '../../services/useFit';
+import { useLineSetting } from '../../services/useSavedLines';
 
 const TABS = { planned: 'Planned', walked: 'Walked' };
 
@@ -18,13 +19,16 @@ const importFile = () =>
 
 export default function Hikes() {
   const [tab, setTab] = useState<keyof typeof TABS>('planned');
+  const lines = tab === 'planned' ? 'plannedOnMap' : 'walkedOnMap';
+  const onMap = useLineSetting(lines);
   const [tabsHeight, setTabsHeight] = useState(0);
   return (
     <View style={styles.screen}>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 6 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
+      <View style={{ paddingHorizontal: 16, paddingBottom: 6, gap: 6 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
         <Tabs titles={TABS} open={tab} onOpen={setTab}>
           {tab === 'planned' && <Button title="Import GPX" onPress={importFile} />}
         </Tabs>
+        <Toggle label="Show all on the map" value={onMap} onChange={(on) => store.setSetting(lines, on ? 'on' : 'off')} />
       </View>
       {tab === 'planned' ? <Planned rest={tabsHeight} /> : <Walked rest={tabsHeight} />}
     </View>

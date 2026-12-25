@@ -9,10 +9,11 @@ export interface SavedLine {
 }
 
 export const LINES = {
-  plannedOnMap: { type: 'route', name: 'Planned hikes', about: 'All hikes you planned. Tap one on the map to see more.' },
-  walkedOnMap: { type: 'hike', name: 'Walked hikes', about: 'All hikes you recorded. Tap one on the map to see more.' },
+  plannedOnMap: { type: 'route', atFirst: 'on', name: 'Planned hikes', about: 'All hikes you planned. Tap one on the map to see more.' },
+  walkedOnMap: { type: 'hike', atFirst: 'off', name: 'Walked hikes', about: 'All hikes you recorded. Tap one on the map to see more.' },
 } as const;
 export type LineSetting = keyof typeof LINES;
+export const useLineSetting = (key: LineSetting) => (useStore((s) => s.getSetting(key), key) ?? LINES[key].atFirst) === 'on';
 
 /** Nobody sees a difference of a few metres next to so many other lines, and the map has much less to draw. */
 const DETAIL = 4; // m
@@ -27,8 +28,8 @@ const read = (type: SavedLine['type'], id: string) => {
 
 /** The planned and the walked hikes that are always on the map, if the person wants that. */
 export function useSavedLines(): SavedLine[] {
-  const planned = useStore((s) => s.getSetting('plannedOnMap')) === 'on';
-  const walked = useStore((s) => s.getSetting('walkedOnMap')) === 'on';
+  const planned = useLineSetting('plannedOnMap');
+  const walked = useLineSetting('walkedOnMap');
   const wanted = useStore(
     (s) => [
       ...(planned ? s.changeTimes('routes').map((r) => `route/${r.id}/${r.updatedAt}`) : []),

@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Image, Linking, ScrollView, View } from 'react-native';
+import { Image, Linking, View } from 'react-native';
 import { articleUrl, type Article, type Summary } from '../lib/wikipedia';
 import { loadSummary } from '../services/useArticles';
+import { useSheet } from '../services/useSheet';
 import { WindowTitle } from './Menu';
+import { SheetScroll } from './Sheet';
 import { Text } from './Text';
 import { attempt, Button, colors, styles } from './ui';
 
@@ -19,16 +21,17 @@ export function ArticlePanel({ article, onClose, children }: { article: Article;
       cancelled = true;
     };
   }, [article]);
+  const { tall } = useSheet();
   const { summary, problem } = result?.for === article ? result : {};
 
   return (
     <>
       <WindowTitle title={article.title} onClose={onClose} />
       {!!summary?.about && <Text style={styles.small}>{summary.about}</Text>}
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <ScrollView style={{ flex: 1, maxHeight: 110 }}>
+      <View style={[{ flexDirection: 'row', gap: 12 }, tall && { flex: 1 }]}>
+        <SheetScroll style={[{ flex: 1 }, !tall && { maxHeight: 110 }]}>
           <Text style={styles.text}>{summary ? summary.text || 'This article has no introduction.' : (problem ?? 'Loading…')}</Text>
-        </ScrollView>
+        </SheetScroll>
         {summary?.image && (
           <Image source={{ uri: summary.image }} style={{ width: 88, height: 88, borderRadius: 8, backgroundColor: colors.line }} />
         )}

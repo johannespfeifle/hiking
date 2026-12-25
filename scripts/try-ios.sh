@@ -37,6 +37,13 @@ tap() {
     step "tapOn: { text: '$1', optional: true }"
   fi
 }
+# swipe UP|DOWN [text]: starts at this text, or in the middle of the window.
+swipe() {
+  local where="start: '50%,78%', end: '50%,48%'"
+  [ "$1" = DOWN ] && where="start: '50%,50%', end: '50%,84%'"
+  [ $# -gt 1 ] && where="from: { text: '$2' }, direction: $1"
+  step "swipe: { $where, duration: 250, optional: true }"
+}
 picture() { step "waitForAnimationToEnd: { timeout: ${2:-1500} }"; step "takeScreenshot: '$1'"; }
 # Installs the app without any data and opens it.
 fresh() {
@@ -162,24 +169,24 @@ if [ "$test" = look ]; then
   step "tapOn: { point: '30%,25%' }"
   step "tapOn: { point: '60%,35%' }"
   picture look-05-plan 6000
-  tap 'Make smaller' 'Make larger'
+  tap 'Make smaller' Layers
   tap Layers 'Swiss trails.*'
   tap 'Swiss trails'
   picture look-06-plan-layers 5000
-  tap 'Make larger' Save
+  swipe UP 'Plan a route'
   tap Save 'Export GPX'
   picture look-07-route
-  tap 'Make smaller' 'Make larger'
+  swipe DOWN 'Distance' # Starts inside the window, not at its title.
   picture look-07-small 5000
-  tap 'Make larger' 'Export GPX'
+  swipe UP '[0-9]{8}_.*'
   tap 'Start walking'
   tap Allow
   picture look-08-walking 6000
   tap Recording Pause
   picture look-09-recording
-  tap 'Make larger' 'Make smaller'
+  swipe UP Pause # Starts on a button, which must not count as a tap.
   picture look-10-numbers
-  tap 'Make smaller' 'Make larger'
+  swipe DOWN
   picture look-11-map-again 5000
   tap Finish Cancel
   picture look-12-finish
@@ -194,28 +201,31 @@ if [ "$test" = look ]; then
   tap Close
   tap Places 'Been there'
   picture look-14-places
-  step "swipe: { start: '50%,70%', end: '50%,45%' }"
+  swipe UP
+  picture look-14-places-tall
   tap 'New list' Icon
   picture look-15-new-list
   tap Close
   tap Hikes Walked
   picture look-16-hikes
-  step "swipe: { from: { text: 'Taller window' }, direction: UP, duration: 300, optional: true }"
+  swipe UP
   picture look-16-hikes-tall 2000
-  step "swipe: { from: { text: 'Lower window' }, direction: DOWN, duration: 300, optional: true }"
+  swipe DOWN
+  picture look-16-hikes-low 2000
   step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }"
   picture look-16-opened 5000
-  step "swipe: { from: { text: 'Taller window' }, direction: UP, duration: 300, optional: true }"
+  swipe UP
   picture look-16-tall 2000
   tap 'Save Hiking map' 'Remove map'
   picture look-16-saving 9000
+  swipe UP
+  picture look-16-scrolled 2000
   step "swipe: { from: { text: 'Lower window' }, direction: DOWN, duration: 300, optional: true }"
   picture look-16-lower 2000
   step "swipe: { from: { text: 'Taller window' }, direction: DOWN, duration: 300, optional: true }"
   picture look-16-small 4000
   tap Close
   tap Settings 'Planned hikes'
-  tap 'Planned hikes'
   tap 'Walked hikes'
   tap Close
   picture look-16-lines 5000

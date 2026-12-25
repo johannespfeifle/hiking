@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useRef } from 'react';
 import { getMap, setMap } from './mapState';
+import { useSheetScroll } from './useSheet';
 
 /**
  * Makes the sidebar as tall as the open page: its header, its content, and `rest` for what does not scroll. The page
@@ -26,6 +27,7 @@ export function useFit(rest = 0) {
     }, [fit]),
   );
   return {
+    ...useSheetScroll(),
     onContentSizeChange: (_width: number, height: number) => {
       content.current = height;
       fit();

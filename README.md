@@ -54,11 +54,12 @@ plan, a route, a hike or a place is then one line above the menu, and the map is
 Closing a route, a hike or a place also takes it off the map.
 
 A window covers at most two thirds of the height at first. In the web version, the button with an arrow on top of every window makes
-it as tall as the screen, and lower again. On the phone, swipe the title up for that, down to make the window lower again, and down
-once more to make it small. A tap on the short line above the title does the same as the button.
+it as tall as the screen, and lower again. On the phone, there are only gestures for that: the window follows your finger, wherever in
+it you start. Swipe up to make it tall, then its content scrolls. Swipe down to make it lower again (in the content, pull at its beginning), and
+once more to make it small. Swiping a small window or the banner of a recording up opens it, and swiping the window of a recording up shows its numbers on black.
 
-Opening a hike in the list moves the map to it. With "Planned hikes" and "Walked hikes" in Settings, all of them stay on the map,
-planned ones in blue, walked ones in orange. A tap on a line opens it.
+Opening a hike in the list moves the map to it. All planned hikes are on the map, in blue. "Show all on the map" above the list turns them off, and
+the walked ones on, in orange. A tap on a line opens it.
 
 The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
 summits, huts, passes, lakes, villages and stops, the ones near the middle of the map first. Enter also asks OpenStreetMap and goes

@@ -2,14 +2,15 @@ import * as Location from 'expo-location';
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type TextInput as NativeInput } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, StyleSheet, useWindowDimensions, View, type TextInput as NativeInput } from 'react-native';
 import { Alert } from './alert';
 import { Text, TextInput } from './Text';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArticlePanel } from './ArticlePanel';
 import { MapChips } from './LayersPanel';
 import { Camera, Corner, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
-import { CloseButton, closePages, Handle, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, TALL_BUTTON, TallButton, WindowTitle } from './Menu';
+import { CloseButton, closePages, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, TALL_BUTTON, TallButton, WindowTitle } from './Menu';
+import { Sheet, SheetScroll } from './Sheet';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordPanel, RecordScreen } from './RecordPanel';
@@ -728,6 +729,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const [tallWindow, setTallWindow] = useState('');
   if (tallWindow && tallWindow !== openWindow) setTallWindow('');
   const tall = !!tallWindow;
+  const upper = useRef(0);
+  /** The window of the recording has little in it. Its large version are the numbers on black. */
+  const makeTall = (to: boolean) => (to && recordWindow ? showRecording(false) : setTallWindow(to ? openWindow : ''));
   /** Only on a wide screen. They share the whole height. */
   const two = planWindow && pagesShown;
   /** How much of the height a window takes at first, so that the map stays in view. */
@@ -765,14 +769,25 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={8}
       >
-        <View style={local.upper} pointerEvents="box-none">
+        <View
+          style={local.upper}
+          pointerEvents="box-none"
+          onLayout={(e) => {
+            upper.current = e.nativeEvent.layout.height;
+          }}
+        >
           {hint && !details && !numbers && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
           {WEB && !!openWindow && !two && !keyboard && (
-            <TallButton tall={tall} onTall={(to) => setTallWindow(to ? openWindow : '')} middle={wide ? sidebar / 2 : undefined} />
+            <TallButton tall={tall} onTall={makeTall} middle={wide ? sidebar / 2 : undefined} />
           )}
-          <View
-            onLayout={(e) => {
-              covered.current = e.nativeEvent.layout.height;
+          <Sheet
+            swipes={!!openWindow && !two && !keyboard}
+            tall={tall}
+            onTall={makeTall}
+            onSmaller={smaller}
+            max={() => upper.current - (WEB ? TALL_BUTTON : 0)}
+            onHeight={(h) => {
+              covered.current = h;
               // The window of the recording is read while walking, so it must not hide the location on a narrow screen.
               if (recordWindow && !wide && follow && visible) showMe();
               // The page of the hike, or the line that is left of it.
@@ -789,9 +804,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             ]}
           >
             {planWindow && (
-              <ScrollView key="plan" style={local.plan} contentContainerStyle={styles.window}>
+              <SheetScroll key="plan" style={local.plan} contentContainerStyle={styles.window}>
                 <PlanPanel plan={plan} route={planned} followTrails={followTrails} onSmaller={() => setPlanSmall(true)} />
-              </ScrollView>
+              </SheetScroll>
             )}
             {/* Stays mounted while closed, because it holds the navigation. */}
             <View key="pages" id="pages" style={[local.pages, !WEB && { height: pageHeight }, planWindow && local.below, !pagesShown && { display: 'none' }]}>
@@ -804,21 +819,18 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </View>
             )}
             {recordWindow && (
-              <ScrollView key="recording" style={local.plan} contentContainerStyle={styles.window}>
+              <SheetScroll key="recording" style={local.plan} contentContainerStyle={styles.window}>
                 <RecordPanel hike={hike} points={track} onClose={() => setRecordOpen(false)} />
-              </ScrollView>
+              </SheetScroll>
             )}
             {layers && (
               <View key="layers" style={[styles.window, { flexShrink: 1 }]}>
                 <WindowTitle title="Layers" onClose={() => setLayersOpen(false)} />
-                <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}><MapChips /></ScrollView>
+                <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}><MapChips /></SheetScroll>
               </View>
             )}
-            {details && <View key="details" style={[!!about && styles.window, { flexShrink: 1 }]}>{details}</View>}
-            {!!openWindow && !two && !keyboard && (
-              <Handle tall={tall} onTall={(to) => setTallWindow(to ? openWindow : '')} onSmaller={smaller} />
-            )}
-          </View>
+            {details && <View key="details" style={[!!about && styles.window, { flexShrink: 1 }, tall && { flexGrow: 1 }]}>{details}</View>}
+          </Sheet>
         </View>
         <View
           style={local.lower}

@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
-import { Image, Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Image, Linking, Pressable, useWindowDimensions, View } from 'react-native';
 import { formatTime } from '../lib/format';
 import { SOURCES_URL, stopColors, type Departure, type MapStop, type StopLine } from '../lib/stops';
+import { useSheet } from '../services/useSheet';
 import { WindowTitle } from './Menu';
+import { SheetScroll } from './Sheet';
 import { STOP_ICONS } from './stopIcons';
 import { Text } from './Text';
 import { attempt, Button, styles } from './ui';
@@ -68,6 +70,7 @@ export function StopPanel({ stop, lines, problem, chosen, onChoose, onClose, chi
 }) {
   // Leaves room for the buttons on small phones.
   const height = Math.min(214, useWindowDimensions().height * 0.25);
+  const { tall } = useSheet();
   const open = lines?.find((line) => line.key === chosen);
   return (
     <>
@@ -78,13 +81,13 @@ export function StopPanel({ stop, lines, problem, chosen, onChoose, onClose, chi
       />
       {lines && lines.length > 0 ? (
         // The cut through the last line shows that there is more.
-        <ScrollView key={open?.key ?? ''} style={{ maxHeight: height }}>
+        <SheetScroll key={open?.key ?? ''} style={tall ? { flex: 1 } : { maxHeight: height }}>
           <View style={{ gap: 8 }}>
             {(open ? [open] : lines).map((line) => (
               <Line key={line.key} line={line} open={!!open} onPress={() => onChoose(open ? null : line.key)} />
             ))}
           </View>
-        </ScrollView>
+        </SheetScroll>
       ) : (
         <Text style={styles.text}>{lines ? 'The timetable has no departures here. It may be closed for the season.' : (problem ?? 'Loading…')}</Text>
       )}

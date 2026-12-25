@@ -1,6 +1,6 @@
 import { router, usePathname, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LayoutAnimation, PanResponder, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderHandlers } from 'react-native';
 import { Text } from './Text';
 import { setMap } from '../services/mapState';
 import { colors, CONTROL, Icon, styles, type IconName } from './ui';
@@ -62,15 +62,15 @@ export function PageHeader({ options, back, navigation }: {
   );
 }
 
-/** The symbols that make a window small and large again, always next to the x. */
+/** The symbols that make a window small and large again, always next to the x. On the phone, a swipe up or a tap on the small window makes it large. */
 export const Smaller = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make smaller" icon="contract-outline" onPress={onPress} />;
-export const Larger = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make larger" icon="expand-outline" onPress={onPress} />;
+export const Larger = ({ onPress }: { onPress: () => void }) => WEB && <MenuItem label="Make larger" icon="expand-outline" onPress={onPress} />;
 
 const SWIPE = 28; // screen points
 const TAB = 72;
 
 /** Calls `up` or `down` once per swipe, already while the finger moves. Give the result to a view. */
-function useSwipe(up?: () => void, down?: () => void) {
+export function useSwipe(up?: () => void, down?: () => void) {
   const act = useRef({ up, down });
   useEffect(() => {
     act.current = { up, down };
@@ -94,27 +94,12 @@ function useSwipe(up?: () => void, down?: () => void) {
   return responder.panHandlers;
 }
 
-/**
- * Lies over the title of an open window, between its symbols. A swipe up makes the window as tall as the screen, one down lower again
- * and then small. A tap on the handle does the same, for screen readers. The web version has a button instead, see TallButton.
- */
-export function Handle({ tall, onTall, onSmaller }: {
-  tall: boolean; onTall: (tall: boolean) => void; onSmaller: () => void;
-}) {
-  const change = (to: boolean) => {
-    if (!WEB) LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
-    onTall(to);
-  };
-  const swipe = useSwipe(() => change(true), () => (tall ? change(false) : onSmaller()));
+/** Lies over the title of an open window, between its symbols. On the phone it shows the grip, and a tap on it does the same as a swipe, for screen readers. */
+export function Handle({ tall, onPress, pan }: { tall: boolean; onPress: () => void; /** For the browser, where only this part can be dragged. */ pan?: GestureResponderHandlers }) {
   return (
-    <View {...swipe} style={[local.handle, WEB && ({ touchAction: 'none', userSelect: 'none' } as object)]}>
+    <View {...pan} style={[local.handle, WEB && ({ touchAction: 'none', userSelect: 'none' } as object)]}>
       {!WEB && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={tall ? 'Lower window' : 'Taller window'}
-          onPress={() => change(!tall)}
-          style={local.grip}
-        >
+        <Pressable accessibilityRole="button" accessibilityLabel={tall ? 'Lower window' : 'Taller window'} onPress={onPress} style={local.grip}>
           <View style={local.pill} />
         </Pressable>
       )}

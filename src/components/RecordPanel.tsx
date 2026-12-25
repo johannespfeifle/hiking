@@ -14,8 +14,9 @@ import { setMap, showRecording } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
 import { allowNotifications, canNotify } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
+import { PULL } from '../services/useSheet';
 import { useVisible } from '../services/useVisible';
-import { Larger, Smaller, WindowTitle } from './Menu';
+import { Larger, Smaller, useSwipe, WindowTitle } from './Menu';
 import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
@@ -214,26 +215,29 @@ const AlertsOff = () => (
 export function RecordBanner({ open, onPress, ...props }: Props & { open: boolean; onPress: () => void }) {
   const { basics, note, guide } = useRecording(props);
   const alerts = useAlerts(guide !== null);
+  const swipe = useSwipe(() => !open && onPress(), () => open && onPress());
   const text = guide && !alerts && !open ? 'Notifications are off. Tap here for more.' : note;
   return (
-    <Pressable
-      accessibilityLabel="Show the recording"
-      accessibilityRole="button"
-      aria-expanded={open}
-      onPress={onPress}
-      style={{ paddingHorizontal: 12, paddingVertical: 7, gap: 2 }}
-    >
-      <View style={{ flexDirection: 'row' }}>
-        {basics.map((value, i) => (
-          <Text key={i} style={[styles.heading, { flex: 1, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-        ))}
-      </View>
-      {text && (
-        <Text accessibilityLiveRegion="polite" style={[styles.text, { textAlign: 'center' }, guide?.warning && local.warning]} numberOfLines={2}>
-          {text}
-        </Text>
-      )}
-    </Pressable>
+    <View {...swipe}>
+      <Pressable
+        accessibilityLabel="Show the recording"
+        accessibilityRole="button"
+        aria-expanded={open}
+        onPress={onPress}
+        style={{ paddingHorizontal: 12, paddingVertical: 7, gap: 2 }}
+      >
+        <View style={{ flexDirection: 'row' }}>
+          {basics.map((value, i) => (
+            <Text key={i} style={[styles.heading, { flex: 1, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+          ))}
+        </View>
+        {text && (
+          <Text accessibilityLiveRegion="polite" style={[styles.text, { textAlign: 'center' }, guide?.warning && local.warning]} numberOfLines={2}>
+            {text}
+          </Text>
+        )}
+      </Pressable>
+    </View>
   );
 }
 
@@ -269,7 +273,12 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
   const alerts = useAlerts(guide !== null);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 10, paddingBottom: room + 20, gap: 20, justifyContent: 'space-between' }}>
+    <ScrollView
+      style={styles.screen}
+      // Pulled down like a window, it makes room for the map.
+      onScrollEndDrag={(e) => e.nativeEvent.contentOffset.y < -PULL && showRecording()}
+      contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 10, paddingBottom: room + 20, gap: 20, justifyContent: 'space-between' }}
+    >
       <View style={{ gap: 16 }}>
         <WindowTitle
           title={title}
