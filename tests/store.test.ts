@@ -72,12 +72,18 @@ test('editing a place keeps its photos, deleting it removes them', () => {
   expect(s.photos()).toHaveLength(0);
 });
 
-test('lists with places, and the last list, cannot be deleted', () => {
+test('a list is deleted with its places, but the last list stays', () => {
   const s = testStore();
-  fill(s);
-  expect(s.deleteList('favourites')).toBe(false);
-  expect(s.deleteList('been-there')).toBe(true);
-  expect(s.lists()).toHaveLength(2);
+  const { place } = fill(s);
+  const { listId } = s.getPlace(place)!;
+  const others = s.places().filter((p) => p.listId !== listId).length;
+  expect(s.deleteList(listId)).toBe(true);
+  expect(s.getPlace(place)).toBeNull();
+  expect(s.photos()).toHaveLength(0);
+  expect(s.places()).toHaveLength(others);
+  expect(s.deleteList(s.lists()[0].id)).toBe(true);
+  expect(s.deleteList(s.lists()[0].id)).toBe(false);
+  expect(s.lists()).toHaveLength(1);
 });
 
 test('backup restores everything, also when imported twice', async () => {

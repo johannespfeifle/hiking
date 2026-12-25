@@ -56,7 +56,7 @@ Closing a route, a hike or a place also takes it off the map.
 A window covers at most two thirds of the height at first. In the web version, the button with an arrow on top of every window makes
 it as tall as the screen, and lower again. On the phone, there are only gestures for that: the window follows your finger, wherever in
 it you start. Swipe up to make it tall, then its content scrolls. Swipe down to make it lower again (in the content, pull at its beginning), and
-once more to make it small. Swiping a small window or the banner of a recording up opens it, and swiping the window of a recording up shows its numbers on black.
+once more to make it small. Swiping a small window up opens it, and swiping the banner of a recording up shows its numbers.
 
 Opening a hike in the list moves the map to it. All planned hikes are on the map, in blue, a bit see-through next to the opened one. "Show all on the map" above the list turns them off, and
 the walked ones on, in orange. A tap on a line opens it.
@@ -66,7 +66,9 @@ summits, huts, passes, lakes, villages and stops, the ones near the middle of th
 straight there if only one place has that name. Coordinates such as `46.6749, 7.9993` work too.
 
 On the phone, the menu ends with a circle that records. It is grey, and red while a hike is recorded or paused. As long as the hike lasts, a slim banner above
-the menu shows time, kilometres and height, whatever else is open. The circle or the banner opens a window with more: ascent, descent,
+the menu shows time, kilometres and metres climbed in red, whatever else is open. Along a route, each has the total of the route next to it:
+`1:12/2:56`, `1.2/6.0 km`, `↑ 120/592 m`. The total time is the time so far and what the rest takes at your own pace. The circle or the banner
+switches between the map and a screen with only numbers: average speed without breaks, ascent, descent, altitude,
 what is left of the route, pause, finish, and the way back.
 
 A route you are planning stays, whatever else you open, even after a reload, until you save or close it. On a narrow screen only one
@@ -91,9 +93,12 @@ saving again. Imported routes do not show it.
 
 ## Import from Google Maps
 
-Places > Import from Google Maps reads the ZIP of Google Takeout ("Saved" and "Maps (your places)"), or a CSV or JSON file out of
-it. Starred places come with their location. Lists only hold links, whose codes are up to a few kilometres off, so the app
-looks up the name around that spot, if you agree. What it cannot find is listed and not saved.
+At takeout.google.com, choose both "Saved" and "Maps (your places)". Places > Import from Google Maps reads that ZIP, or a CSV or JSON file
+out of it. Every Google list becomes a list in the app, and a place that is in several is in all of them. Importing again adds only what is new.
+
+Starred places come with their exact location. The other lists only hold links, whose codes are up to a few kilometres off. Such places are
+saved at once and shown pale on the map. "Find N places" then asks OpenStreetMap for the name around that spot, one per second, while you do something else.
+What it cannot find stays pale, with a link to Google Maps and "Move on the map" to set it by hand.
 
 ## Our own map
 
@@ -157,9 +162,11 @@ left out (`SKIPPED` and `STATION` in `lib/wikipedia.ts`). Articles come in Engli
 
 ## Sync
 
-Settings > Sync on both devices, in the same Wi-Fi or on the hotspot of the phone. One shows a QR code, the other scans it and
-shows its answer, the first scans that. The codes hold network addresses and key fingerprints, so the devices connect directly
-over WebRTC, encrypted, without any server. Entries merge by last change, deletions included.
+Settings > Sync on both devices, in the same Wi-Fi or on the hotspot of the phone. One shows a code, the other scans it or types its ten
+letters. Then the devices connect directly over WebRTC, encrypted. Entries merge by last change, deletions included.
+
+To connect, each device needs the network addresses and the key fingerprint of the other. They go through ntfy.sh, a free service for short
+messages, encrypted with a key made from the code (`src/services/relay.ts`). Without internet, the second device shows a code too, and the first scans it.
 
 ## Navigation
 
@@ -180,7 +187,7 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - **Rests:** when no new point has come for a few minutes, the app only asks for a position to 100 m, for which iOS can leave
   GPS off. After at most 100 m of walking it asks for exact points again. This can be turned off in Settings (iPhone).
 - Three GPS modes. At 20 % battery and in Low Power Mode the app switches to Saver by itself, and back after charging (iPhone).
-- During a recording, the two arrows of its window unload the map and show only the numbers on black.
+- During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
   have already seen are kept. Extra map layers are off by default.
 - Lines of all hikes on the map are simplified to 4 m, read once, and drawn once.
@@ -207,10 +214,11 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights, shading of our own map | The map area of a route, or the one you look at |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
-| OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
-| Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing, places from Google lists | The search text, or name and rough position |
+| OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
+| Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing | The search text |
 | Transitous | Suggestions while you type in the search. Stops, departures and lines, only while that layer is on | The search text, the map area you look at, the stop you tap |
 | geo.admin.ch | Closed trails, names of routes and hikes in Switzerland | The area around the route, the start and end of a route or hike |
+| ntfy.sh | Connecting two devices for a sync | Two short encrypted messages |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
 Only our own map, swisstopo, basemap.at, basemap.de, Plan IGN and the sharp part of the satellite map can be saved for offline use, because of

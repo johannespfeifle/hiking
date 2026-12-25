@@ -1,8 +1,8 @@
 /**
  * Google Maps links name a place by two numbers, like 0x47e66e2964e34e2d:0x8ddca9ee380ef7e0. The
- * first is an S2 cell: it stands for a tiny square on the globe, but that
- * square is only near the place: for five well-known sights it was 95 m to 2.5 km away. Use it to
- * search around, never as the location.
+ * first is an S2 cell: it stands for a tiny square on the globe, but that square is only near the
+ * place: for twelve well-known sights it was 5 m to 2.6 km away, half of them less than 200 m. So a
+ * place that is saved with it has to be marked as rough.
  */
 const POS_TO_IJ = [[0, 1, 3, 2], [0, 2, 3, 1], [3, 2, 0, 1], [3, 1, 0, 2]];
 const POS_TO_ORIENTATION = [1, 0, 0, 3];

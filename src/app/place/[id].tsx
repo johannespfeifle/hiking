@@ -8,7 +8,7 @@ import { attempt, Button, Chip, colors, confirmDelete, Empty, Field, Section, st
 import { store, useStore } from '../../data';
 import { deletePhoto, deletePlace, pickPhotos } from '../../services/files';
 import { usePhotoUri } from '../../services/disk';
-import { setMap } from '../../services/mapState';
+import { getMap, setMap } from '../../services/mapState';
 import { useUnsaved } from '../../services/useUnsaved';
 
 function Thumbnail({ file }: { file: string }) {
@@ -22,7 +22,7 @@ export default function PlaceScreen() {
   const isNew = params.id === 'new';
   const [place] = useState(() =>
     isNew
-      ? { listId: '', name: params.name ?? '', note: '', lat: Number(params.lat), lng: Number(params.lng) }
+      ? { listId: '', name: params.name ?? '', note: '', lat: Number(params.lat), lng: Number(params.lng), rough: null, link: null }
       : store.getPlace(params.id),
   );
   const lists = useStore((s) => s.lists());
@@ -37,7 +37,8 @@ export default function PlaceScreen() {
   if (!place) return <Empty title="Place not found" text="It may have been deleted." />;
 
   const save = () => {
-    const id = store.savePlace({ ...place, listId, name: name.trim() || 'Unnamed place', note: note.trim() });
+    // Its spot may have been found while this page was open.
+    const id = store.savePlace({ ...place, ...(!isNew && store.getPlace(params.id)), listId, name: name.trim() || 'Unnamed place', note: note.trim() });
     setMap({ selectedPlace: id, candidate: null });
     release();
     router.back();
@@ -48,6 +49,10 @@ export default function PlaceScreen() {
         ? `https://maps.apple.com/?daddr=${place.lat},${place.lng}`
         : `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`,
     );
+  const move = () => {
+    setMap({ moving: params.id, selectedPlace: null, candidate: null, focus: [place] });
+    router.dismissTo('/');
+  };
   const showOnMap = () => {
     setMap({ selectedPlace: params.id, candidate: null, focus: [place] });
     router.dismissTo('/');
@@ -65,6 +70,12 @@ export default function PlaceScreen() {
         </View>
       </Section>
       <Field label="Note" value={note} onChangeText={setNote} multiline />
+      {!!place.rough && (
+        <Text style={styles.text}>
+          This is only roughly the right spot, up to 3 km off, because Google leaves the exact one out of its lists. Look it up in Google Maps, then
+          move it on the map.
+        </Text>
+      )}
       {photos.length > 0 && (
         <Section title="Photos">
           <View style={styles.buttons}>
@@ -86,6 +97,8 @@ export default function PlaceScreen() {
         {!isNew && (
           <>
             <Button title="Directions" onPress={() => attempt('Could not open maps', directions)} />
+            {!!place.link && <Button title="Open in Google Maps" onPress={() => attempt('Could not open the link', () => Linking.openURL(place.link!))} />}
+            {!changed && !getMap().plan && <Button title="Move on the map" onPress={move} />}
             <Button title="Add photos" onPress={() => attempt('Could not add photos', () => pickPhotos(params.id))} />
             <Button
               title="Delete"

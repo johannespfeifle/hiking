@@ -5,7 +5,7 @@ import { Alert } from './alert';
 import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data';
-import { formatDistance, formatDuration, formatHeight, formatTime } from '../lib/format';
+import { formatDistance, formatHeight, formatSpeed, formatTime, walkedText } from '../lib/format';
 import { hikeStats, type HikeStats } from '../lib/geo';
 import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
@@ -16,13 +16,13 @@ import { allowNotifications, canNotify } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { PULL } from '../services/useSheet';
 import { useVisible } from '../services/useVisible';
-import { Larger, Smaller, useSwipe, WindowTitle } from './Menu';
+import { Smaller, useSwipe, WindowTitle } from './Menu';
 import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
 
 /**
- * One clock for the banner and the window, so that both change at once and the screen is redrawn once. Only minutes are
+ * One clock for the banner and the numbers, so that both change at once and the screen is redrawn once. Only minutes are
  * shown, so it ticks rarely.
  */
 let time = Date.now();
@@ -46,7 +46,7 @@ function watchClock(onTick: () => void) {
 const stopped = () => () => {};
 const useNow = (running: boolean) => useSyncExternalStore(running ? watchClock : stopped, () => time);
 
-/** The banner and the window ask for the same points, so they are only added up once. */
+/** The banner and the numbers ask for the same points, so they are only added up once. */
 const known = new WeakMap<TrackPoint[], HikeStats>();
 function statsOf(points: TrackPoint[]): HikeStats {
   const stats = known.get(points) ?? hikeStats(points);
@@ -65,19 +65,19 @@ function useRecording({ hike, points }: Props) {
   const active = hike.activeMs + (recording ? Math.max(0, latest - hike.segmentStartedAt) : 0);
   const waiting = recording && !points.some((p) => p.segment === hike.segment);
   const guide = useGuide(last, stats, latest);
-  const km = `${(stats.distance / 1000).toFixed(stats.distance < 10000 ? 2 : 1)} km`;
   return {
     guide,
     /** What the banner always shows. */
-    basics: [formatDuration(active), km, formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
+    basics: walkedText({ time: active, distance: stats.distance, up: stats.ascent }, guide?.total ? { ...guide.total, time: active + guide.total.left } : null),
     /** What matters right now, or null. */
     note: !recording ? 'Paused' : guide ? guide.headline : waiting ? 'Waiting for GPS…' : null,
     title: guide?.nav.name ?? 'Recording',
     /** What the banner does not show. */
     more: [
+      ['Average', formatSpeed(stats.distance, stats.movingMs)],
       ['Ascent', formatHeight(stats.ascent)],
       ['Descent', formatHeight(stats.descent)],
-      ['Moving', formatDuration(stats.movingMs)],
+      ['Altitude', formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
     ] as [string, string][],
   };
 }
@@ -99,7 +99,8 @@ function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
   const state = nav.state.joined || !last ? nav.state : advance(line, nav.state, { ...last, accuracy: null }).state;
   const { progress } = state;
   const rest = ahead(line, progress);
-  const arrival = now + timeLeft(line, progress, paceOf(stats));
+  const left = state.arrived ? 0 : timeLeft(line, progress, paceOf(stats));
+  const arrival = now + left;
   const end = line.points[line.points.length - 1];
   const dark = sunset(now, end.lat, end.lng);
   const bend = nextBend(line, progress);
@@ -125,7 +126,10 @@ function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
     ['Climb left', formatHeight(rest.up)],
     ['Arrival', state.arrived ? '–' : formatTime(arrival)],
   ];
-  return { nav, headline, warning: state.off, notes, items };
+  const whole = ahead(line, 0);
+  /** Of the route. The way back has no plan to compare with. `left` is the time it still takes. */
+  const total = nav.target.type === 'route' ? { distance: whole.distance, up: whole.up, left } : null;
+  return { nav, headline, warning: state.off, notes, items, total };
 }
 
 /** False if notifications are off. Checked again whenever the person comes back, for example from the settings. */
@@ -211,57 +215,33 @@ const AlertsOff = () => (
   </View>
 );
 
-/** What matters most, in a slim line above the menu. It stays there as long as the hike lasts. */
+/** What matters most, in a slim line on top of the menu. It stays there as long as the hike lasts. */
 export function RecordBanner({ open, onPress, ...props }: Props & { open: boolean; onPress: () => void }) {
   const { basics, note, guide } = useRecording(props);
   const alerts = useAlerts(guide !== null);
   const swipe = useSwipe(() => !open && onPress(), () => open && onPress());
   const text = guide && !alerts && !open ? 'Notifications are off. Tap here for more.' : note;
   return (
-    <View {...swipe}>
+    <View {...swipe} style={{ backgroundColor: colors.raised }}>
       <Pressable
         accessibilityLabel="Show the recording"
         accessibilityRole="button"
         aria-expanded={open}
         onPress={onPress}
-        style={{ paddingHorizontal: 12, paddingVertical: 7, gap: 2 }}
+        style={{ paddingHorizontal: 10, paddingVertical: 7, gap: 2 }}
       >
-        <View style={{ flexDirection: 'row' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', columnGap: 8 }}>
           {basics.map((value, i) => (
-            <Text key={i} style={[styles.heading, { flex: 1, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+            <Text key={i} style={[styles.heading, local.red]}>{value}</Text>
           ))}
         </View>
         {text && (
-          <Text accessibilityLiveRegion="polite" style={[styles.text, { textAlign: 'center' }, guide?.warning && local.warning]} numberOfLines={2}>
+          <Text accessibilityLiveRegion="polite" style={[styles.text, local.red, guide?.warning && local.warning]} numberOfLines={2}>
             {text}
           </Text>
         )}
       </Pressable>
     </View>
-  );
-}
-
-/** The window with more about the recording than the banner below it shows. */
-export function RecordPanel({ onClose, ...props }: Props & { onClose: () => void }) {
-  const { title, more, guide } = useRecording(props);
-  const alerts = useAlerts(guide !== null);
-  return (
-    <>
-      <WindowTitle
-        title={title}
-        corner={<Larger onPress={() => showRecording(false)} />}
-        onClose={onClose}
-      />
-      {guide && <Stats items={guide.items} />}
-      <Stats items={more} />
-      {guide && !alerts && <AlertsOff />}
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Controls hike={props.hike} />
-      </View>
-      <View style={styles.buttons}>
-        <GuideButton {...props} following={!!guide} />
-      </View>
-    </>
   );
 }
 
@@ -310,6 +290,7 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
 }
 
 const local = StyleSheet.create({
-  /** The person left the route. */
-  warning: { fontWeight: '700', borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 6, marginTop: 2 },
+  red: { color: colors.record, textAlign: 'center' },
+  /** The person left the route. Not red like the rest, so that it stands out. */
+  warning: { color: colors.text, fontWeight: '700', borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 6, marginTop: 2 },
 });

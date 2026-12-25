@@ -16,6 +16,9 @@ export const colors = {
   line: themed('line', '#333333'),
   /** Filled buttons, switches and areas. */
   fill: themed('fill', '#2c2c2c'),
+  /** The line of the recording, which is one piece with the menu below it. Its red is easier to read than the one of the button. */
+  raised: themed('raised', '#1f1f1f'),
+  record: themed('record', '#ff453a'),
   /** Only on the map, to tell a route from a walked track. */
   route: '#4d94ff',
   routeAlternate: '#b8d4ff',

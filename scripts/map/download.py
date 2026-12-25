@@ -27,7 +27,8 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
 BUCKET = 'overturemaps-us-west-2/release'
-AREA = (5, 43.6, 16.7, 48.1)  # west, south, east, north
+# West, south, east, north: the Alps and all of Italy. AREA=6.5,35.3,18.7,46 in front of the command takes less.
+AREA = tuple(map(float, os.environ.get('AREA', '5,35.3,18.7,48.1').split(',')))
 TINITALY = 'https://tinitaly.pi.ingv.it/data_1.1/'
 
 
@@ -87,9 +88,9 @@ def overture():
 
 
 def italy():
-    page = urllib.request.urlopen(TINITALY).read().decode() if len(sys.argv) < 2 else open(sys.argv[1]).read()
+    page = urllib.request.urlopen(TINITALY).read().decode()
     # The names hold the lower left corner in UTM zone 32: north / 10 km, then east / 10 km.
-    squares = sorted({n for n in re.findall(r'w(\d{5})_s10', page) if int(n[:3]) >= 485})
+    squares = sorted(set(re.findall(r'w(\d{5})_s10', page)))
 
     def load(n):
         if os.path.exists(f'tif/w{n}_s10.tif'):
@@ -99,9 +100,10 @@ def italy():
                 file.write(part)
         with zipfile.ZipFile(f'tif/{n}.zip') as z:
             name = next(i for i in z.namelist() if i.endswith('.tif'))
-            with z.open(name) as a, open(f'tif/w{n}_s10.tif', 'wb') as b:
+            with z.open(name) as a, open(f'tif/{n}.part', 'wb') as b:
                 while part := a.read(1 << 22):
                     b.write(part)
+        os.replace(f'tif/{n}.part', f'tif/w{n}_s10.tif')
         os.remove(f'tif/{n}.zip')
 
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
@@ -111,5 +113,6 @@ def italy():
 
 os.makedirs('land', exist_ok=True)
 os.makedirs('tif', exist_ok=True)
-overture()
-italy()
+# Both, or one of them: download.py italy
+for step in sys.argv[1:] or ['overture', 'italy']:
+    {'overture': overture, 'italy': italy}[step]()

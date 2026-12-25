@@ -7,7 +7,7 @@ import { Text } from '../../components/Text';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { attempt, Button, confirmDelete, Empty, Field, Stats, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
-import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
+import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight, formatSpeed } from '../../lib/format';
 import { shareBatteryLog, shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
 import { nameHike } from '../../services/names';
@@ -31,7 +31,6 @@ export default function HikeScreen() {
 
   if (!hike) return <Empty title="Hike not found" text="It may have been deleted." />;
 
-  const hours = hike.movingMs / 3600000;
   const battery = formatBattery(hike.batteryStart, hike.batteryEnd, (hike.endedAt ?? hike.startedAt) - hike.startedAt);
   const show = () => {
     setMap({ shown: { type: 'hike', id }, selectedPlace: null, focus: points });
@@ -49,7 +48,7 @@ export default function HikeScreen() {
           ['Descent', formatHeight(hike.descent)],
           ['Total time', formatDuration(hike.activeMs)],
           ['Moving', formatDuration(hike.movingMs)],
-          ['Moving speed', hours > 0 ? `${(hike.distance / 1000 / hours).toFixed(1)} km/h` : '–'],
+          ['Average', formatSpeed(hike.distance, hike.movingMs)],
           ...(battery ? [['Battery used', battery] as [string, string]] : []),
         ]}
       />

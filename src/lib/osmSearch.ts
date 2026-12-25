@@ -20,6 +20,20 @@ export function readOsmHit(answer: unknown): Spot | null {
   return hit && Number.isFinite(spot.lat) && Number.isFinite(spot.lng) ? spot : null;
 }
 
+/** Kinds of which several with the same name can be near each other. */
+const MANY = new Set(['shop', 'amenity', 'office', 'healthcare', 'craft']);
+
+/** Where a place with this name must be, or null if that is not sure. A street says little, since it is what is found for unknown house numbers. */
+export function readSureHit(answer: unknown, near: Spot, within: number): Spot | null {
+  const hits = (Array.isArray(answer) ? answer : []).flatMap((hit) => {
+    const at = readOsmHit([hit]);
+    return at && hit.category !== 'highway' && distance(at, near) <= within ? [{ at, kind: hit.category }] : [];
+  });
+  if (hits.length === 0) return null;
+  const alone = hits.every((h) => distance(h.at, hits[0].at) < 300);
+  return alone || !MANY.has(hits[0].kind) ? hits[0].at : null;
+}
+
 /** Summits and huts are found by what they are. Asking what is at a spot gives names of streams and ridges instead. */
 export const osmKindUrl = (kind: 'natural=peak' | 'tourism=alpine_hut', spot: Spot, within: number) =>
   osmSearchUrl(`[${kind}]`, { ...spot, within }, 5);

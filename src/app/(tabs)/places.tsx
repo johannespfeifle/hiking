@@ -45,7 +45,7 @@ export default function Places() {
         </View>
       )}
       renderItem={({ item }) => (
-        <Row title={item.name} detail={item.note} onPress={() => router.push(`/place/${item.id}`)} />
+        <Row title={item.name} detail={[item.rough ? 'Rough spot' : '', item.note].filter(Boolean).join(' · ')} onPress={() => router.push(`/place/${item.id}`)} />
       )}
       ListEmptyComponent={<Empty title="No matches" text="No saved place has this text in its name or note." />}
       ListFooterComponent={

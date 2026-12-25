@@ -8,7 +8,7 @@ import { batteryText } from '../lib/batteryLog';
 import { dayPoints, measure } from '../lib/days';
 import { fileName } from '../lib/format';
 import { segments } from '../lib/geo';
-import { readExport, type GooglePlace } from '../lib/googleMaps';
+import { readExport, type Export } from '../lib/googleMaps';
 import { buildGpx, parseGpx } from '../lib/gpx';
 import type { Hike, Photo, Route } from '../lib/types';
 import { keepPhoto, pickFile, readPhoto, removePhoto, shareFile, writePhoto } from './disk';
@@ -33,6 +33,14 @@ export function deletePlace(id: string) {
   const photos = store.photos(id);
   store.deletePlace(id);
   photos.forEach((p) => removePhoto(p.file));
+}
+
+/** With all of its places. Returns false if it is the last list, which stays. */
+export function deleteList(id: string): boolean {
+  const photos = store.places().filter((p) => p.listId === id).flatMap((p) => store.photos(p.id));
+  const done = store.deleteList(id);
+  if (done) photos.forEach((p) => removePhoto(p.file));
+  return done;
 }
 
 async function* one(text: string) {
@@ -67,7 +75,7 @@ export async function importGpx(): Promise<string | null> {
 }
 
 /** Returns the places in an export of Google Maps, or null if the person cancelled. */
-export async function pickGoogleExport(): Promise<GooglePlace[] | null> {
+export async function pickGoogleExport(): Promise<Export | null> {
   const file = await pickFile();
   if (!file) return null;
   const chunks: Uint8Array[] = [];

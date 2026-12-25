@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Step 2: rock drawing for the Alps outside Switzerland, and contour lines for the Italian Alps, as vector tiles.
+"""Step 2: rock drawing for the Alps outside Switzerland and for Italy, and contour lines for all of Italy, as vector tiles.
 
-usage: tiles.py --all | tiles.py 546/362 ...     The numbers are squares of zoom 10. Writes out/{z}/{x}/{y}.pbf
+usage: tiles.py --all | tiles.py --list | tiles.py 546/362 ...
+The numbers are squares of zoom 10. "--all" makes those in blocks.txt, or writes that file first with all there are. Writes out/{z}/{x}/{y}.pbf
 
 Rocks are drawn in the Swiss manner: a line along the upper edge of each cliff with strokes hanging from it, and more strokes on
 the shaded side. Switzerland and its border ranges are left out, because swisstopo has its own drawing of them as open data.
@@ -34,12 +35,15 @@ to = lambda g: shapely.transform(g, lambda q: np.column_stack([tx(q[:, 0]), ty(q
 
 def borders():
     t = pq.read_table('land/country.parquet')
-    area = shapely.box(5, 43.6, 16.7, 48.1)
-    return {
+    area = shapely.box(5, 35.3, 18.7, 48.1)
+    found = {
         c: to(shapely.simplify(shapely.intersection(shapely.from_wkb(g), area), 0.0003))
         for c, g in zip(t['country'].to_pylist(), t['geometry'].to_pylist())
-        if c in ('CH', 'IT', 'AT', 'FR', 'DE', 'SI', 'LI')
+        if c in ('CH', 'IT', 'AT', 'FR', 'DE', 'SI', 'LI', 'SM', 'VA')
     }
+    # Two small countries inside of Italy, which its heights cover too.
+    found['IT'] = shapely.union_all([found['IT'], *(found.pop(c) for c in ('SM', 'VA') if c in found)])
+    return found
 
 
 B = borders()
@@ -580,7 +584,7 @@ def block(X, Y):
 
 
 def blocks():
-    """All squares with rock, and all of the Italian Alps. The largest come first, so that all processes end at about the same time."""
+    """All squares with rock, and all of Italy. The largest come first, so that all processes end at about the same time."""
     t = pq.read_table('land/land.parquet')
     g = shapely.from_wkb(t['geometry'].to_numpy()[np.array(t['class'].to_pylist()) == 'bare_rock'])
     g = g[shapely.get_type_id(g) >= 3]
@@ -596,21 +600,21 @@ def blocks():
         for x, y, v in zip((shapely.get_x(c[i]) // K).astype(int), (shapely.get_y(c[i]) // K).astype(int), km2[i]):
             rock[x, y] += v
     found = {q for q, v in rock.items() if v > 0.15}
-    for x in range(int(tx(6.5) // K), int(tx(14) // K) + 1):
-        for y in range(int(ty(47.2) // K), int(ty(43.75) // K) + 1):
-            west, north = lon(x * K + K / 2), lat(y * K + K / 2)
-            if (north > 45.35 or (west < 8.35 and north > 43.7)) and shapely.intersects(
-                B['IT'], shapely.box(x * K, y * K, x * K + K, y * K + K)
-            ):
+    for x in range(int(tx(6.5) // K), int(tx(18.6) // K) + 1):
+        for y in range(int(ty(47.2) // K), int(ty(35.4) // K) + 1):
+            if shapely.intersects(B['IT'], shapely.box(x * K, y * K, x * K + K, y * K + K)):
                 found.add((x, y))
     return [f'{x}/{y}' for x, y in sorted(found, key=lambda q: -rock[q])]
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['--all']:
-        todo = blocks()
-        open('blocks.txt', 'w').write('\n'.join(todo))
+    if sys.argv[1] in ('--all', '--list'):
+        if not os.path.exists('blocks.txt') or sys.argv[1] == '--list':
+            open('blocks.txt', 'w').write('\n'.join(blocks()))
+        todo = open('blocks.txt').read().split()
         print(len(todo), 'squares', flush=True)
+        if sys.argv[1] == '--list':
+            sys.exit()
         # New processes now and then, because each keeps what it has loaded.
         run = lambda part: subprocess.run([sys.executable, __file__, *part], check=True)
         with cf.ThreadPoolExecutor(os.cpu_count()) as p:

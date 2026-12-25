@@ -3,7 +3,8 @@ import { distance, inSwitzerland } from '../lib/geo';
 import { osmKindUrl, osmTownUrl, readNearestName, readTown, type Spot } from '../lib/osmSearch';
 import { isUnnamed, readSwissName, swissNamesUrl, tripName, unnamed } from '../lib/routeNames';
 import type { LngLat, Route } from '../lib/types';
-import { APP_NAME, getJson } from './request';
+import { askOsm } from './osm';
+import { getJson } from './request';
 
 const NEAR = 150; // m
 const FAR = 300; // m, for summits
@@ -13,7 +14,7 @@ const busy = new Set<string>();
 const given = (id: string) => `givenName/${id}`;
 
 async function nameOf(spot: Spot): Promise<string | null> {
-  const [place] = store.places().map((p) => ({ name: p.name.trim(), far: distance(p, spot) }))
+  const [place] = store.places().filter((p) => !p.rough).map((p) => ({ name: p.name.trim(), far: distance(p, spot) }))
     .filter((p) => p.name && p.far <= NEAR).sort((a, b) => a.far - b.far);
   if (place) return place.name;
   if (inSwitzerland(spot)) {
@@ -21,19 +22,10 @@ async function nameOf(spot: Spot): Promise<string | null> {
     if (name) return name;
   }
   return (
-    readNearestName(await askOsm(osmKindUrl('natural=peak', spot, FAR)), spot, FAR) ??
-    readNearestName(await askOsm(osmKindUrl('tourism=alpine_hut', spot, NEAR)), spot, NEAR) ??
-    readTown(await askOsm(osmTownUrl(spot)))
+    readNearestName(await askOsm(osmKindUrl('natural=peak', spot, FAR), SERVICE), spot, FAR) ??
+    readNearestName(await askOsm(osmKindUrl('tourism=alpine_hut', spot, NEAR), SERVICE), spot, NEAR) ??
+    readTown(await askOsm(osmTownUrl(spot), SERVICE))
   );
-}
-
-/** OpenStreetMap allows one question a second. */
-let pause: Promise<unknown> = Promise.resolve();
-async function askOsm(url: string) {
-  const turn = pause;
-  pause = turn.then(() => new Promise((ok) => setTimeout(ok, 1100)));
-  await turn;
-  return getJson(url, SERVICE, APP_NAME);
 }
 
 /** What the first and the last point are called, or null if nothing is known. */

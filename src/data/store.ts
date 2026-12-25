@@ -76,7 +76,17 @@ const MIGRATIONS = [
   );
   CREATE INDEX powerLogByHike ON powerLog(hikeId, id);
   `,
+  // For places from Google Maps.
+  `
+  ALTER TABLE places ADD COLUMN link TEXT;
+  ALTER TABLE places ADD COLUMN rough INTEGER;
+  `,
 ];
+
+/** For new lists of an import: icon and color. */
+export const PINS = [
+  ['📍', '#1f5fbf'], ['🟢', '#2f7d4f'], ['🟠', '#c98a1b'], ['🟣', '#7a4bb5'], ['🔵', '#1f5fbf'], ['🟡', '#c98a1b'], ['🟤', '#5f6b64'], ['🔴', '#d64545'],
+] as const;
 
 export function migrate(db: Db) {
   db.execSync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -91,7 +101,7 @@ export function migrate(db: Db) {
 
 const COLUMNS = {
   lists: ['id', 'name', 'emoji', 'color', 'createdAt', 'updatedAt'],
-  places: ['id', 'listId', 'name', 'note', 'lat', 'lng', 'createdAt', 'updatedAt'],
+  places: ['id', 'listId', 'name', 'note', 'lat', 'lng', 'link', 'rough', 'createdAt', 'updatedAt'],
   photos: ['id', 'placeId', 'file', 'updatedAt'],
   routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'createdAt', 'updatedAt'],
   hikes: [
@@ -218,11 +228,13 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       change(() => put('lists', { ...input, id, createdAt: old?.createdAt ?? Date.now() }));
       return id;
     },
-    /** Only empty lists can go, so that deleting a list never deletes places. */
+    /** Deletes a list with its places. The last list always stays, then it returns false. */
     deleteList(id: string): boolean {
-      if (db.getFirstSync('SELECT 1 FROM places WHERE listId = ?', [id])) return false;
       if (db.getAllSync('SELECT id FROM lists', []).length <= 1) return false;
-      change(() => remove('lists', id));
+      change(() => {
+        for (const p of db.getAllSync<{ id: string }>('SELECT id FROM places WHERE listId = ?', [id])) remove('places', p.id);
+        remove('lists', id);
+      });
       return true;
     },
     places: () => db.getAllSync<Place>('SELECT * FROM places ORDER BY createdAt DESC', []),
@@ -233,19 +245,35 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       return id;
     },
     /** Saves many places at once, each into the list with its name. Missing lists are added. */
-    addPlaces(places: { list: string; name: string; note: string; lat: number; lng: number }[]) {
+    addPlaces(places: ({ list: string } & Omit<Place, 'id' | 'listId' | 'createdAt' | 'updatedAt'>)[]) {
       change(() => {
         const plain = (name: string) => name.trim().toLocaleLowerCase();
         const ids = new Map(this.lists().map((l) => [plain(l.name), l.id]));
+        const used = this.lists().map((l) => l.emoji);
         const now = Date.now();
         for (const { list, ...place } of places) {
           let listId = ids.get(plain(list));
           if (!listId) {
             listId = newId();
-            put('lists', { id: listId, name: list, emoji: '📍', color: '#1f5fbf', createdAt: now });
+            // The one used least, so that lists look different on the map.
+            const times = (emoji: string) => used.filter((e) => e === emoji).length;
+            const [emoji, color] = PINS.reduce((a, b) => (times(b[0]) < times(a[0]) ? b : a));
+            used.push(emoji);
+            // One millisecond apart, which keeps their order.
+            put('lists', { id: listId, name: list, emoji, color, createdAt: now + ids.size });
             ids.set(plain(list), listId);
           }
           put('places', { ...place, id: newId(), listId, createdAt: now });
+        }
+      });
+    },
+    /** Moves places to where they were found. `at` is null for those that were not. Places moved or deleted since `from` stay as they are. */
+    setSpots(spots: { id: string; from: { lat: number; lng: number }; at: { lat: number; lng: number } | null }[]) {
+      change(() => {
+        for (const { id, from, at } of spots) {
+          const place = this.getPlace(id);
+          if (!place?.rough || place.lat !== from.lat || place.lng !== from.lng) continue;
+          put('places', { ...place, ...at, rough: at ? null : 2 });
         }
       });
     },

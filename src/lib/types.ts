@@ -35,6 +35,10 @@ export interface Place {
   note: string;
   lat: number;
   lng: number;
+  /** The place in Google Maps, if it came from there. */
+  link?: string | null;
+  /** Set while the spot is only roughly known: 1 at first, 2 after the search did not find it. */
+  rough?: number | null;
   createdAt: number;
 }
 

@@ -3,12 +3,11 @@ import type { Pipe } from '../lib/sync';
 import { RTCPeerConnection } from './rtc';
 
 /**
- * A direct, encrypted connection between two devices in the same network. No server is involved:
- * each device shows a code that the other one scans. The codes contain the fingerprints of the
- * encryption keys, so nobody else can take part.
+ * A direct, encrypted connection between two devices in the same network. For that, each needs the code of the other one, which
+ * holds its addresses and the fingerprint of its encryption key. They get there by QR codes, or encrypted through relay.ts.
  */
 export interface Link {
-  /** The code to show on this device. */
+  /** What the other device has to know about this one. */
   code: string;
   /** Only on the device that began: takes the code of the other one. */
   accept: (code: string) => Promise<void>;

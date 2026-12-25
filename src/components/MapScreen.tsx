@@ -13,7 +13,7 @@ import { CloseButton, closePages, Larger, MenuItem, PageItem, PositionButton, Re
 import { Sheet, SheetScroll } from './Sheet';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
-import { RecordBanner, RecordPanel, RecordScreen } from './RecordPanel';
+import { RecordBanner, RecordScreen } from './RecordPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
@@ -162,7 +162,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   );
   /** The next position after a tap on "follow" also zooms in. */
   const zoomIn = useRef(false);
-  const { plan, shown, selectedPlace, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
+  const { plan, shown, selectedPlace, moving, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
   useDraft(plan);
   const keyboard = useKeyboard();
   const [mapReady, setMapReady] = useState(false);
@@ -196,14 +196,12 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const hint = [articlesHint, stopsHint].filter(Boolean).join('\n');
   /** The layers can be switched in the settings, and here while planning. */
   const [layersOpen, setLayersOpen] = useState(false);
-  const [recordOpen, setRecordOpen] = useState(false);
   const closeSearch = () => {
     setSearching(false);
     setQuery('');
   };
   const closeWindows = () => {
     setLayersOpen(false);
-    setRecordOpen(false);
     closeSearch();
   };
   /** One line instead of the window, to plan with the whole map in view. */
@@ -395,8 +393,18 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     if (pageOpen) closePages();
     return true;
   };
+  /** Puts the place that is being moved here. Returns false if there is none. */
+  const putPlace = ([lng, lat]: LngLat) => {
+    const id = getMap().moving;
+    const old = id && store.getPlace(id);
+    if (!old) return false;
+    store.savePlace({ ...old, lat, lng, rough: null });
+    setMap({ selectedPlace: id });
+    return true;
+  };
   const pressMap = ([lng, lat]: LngLat) => {
     Keyboard.dismiss();
+    if (putPlace([lng, lat])) return;
     const { plan: current } = getMap();
     const zoom = lastView?.zoom ?? 14;
     const spots = [
@@ -420,7 +428,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setMap({ shown: { type: line.type, id: line.id }, selectedPlace: null, candidate: null });
   };
   const longPressMap = ([lng, lat]: LngLat) => {
-    if (getMap().plan || !leavePage()) return;
+    if (putPlace([lng, lat]) || getMap().plan || !leavePage()) return;
     closeWindows();
     setMap({ selectedPlace: null, candidate: { lat, lng, name: '' } });
   };
@@ -447,6 +455,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     Keyboard.dismiss();
     closeWindows();
     const { own, name, detail, lat, lng } = hit;
+    // A search can help to find the new spot of a place.
+    if (getMap().moving) return setMap({ focus: [hit] });
     if (own && own.type !== 'place') return router.push(`/${own.type}/${own.id}`);
     if (pageOpen) closePages();
     // While planning, a search only moves the map.
@@ -473,7 +483,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setStarting(true);
     await attempt('Could not start recording', async () => {
       await startHike();
-      setRecordOpen(false);
       showRecording();
     });
     setStarting(false);
@@ -517,7 +526,14 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   }
   /** What is chosen on the map, made small. */
   let chosenItem: ReactNode = null;
-  if (candidate) {
+  const movingPlace = moving && places.find((p) => p.id === moving);
+  if (movingPlace) {
+    chosenItem = (
+      <SmallWindow title={movingPlace.name} detail="Tap where it is on the map" onPress={() => {}} onClose={() => setMap({ moving: null })}>
+        {null}
+      </SmallWindow>
+    );
+  } else if (candidate) {
     chosenItem = (
       <SmallWindow
         title={candidate.name || 'Selected spot'}
@@ -533,7 +549,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     chosenItem = (
       <SmallWindow
         title={`${lists.find((l) => l.id === place.listId)?.emoji ?? ''} ${place.name}`.trim()}
-        detail={place.note}
+        detail={[place.rough ? 'Only roughly here' : '', place.note].filter(Boolean).join(' · ')}
         onPress={open}
         onClose={() => setMap({ selectedPlace: null })}
       >
@@ -651,7 +667,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           />
         </GeoJSONSource>
       )}
-      {pinsNear(places, view, (p) => p.id === selectedPlace).map((p) => {
+      {pinsNear(places, view, (p) => p.id === selectedPlace || p.id === moving).map((p) => {
         const list = lists.find((l) => l.id === p.listId);
         return (
           <Marker
@@ -659,6 +675,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             id={p.id}
             lngLat={[p.lng, p.lat]}
             onPress={() => {
+              if (putPlace([p.lng, p.lat])) return;
               // While planning, a tap on a place adds it to the route.
               if (getMap().plan) tapPlan([p.lng, p.lat]);
               else if (leavePage()) {
@@ -668,8 +685,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             }}
           >
             <View
-              accessibilityLabel={p.name}
-              style={[local.pin, p.id === selectedPlace && { transform: [{ scale: 1.5 }] }]}
+              accessibilityLabel={p.rough ? `${p.name}, roughly here` : p.name}
+              style={[local.pin, !!p.rough && { opacity: 0.5 }, (p.id === selectedPlace || p.id === moving) && { transform: [{ scale: 1.5 }] }]}
             >
               <Text style={{ fontSize: icon, lineHeight: icon + 4 }}>{list?.emoji || '📍'}</Text>
             </View>
@@ -706,15 +723,16 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
    * moment may that happen. So the menu only turns invisible.
    */
   const away = keyboard && !searching;
-  const recordWindow = !!hike && recordOpen && !numbers && !pagesShown && !searchWindow;
+  /** Nothing covers the numbers. */
+  const onlyNumbers = numbers && !pagesShown && !searchWindow;
+  /** The banner and the red circle switch between the map and the numbers. */
   const pressRecord = () => {
     if (!hike) return void record();
     if (pageOpen) closePages();
     closeWindows();
-    setRecordOpen(!recordWindow);
-    if (numbers) showRecording();
+    showRecording(onlyNumbers);
   };
-  const other = searchWindow || pagesShown || recordWindow || layers || !!about;
+  const other = searchWindow || pagesShown || layers || !!about;
   // The plan stays, whatever else is open. A narrow screen only has room for one window, so the plan is small meanwhile.
   const planWindow = !!plan && !numbers && !planSmall && (wide || !other);
   const openPlan = () => {
@@ -724,15 +742,14 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     startPlan();
     setPlanSmall(false);
   };
-  const details = !searchWindow && !pagesShown && !layers && !recordWindow && !numbers && (about || (!plan && chosenItem));
+  const details = !searchWindow && !pagesShown && !layers && !numbers && (about || (!plan && chosenItem));
   /** The open window, by name. A swipe or a button makes it taller. */
-  const openWindow = searchWindow ? '' : pagesShown ? path : recordWindow ? 'recording' : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
+  const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
   const [tallWindow, setTallWindow] = useState('');
   if (tallWindow && tallWindow !== openWindow) setTallWindow('');
   const tall = !!tallWindow;
   const upper = useRef(0);
-  /** The window of the recording has little in it. Its large version are the numbers on black. */
-  const makeTall = (to: boolean) => (to && recordWindow ? showRecording(false) : setTallWindow(to ? openWindow : ''));
+  const makeTall = (to: boolean) => setTallWindow(to ? openWindow : '');
   /** Only on a wide screen. They share the whole height. */
   const two = planWindow && pagesShown;
   /** How much of the height a window takes at first, so that the map stays in view. */
@@ -744,12 +761,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       if (type === 'place' && id !== 'new') setMap({ selectedPlace: id, candidate: null });
       else if (type === 'route' || type === 'hike') setMap({ shown: { type, id }, selectedPlace: null, candidate: null, focus: fitted.current?.points ?? null });
       closePages();
-    } else if (recordWindow) setRecordOpen(false);
-    else if (layers) setLayersOpen(false);
+    } else if (layers) setLayersOpen(false);
     else if (planWindow) setPlanSmall(true);
     else setMap({ candidate: null });
   };
-  const empty = !planWindow && !searchWindow && !pagesShown && !layers && !recordWindow && !details;
+  const empty = !planWindow && !searchWindow && !pagesShown && !layers && !details;
   useEffect(() => {
     if (empty) covered.current = 0;
     if (follow && visible) showMe();
@@ -789,8 +805,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             max={() => upper.current - (WEB ? TALL_BUTTON : 0)}
             onHeight={(h) => {
               covered.current = h;
-              // The window of the recording is read while walking, so it must not hide the location on a narrow screen.
-              if (recordWindow && !wide && follow && visible) showMe();
               // The page of the hike, or the line that is left of it.
               if (!tall && (!openWindow || /^\/(route|hike)\//.test(openWindow))) refit();
             }}
@@ -818,11 +832,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               <View key="search" style={[{ flexShrink: 1 }, planWindow && local.below]}>
                 <SearchPanel {...found} onPick={pick} onMore={() => void search(false)} />
               </View>
-            )}
-            {recordWindow && (
-              <SheetScroll key="recording" style={local.plan} contentContainerStyle={styles.window}>
-                <RecordPanel hike={hike} points={track} onClose={() => setRecordOpen(false)} />
-              </SheetScroll>
             )}
             {layers && (
               <View key="layers" style={[styles.window, { flexShrink: 1 }]}>
@@ -859,17 +868,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </SmallWindow>
             </View>
           )}
+          <View pointerEvents={away ? 'none' : 'auto'} style={[styles.card, { width: wide ? SIDEBAR : '100%' }, away && local.away]}>
           {/* Stays there as long as the hike lasts. Only while something is typed on a page, there is no room for it. */}
-          {hike && !away && (
-            <View style={[styles.card, { width: wide ? SIDEBAR : '100%' }]}>
-              <RecordBanner hike={hike} points={track} open={recordWindow || numbers} onPress={pressRecord} />
-            </View>
-          )}
-          <View
-            role="navigation"
-            pointerEvents={away ? 'none' : 'auto'}
-            style={[styles.card, local.bar, { width: wide ? SIDEBAR : '100%' }, away && local.away]}
-          >
+          {hike && !away && <RecordBanner hike={hike} points={track} open={onlyNumbers} onPress={pressRecord} />}
+          <View role="navigation" style={local.bar}>
             {!searching && (
               <>
                 <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeWindows} />
@@ -905,7 +907,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </View>
             )}
             {searching && <CloseButton onPress={closeSearch} />}
-            {canRecord && !searching && <RecordButton recording={!!hike} open={recordWindow} busy={starting} onPress={pressRecord} />}
+            {canRecord && !searching && <RecordButton recording={!!hike} open={onlyNumbers} busy={starting} onPress={pressRecord} />}
+          </View>
           </View>
         </View>
       </KeyboardAvoidingView>

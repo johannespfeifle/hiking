@@ -5,9 +5,12 @@ import { Alert } from '../../components/alert';
 import { Page } from '../../components/Page';
 import { Button, Chip, colors, confirmDelete, Empty, Field, Section, styles } from '../../components/ui';
 import { store } from '../../data';
+import { PINS } from '../../data/store';
+import { deleteList } from '../../services/files';
+import { setMap } from '../../services/mapState';
 import { useUnsaved } from '../../services/useUnsaved';
 
-const EMOJI = ['❤️', '🚩', '⭐️', '⛰️', '🛖', '⛺️', '💧', '🌲', '🍽️', '🏖️', '🏛️', '📷', '🚗', '🛏️'];
+const EMOJI = ['❤️', '🚩', '⭐️', '⛰️', '🛖', '⛺️', '💧', '🌲', '🍽️', '🏖️', '🏛️', '📷', '🚗', '🛏️', ...PINS.map(([e]) => e)];
 const COLORS = ['#d64545', '#2f7d4f', '#c98a1b', '#1f5fbf', '#7a4bb5', '#0f8a8a', '#5f6b64'];
 
 export default function ListScreen() {
@@ -27,13 +30,16 @@ export default function ListScreen() {
     release();
     router.back();
   };
-  const remove = () =>
-    confirmDelete('this list', () => {
-      if (store.deleteList(id)) {
+  const remove = () => {
+    const inside = store.places().filter((p) => p.listId === id).length;
+    confirmDelete(inside > 0 ? `this list and ${inside === 1 ? 'the place' : `all ${inside} places`} in it` : 'this list', () => {
+      if (deleteList(id)) {
+        setMap({ selectedPlace: null });
         release();
         router.back();
-      } else Alert.alert('List not deleted', 'Move or delete its places first. The last list always stays.');
+      } else Alert.alert('List not deleted', 'The last list always stays.');
     });
+  };
 
   return (
     <Page>

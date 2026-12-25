@@ -8,6 +8,8 @@ export interface MapState {
   plan: ({ routeId: string | null } & PlanPoints) | null;
   shown: { type: 'route' | 'hike'; id: string } | null;
   selectedPlace: string | null;
+  /** A saved place that gets a new spot with the next tap on the map. */
+  moving: string | null;
   /** A long-pressed or searched spot, one from Wikipedia, or a stop, that is not saved yet. */
   candidate: { lat: number; lng: number; name: string; /** What it is. */ detail?: string; article?: Article; stop?: MapStop } | null;
   /** Keep the map centred on the current location. This is what turns GPS on. */
@@ -24,6 +26,7 @@ let state: MapState = {
   plan: null,
   shown: null,
   selectedPlace: null,
+  moving: null,
   candidate: null,
   follow: false,
   mapWhileRecording: true,
@@ -34,6 +37,7 @@ const listeners = new Set<() => void>();
 
 export function setMap(patch: Partial<MapState>) {
   state = { ...state, ...patch };
+  if (patch.plan || patch.shown || patch.candidate || patch.selectedPlace) state = { ...state, moving: null };
   // Whoever moves the camera or chooses something on the map wants to see it.
   if (patch.plan || patch.candidate || patch.selectedPlace || patch.focus) state = { ...state, mapWhileRecording: true };
   if (patch.focus) state = { ...state, follow: false };

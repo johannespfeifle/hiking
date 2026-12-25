@@ -15,6 +15,30 @@ export function formatDuration(ms: number): string {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
 }
 
+/** Hours and minutes like on a clock, so that two fit next to each other. */
+const clock = (ms: number) => {
+  const min = Math.floor(Math.max(0, ms) / 60000);
+  return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
+};
+
+type Walked = { time: number; distance: number; up: number | null };
+
+/** Time, distance and climb of a recording so far. Along a route, each one with the total of the route: short, because all three share a line. */
+export function walkedText(done: Walked, total: Walked | null): string[] {
+  const km = (m: number, digits: number) => (m / 1000).toFixed(digits);
+  if (!total) return [formatDuration(done.time), `${km(done.distance, done.distance < 10000 ? 2 : 1)} km`, `↑ ${formatHeight(done.up)}`];
+  return [
+    `${clock(done.time)}/${clock(total.time)}`,
+    `${km(done.distance, 1)}/${km(total.distance, 1)} km`,
+    total.up === null ? `↑ ${formatHeight(done.up)}` : `↑ ${Math.round(done.up ?? 0)}/${formatHeight(total.up)}`,
+  ];
+}
+
+/** Without breaks. Says nothing for the first steps, where it would jump. */
+export function formatSpeed(m: number, ms: number): string {
+  return m < 50 || ms < 60_000 ? '–' : `${(m / 1000 / (ms / 3_600_000)).toFixed(1)} km/h`;
+}
+
 /** Battery drain of a hike. Null if unknown, or if the phone was charged on the way. */
 export function formatBattery(start: number | null, end: number | null, elapsedMs: number): string | null {
   if (start === null || end === null || end > start) return null;
