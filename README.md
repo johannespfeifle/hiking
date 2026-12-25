@@ -53,6 +53,10 @@ Settings. All windows look the same: an x in the top right corner closes them, a
 plan, a route, a hike or a place is then one line above the menu, and the map is free. A tap on that line makes it large again.
 Closing a route, a hike or a place also takes it off the map.
 
+The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
+summits, huts, passes, lakes, villages and stops, the ones near the middle of the map first. Enter also asks OpenStreetMap and goes
+straight there if only one place has that name. Coordinates such as `46.6749, 7.9993` work too.
+
 On the phone, the menu ends with a circle that records. It is grey, and red while a hike is recorded or paused. As long as the hike lasts, a slim banner above
 the menu shows time, kilometres and height, whatever else is open. The circle or the banner opens a window with more: ascent, descent,
 what is left of the route, pause, finish, and the way back.
@@ -154,9 +158,9 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 | swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights | The map area of a route |
 | brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
-| OpenStreetMap (Nominatim) | Searching the map, names of routes and hikes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
+| OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, in the web version also places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing, places from Google lists | The search text, or name and rough position |
-| Transitous | Stops, departures and lines, only while that layer is on | The map area you look at, the stop you tap |
+| Transitous | Suggestions while you type in the search. Stops, departures and lines, only while that layer is on | The search text, the map area you look at, the stop you tap |
 | geo.admin.ch | Closed trails, names of routes and hikes in Switzerland | The area around the route, the start and end of a route or hike |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 

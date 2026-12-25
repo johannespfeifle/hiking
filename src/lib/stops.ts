@@ -17,7 +17,7 @@ const KINDS = {
 };
 export type StopKind = keyof typeof KINDS;
 const ORDER = Object.keys(KINDS) as StopKind[];
-const kindOf = (modes: string[]) => ORDER.find((kind) => modes.some((mode) => KINDS[kind].includes(mode)));
+export const kindOf = (modes: string[]) => ORDER.find((kind) => modes.some((mode) => KINDS[kind].includes(mode)));
 
 /** Only on the map and on the signs of lines, the same as in the symbols in assets/stops. */
 export const stopColors: Record<StopKind, string> = {

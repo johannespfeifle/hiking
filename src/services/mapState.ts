@@ -9,7 +9,7 @@ export interface MapState {
   shown: { type: 'route' | 'hike'; id: string } | null;
   selectedPlace: string | null;
   /** A long-pressed or searched spot, one from Wikipedia, or a stop, that is not saved yet. */
-  candidate: { lat: number; lng: number; name: string; article?: Article; stop?: MapStop } | null;
+  candidate: { lat: number; lng: number; name: string; /** What it is. */ detail?: string; article?: Article; stop?: MapStop } | null;
   /** Keep the map centred on the current location. This is what turns GPS on. */
   follow: boolean;
   /** During a recording, a black screen with numbers can replace the map to save battery. */

@@ -1,16 +1,17 @@
 import * as Location from 'expo-location';
 import { router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View, type TextInput as NativeInput } from 'react-native';
 import { Alert } from './alert';
 import { Text, TextInput } from './Text';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArticlePanel } from './ArticlePanel';
 import { MapChips } from './LayersPanel';
 import { Camera, Corner, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
-import { closePages, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, WindowTitle } from './Menu';
+import { CloseButton, closePages, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, WindowTitle } from './Menu';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
+import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordPanel, RecordScreen } from './RecordPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
@@ -30,7 +31,9 @@ import { askForPosition, watchPosition, type Position } from '../services/positi
 import { getNavigation } from '../services/navigation';
 import { isDim, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
 import { canRecord, startHike } from '../services/recording';
-import { findPlace } from '../services/search';
+import { isSure, type Hit } from '../lib/search';
+import { ENOUGH, useSearch } from '../services/useSearch';
+import { useSeenHeight } from '../services/useSeenHeight';
 import { useArticles, useWikipediaSetting } from '../services/useArticles';
 import { useBarStyle } from '../services/useBarStyle';
 import { usePlannedRoute } from '../services/usePlannedRoute';
@@ -164,7 +167,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** The same height, for the black screen, which leaves room for it. */
   const [room, setRoom] = useState(MENU);
   const [query, setQuery] = useState('');
-  const [typing, setTyping] = useState(false);
+  /** The field is only there while something is looked for. */
+  const [searching, setSearching] = useState(false);
+  const field = useRef<ComponentRef<typeof NativeInput>>(null);
+  const [lng0, lat0] = lastView?.center ?? START.center;
+  const found = useSearch(query, { lat: lat0, lng: lng0 });
+  const searchWindow = searching && query.trim().length >= ENOUGH;
+  const seenHeight = useSeenHeight(searching);
 
   const basemap = toBasemap(useStore((s) => s.getSetting('basemap')));
   const overlays = useStore((s) => (Object.keys(OVERLAYS) as Overlay[]).filter((key) => s.getSetting(overlaySetting(key)) === 'on'));
@@ -177,9 +186,14 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** The layers can be switched in the settings, and here while planning. */
   const [layersOpen, setLayersOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
+  const closeSearch = () => {
+    setSearching(false);
+    setQuery('');
+  };
   const closeWindows = () => {
     setLayersOpen(false);
     setRecordOpen(false);
+    closeSearch();
   };
   /** One line instead of the window, to plan with the whole map in view. */
   const [planSmall, setPlanSmall] = useState(false);
@@ -390,17 +404,26 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       }
       setMap({ follow: true, mapWhileRecording: true });
     });
-  const search = () =>
-    attempt('Search failed', async () => {
-      const text = query.trim();
-      if (!text) return;
-      const spot = await findPlace(text);
-      if (!spot) throw new Error(`Nothing found for "${text}".`);
-      if (pageOpen) closePages();
-      closeWindows();
-      // While planning, a search only moves the map.
-      setMap({ selectedPlace: null, candidate: getMap().plan ? null : { ...spot, name: text }, focus: [spot] });
-    });
+  const openSearch = () => {
+    setSearching(true);
+    // Browsers on phones only open the keyboard during the tap itself.
+    field.current?.focus();
+  };
+  const pick = (hit: Hit) => {
+    Keyboard.dismiss();
+    closeWindows();
+    const { own, name, detail, lat, lng } = hit;
+    if (own && own.type !== 'place') return router.push(`/${own.type}/${own.id}`);
+    if (pageOpen) closePages();
+    // While planning, a search only moves the map.
+    setMap({ selectedPlace: own?.id ?? null, candidate: own || getMap().plan ? null : { lat, lng, name, detail }, focus: [hit] });
+  };
+  /** Goes straight to a name that only one place has. Otherwise the person chooses. */
+  const search = async (jump: boolean) => {
+    if (!searchWindow) return;
+    const hits = await found.search();
+    if (jump && hits && isSure(hits, query)) pick(hits[0]);
+  };
   const saveCandidate = () => {
     if (!candidate) return;
     setMap({ candidate: null });
@@ -464,7 +487,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     chosenItem = (
       <SmallWindow
         title={candidate.name || 'Selected spot'}
-        detail={`${candidate.lat.toFixed(5)}, ${candidate.lng.toFixed(5)}`}
+        detail={candidate.detail || `${candidate.lat.toFixed(5)}, ${candidate.lng.toFixed(5)}`}
         onPress={saveCandidate}
         onClose={() => setMap({ candidate: null })}
       >
@@ -628,22 +651,23 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     </MapView>
   );
 
-  const pagesShown = pageOpen;
-  const layers = layersOpen && !!plan && !pagesShown && !numbers;
+  // What is found takes the place of a page, which stays as it is behind it.
+  const pagesShown = pageOpen && !searchWindow;
+  const layers = layersOpen && !!plan && !pagesShown && !searchWindow && !numbers;
   /**
-   * The keyboard of a page leaves no room for the menu. The search is told apart a moment later than the keyboard opens, and
-   * a field that is not displayed, not even for that moment, closes its keyboard. So the menu only turns invisible.
+   * The keyboard of a page leaves no room for the menu. A field that is not displayed closes its keyboard, not even for a
+   * moment may that happen. So the menu only turns invisible.
    */
-  const away = keyboard && !typing;
-  const recordWindow = !!hike && recordOpen && !numbers && !pagesShown;
+  const away = keyboard && !searching;
+  const recordWindow = !!hike && recordOpen && !numbers && !pagesShown && !searchWindow;
   const pressRecord = () => {
     if (!hike) return void record();
-    if (pagesShown) closePages();
-    setLayersOpen(false);
+    if (pageOpen) closePages();
+    closeWindows();
     setRecordOpen(!recordWindow);
     if (numbers) showRecording();
   };
-  const other = pagesShown || recordWindow || layers || !!about;
+  const other = searchWindow || pagesShown || recordWindow || layers || !!about;
   // The plan stays, whatever else is open. A narrow screen only has room for one window, so the plan is small meanwhile.
   const planWindow = !!plan && !numbers && !planSmall && (wide || !other);
   const openPlan = () => {
@@ -653,8 +677,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     startPlan();
     setPlanSmall(false);
   };
-  const details = !pagesShown && !layers && !recordWindow && !numbers && (about || (!plan && chosenItem));
-  const empty = !planWindow && !pagesShown && !layers && !recordWindow && !details;
+  const details = !searchWindow && !pagesShown && !layers && !recordWindow && !numbers && (about || (!plan && chosenItem));
+  const empty = !planWindow && !searchWindow && !pagesShown && !layers && !recordWindow && !details;
   useEffect(() => {
     if (empty) covered.current = 0;
     if (follow && visible) showMe();
@@ -683,7 +707,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               // The window of the recording is read while walking, so it must not hide the location on a narrow screen.
               if (recordWindow && !wide && follow && visible) showMe();
             }}
-            style={[styles.card, wide ? { width: sidebar } : { width: '100%' }, { maxHeight: wide || keyboard ? '100%' : layers ? '55%' : '65%' }, empty && { display: 'none' }]}
+            style={[styles.card, wide ? { width: sidebar } : { width: '100%' }, { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : wide || keyboard ? '100%' : layers ? '55%' : '65%' }, empty && { display: 'none' }]}
           >
             {planWindow && (
               <ScrollView key="plan" style={local.plan} contentContainerStyle={styles.window}>
@@ -695,6 +719,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               {/* The pages are not at the edge of the screen. */}
               <SafeAreaInsetsContext.Provider value={NO_INSETS}>{pages}</SafeAreaInsetsContext.Provider>
             </View>
+            {searchWindow && (
+              <View key="search" style={[{ flexShrink: 1 }, planWindow && local.below]}>
+                <SearchPanel {...found} onPick={pick} onMore={() => void search(false)} />
+              </View>
+            )}
             {recordWindow && (
               <ScrollView key="recording" style={local.plan} contentContainerStyle={styles.window}>
                 <RecordPanel hike={hike} points={track} onClose={() => setRecordOpen(false)} />
@@ -746,33 +775,42 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             pointerEvents={away ? 'none' : 'auto'}
             style={[styles.card, local.bar, { width: wide ? SIDEBAR : '100%' }, away && local.away]}
           >
-            <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeWindows} />
-            {/* A narrow screen has no room for words next to what is typed. */}
-            {(wide || !typing) && (
+            {!searching && (
               <>
-                <PageItem href="/places" label="Places" tight={!wide} onOpen={closeWindows} />
-                <PageItem href="/hikes" label="Hikes" tight={!wide} onOpen={closeWindows} />
-                <MenuItem label="Plan" tight={!wide} active={planWindow} onPress={() => (planWindow && !other ? setPlanSmall(true) : openPlan())} />
+                <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeWindows} />
+                <PageItem href="/places" label="Places" tight={width < 370} onOpen={closeWindows} />
+                <PageItem href="/hikes" label="Hikes" tight={width < 370} onOpen={closeWindows} />
+                <MenuItem label="Plan" tight={width < 370} active={planWindow} onPress={() => (planWindow && !other ? setPlanSmall(true) : openPlan())} />
+                <MenuItem label="Search" tight={width < 370} onPress={openSearch} />
               </>
             )}
-            <TextInput
-              accessibilityLabel="Search the map"
-              placeholder="search"
-              placeholderTextColor={colors.muted}
-              value={query}
-              onChangeText={setQuery}
-              onFocus={() => setTyping(true)}
-              onBlur={() => setTyping(false)}
-              onSubmitEditing={search}
-              returnKeyType="search"
-              selectTextOnFocus
-              // The phone would change names of places to words it knows.
-              autoCorrect={false}
-              spellCheck={false}
-              autoCapitalize="words"
-              style={[styles.text, local.search]}
-            />
-            {canRecord && <RecordButton recording={!!hike} open={recordWindow} busy={starting} onPress={pressRecord} />}
+            {/* In the browser it is always there, because only what is there can open the keyboard. */}
+            {(WEB || searching) && (
+              <View style={searching ? local.field : local.away} pointerEvents={searching ? 'auto' : 'none'} aria-hidden={!searching}>
+                <TextInput
+                  ref={field}
+                  autoFocus={!WEB}
+                  tabIndex={searching ? 0 : -1}
+                  accessibilityLabel="Search the map"
+                  placeholder="search"
+                  placeholderTextColor={colors.muted}
+                  value={query}
+                  onChangeText={setQuery}
+                  onFocus={() => setSearching(true)}
+                  onBlur={() => !query.trim() && closeSearch()}
+                  onKeyPress={(e) => e.nativeEvent.key === 'Escape' && closeSearch()}
+                  onSubmitEditing={() => void search(true)}
+                  returnKeyType="search"
+                  // The phone would change names of places to words it knows.
+                  autoCorrect={false}
+                  spellCheck={false}
+                  autoCapitalize="words"
+                  style={[styles.text, local.search, local.noRing]}
+                />
+              </View>
+            )}
+            {searching && <CloseButton onPress={closeSearch} />}
+            {canRecord && !searching && <RecordButton recording={!!hike} open={recordWindow} busy={starting} onPress={pressRecord} />}
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -787,8 +825,11 @@ const local = StyleSheet.create({
   upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
   lower: { width: '100%', gap: 12 },
   away: { position: 'absolute', opacity: 0 },
-  bar: { flexDirection: 'row', alignItems: 'center', padding: 4 },
-  search: { flex: 1, minWidth: 0, height: CONTROL, marginHorizontal: 4, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 4 },
+  field: { flex: 1, minWidth: 0, marginHorizontal: 4 },
+  /** The field is only there while it is used, so it needs no ring around it. */
+  noRing: WEB ? ({ outlineStyle: 'none' } as object) : {},
+  search: { width: '100%', height: CONTROL, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
   /** Shrinks last, because the page below can scroll. */
   plan: { flexGrow: 0, flexShrink: 1, minHeight: 60 },
   /** In the web version, useFit sets the height to that of the page. */
