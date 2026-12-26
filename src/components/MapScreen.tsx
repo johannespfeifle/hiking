@@ -17,7 +17,7 @@ import { RecordBanner, RecordScreen } from './RecordPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
-import { attempt, Button, colors, Icon, CONTROL, groundColors, styles } from './ui';
+import { attempt, Button, colors, Icon, CONTROL, groundColors, styles, WIDE } from './ui';
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
@@ -91,6 +91,8 @@ const MENU = CONTROL + 8;
 const DRAFT = 'draftPlan';
 /** In degrees. What is smaller fits above an open window at zoom 16. */
 const TINY = 0.001;
+/** The zoom for a place that was chosen: paths and houses around it can be read. */
+const CLOSE = 15;
 
 /** Places are small on an overview and grow while zooming in. */
 const iconSize = (zoom: number) => Math.min(22, Math.max(8, Math.round(zoom * 1.5 - 4)));
@@ -146,7 +148,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const path = usePathname();
   const pageOpen = path !== '/';
   const { width, height } = useWindowDimensions();
-  const wide = width >= 560;
+  const wide = width >= WIDE;
   const sidebar = Math.min(SIDEBAR, width * 0.5);
   const insets = useSafeAreaInsets();
   /** The bar at the bottom of a phone without a home button may touch the margin, but not the menu. */
@@ -305,8 +307,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     const spot = box[0] === box[2] && box[1] === box[3];
     if (spot || (!WEB && Math.max(box[2] - box[0], box[3] - box[1]) < TINY)) {
       // The phone would zoom in to a hike of a few metres until nothing is left to see. The web version knows a limit.
-      // Going from one place to the next keeps the zoom, unless the map is far away.
-      const zoom = !spot ? 16 : lastView && lastView.zoom >= 11 ? lastView.zoom : 14;
+      // A saved place is shown from close by. What was searched for can be a whole town, and keeps the zoom unless the map is far away.
+      const now = lastView?.zoom ?? 0;
+      const zoom = !spot ? 16 : getMap().selectedPlace ? Math.max(CLOSE, now) : now >= 11 ? now : 14;
       const offset: [number, number] = [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2];
       const center: LngLat = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
       camera.current?.jumpTo(WEB ? { center, zoom, ...{ offset } } : { center: middleFor(center, zoom, offset), zoom });
@@ -595,7 +598,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       }}
       // On the phone the size changes only after zooming, because this would wake the app for every frame.
       {...(WEB && { onRegionIsChanging: (e: { nativeEvent: { zoom: number } }) => setIcon(iconSize(e.nativeEvent.zoom)) })}
-      onDidFinishLoadingMap={() => setMapReady(true)}
+      // Not only when all tiles are there: with a slow signal, a tap in a list would do nothing for a while.
+      onDidFinishLoadingStyle={() => setMapReady(true)}
     >
       <Camera
         ref={camera}
@@ -759,15 +763,17 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
   const [tallWindow, setTallWindow] = useState('');
   if (tallWindow && tallWindow !== openWindow) setTallWindow('');
-  // A place chosen in a tall list is somewhere below it.
-  if (tallWindow && focus && selectedPlace && !wide) setTallWindow('');
-  const tall = !!tallWindow;
+  // What was chosen in a tall list is somewhere below it.
+  if (tallWindow && focus && (selectedPlace || path === '/hikes') && !wide) setTallWindow('');
+  /** On a computer, a window beside the map takes the whole height if it needs it. */
+  const free = WEB && wide;
+  const tall = !!tallWindow && !free;
   const upper = useRef(0);
   const makeTall = (to: boolean) => setTallWindow(to ? openWindow : '');
   /** Only on a wide screen. They share the whole height. */
   const two = planWindow && pagesShown;
   /** How much of the height a window takes at first, so that the map stays in view. */
-  const share = layers && !wide ? 0.55 : 0.65;
+  const share = free ? 1 : layers && !wide ? 0.55 : 0.65;
   const full = (WEB ? `calc(100% - ${TALL_BUTTON}px)` : '100%') as '100%';
   const smaller = () => {
     const [, type, id] = path.match(/^\/(route|hike|place)\/([^/]+)$/) ?? [];
@@ -808,19 +814,17 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           }}
         >
           {hint && !details && !numbers && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
-          {WEB && !!openWindow && !two && !keyboard && (
-            <TallButton tall={tall} onTall={makeTall} middle={wide ? sidebar / 2 : undefined} />
-          )}
+          {WEB && !wide && !!openWindow && !keyboard && <TallButton tall={tall} onTall={makeTall} />}
           <Sheet
-            swipes={!!openWindow && !two && !keyboard}
+            swipes={!!openWindow && !two && !keyboard && !free}
             tall={tall}
             onTall={makeTall}
             onSmaller={smaller}
             max={() => upper.current - (WEB ? TALL_BUTTON : 0)}
             onHeight={(h) => {
               covered.current = h;
-              // The page of the hike, or the line that is left of it.
-              if (!tall && (!openWindow || getMap().selectedPlace || /^\/(route|hike)\//.test(openWindow))) refit();
+              // The page of the hike, the list it was chosen in, or the line that is left of it.
+              if (!tall && (!openWindow || getMap().selectedPlace || /^\/(route\/|hike)/.test(openWindow))) refit();
             }}
             style={[
               styles.card,

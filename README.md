@@ -53,12 +53,17 @@ Settings. All windows look the same: an x in the top right corner closes them, a
 plan, a route or a hike is then one line above the menu, and the map is free. A tap on that line makes it large again.
 Closing a route or a hike also takes it off the map.
 
-A tap on a place in the list moves the map there and shows its name above its symbol, while the list stays open. The arrow of the row opens its page. A tap
+A tap on a place or a hike in a list zooms the map in on it, while the list stays open. The arrow of the row opens its page, and a second tap on
+the row takes it off the map. A chosen place shows its name above its symbol. A tap
 on a place on the map also only shows the name, and leaves all windows as they are. A tap on the name opens the page, a second tap on
 the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
 
-A window covers at most two thirds of the height at first. In the web version, the button with an arrow on top of every window makes
-it as tall as the screen, and lower again. On the phone, there are only gestures for that: the window follows your finger, wherever in
+The page of a hike or a route has its places as the title and the day below, and the whole name in the field. A route of several days shows its totals
+and all days at a glance, and a tap on a day shows more. "Before you go" has what needs the internet: saving the map (on the phone) and
+looking for closed trails.
+
+On a computer, a window stands beside the map and takes the height it needs. On a narrow screen it covers at most two thirds at first. There, the button with an arrow on top of every window makes
+it as tall as the screen, and lower again. In the iPhone app, there are only gestures for that: the window follows your finger, wherever in
 it you start. Swipe up to make it tall, then its content scrolls. Swipe down to make it lower again (in the content, pull at its beginning), and
 once more to make it small. Swiping a small window up opens it, and swiping the banner of a recording up shows its numbers.
 

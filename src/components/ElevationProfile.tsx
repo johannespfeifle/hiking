@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from './Text';
 import Svg, { Line, Path } from 'react-native-svg';
 import { formatDistance } from '../lib/format';
 import { distance } from '../lib/geo';
 import type { Pt } from '../lib/types';
-import { colors, styles } from './ui';
+import { colors, styles, WIDE } from './ui';
 
-export function ElevationProfile({ points, height = 110 }: { points: Pt[]; height?: number }) {
+export function ElevationProfile({ points }: { points: Pt[] }) {
+  // Lower on a computer, so that all of a route is in view.
+  const height = useWindowDimensions().width >= WIDE ? 70 : 110;
   const [width, setWidth] = useState(0);
 
   const profile = useMemo(() => {

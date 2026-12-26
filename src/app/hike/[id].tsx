@@ -7,6 +7,7 @@ import { Text } from '../../components/Text';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { attempt, Button, confirmDelete, Empty, Field, Stats, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
+import { nameTitle } from '../../lib/routeNames';
 import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight, formatSpeed } from '../../lib/format';
 import { shareBatteryLog, shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
@@ -32,6 +33,7 @@ export default function HikeScreen() {
   if (!hike) return <Empty title="Hike not found" text="It may have been deleted." />;
 
   const battery = formatBattery(hike.batteryStart, hike.batteryEnd, (hike.endedAt ?? hike.startedAt) - hike.startedAt);
+  const { title } = nameTitle(hike.name, points);
   const show = () => {
     setMap({ shown: { type: 'hike', id }, selectedPlace: null, focus: points });
     router.dismissTo('/');
@@ -39,8 +41,7 @@ export default function HikeScreen() {
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={{ title: hike.name, headerRight: () => points.length > 0 && <Smaller onPress={show} /> }} />
-      <Text style={styles.rowDetail}>{formatDate(hike.startedAt)}</Text>
+      <Stack.Screen options={{ title: `${title}\n${formatDate(hike.startedAt)}`, headerRight: () => points.length > 0 && <Smaller onPress={show} /> }} />
       <Stats
         items={[
           ['Distance', formatDistance(hike.distance)],

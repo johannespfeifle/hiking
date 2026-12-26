@@ -213,11 +213,13 @@ if [ "$test" = look ]; then
   picture look-16-hikes-tall 2000
   swipe DOWN
   picture look-16-hikes-low 2000
-  step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }"
+  step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }" # The row, which moves the map. The list stays.
+  picture look-16-on-map 5000
+  step "tapOn: { text: 'Open [0-9]{8}_.*', index: 0, optional: true }"
   picture look-16-opened 5000
   swipe UP
   picture look-16-tall 2000
-  tap 'Save Hiking map' 'Remove map'
+  tap 'Save the map' 'Remove map'
   picture look-16-saving 9000
   swipe UP
   picture look-16-scrolled 2000

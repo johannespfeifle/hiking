@@ -15,7 +15,7 @@ const NEAR = 150; // m
 export function RouteDays({ route, onShow, onWalk }: {
   route: Route; onShow: (points: Pt[]) => void; onWalk?: (day: number) => void;
 }) {
-  const [open, setOpen] = useState<number | null>(0);
+  const [open, setOpen] = useState<number | null>(null);
   const places = useStore((s) => s.places());
   const parts = dayPoints(route.points, route.days);
 

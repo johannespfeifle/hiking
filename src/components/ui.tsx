@@ -175,7 +175,7 @@ export function Row({ title, detail, last, on, onPress, onOpen }: {
   );
   if (!onOpen) return row;
   return (
-    <View style={local.split}>
+    <View style={[local.split, last && { borderBottomWidth: 0 }]}>
       {row}
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={onOpen} style={({ pressed }) => [local.open, on && local.on, pressed && { opacity: 0.6 }]}>
         {arrow}
@@ -274,6 +274,9 @@ const local = StyleSheet.create({
   open: { width: 52, alignItems: 'center', justifyContent: 'center' },
   on: { backgroundColor: colors.fill },
 });
+
+/** From this width on, windows stand beside the map instead of covering it. */
+export const WIDE = 560;
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },

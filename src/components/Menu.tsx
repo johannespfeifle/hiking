@@ -25,6 +25,8 @@ export function CloseButton({ onPress = closePages }: { onPress?: () => void }) 
 export function WindowTitle({ title, onBack, corner, onClose }: {
   title: string; onBack?: () => void; corner?: ReactNode; onClose?: () => void;
 }) {
+  // The navigation only knows one text for the title of a page.
+  const [heading, detail] = title.split('\n');
   return (
     <View style={local.title}>
       {onBack && (
@@ -32,7 +34,10 @@ export function WindowTitle({ title, onBack, corner, onClose }: {
           <Icon name="chevron-back" size={20} color={colors.text} />
         </Pressable>
       )}
-      <Text accessibilityRole="header" style={[styles.heading, { flex: 1 }]} numberOfLines={2}>{title}</Text>
+      <View style={{ flex: 1 }}>
+        <Text accessibilityRole="header" style={styles.heading} numberOfLines={2}>{heading}</Text>
+        {!!detail && <Text style={styles.small}>{detail}</Text>}
+      </View>
       {corner}
       {onClose && <CloseButton onPress={onClose} />}
     </View>
@@ -107,15 +112,15 @@ export function Handle({ tall, onPress, pan }: { tall: boolean; onPress: () => v
   );
 }
 
-/** On the web, on top of every open window: makes it as tall as the screen, and back. */
+/** On the web, on top of every open window on a narrow screen: makes it as tall as the screen, and back. */
 export const TALL_BUTTON = 24;
-export function TallButton({ tall, onTall, middle }: { tall: boolean; onTall: (tall: boolean) => void; /** Of the window, from the left. */ middle?: number }) {
+export function TallButton({ tall, onTall }: { tall: boolean; onTall: (tall: boolean) => void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={tall ? 'Lower window' : 'Taller window'}
       onPress={() => onTall(!tall)}
-      style={[local.tab, middle === undefined ? { alignSelf: 'center' } : { marginLeft: middle - TAB / 2 }]}
+      style={local.tab}
     >
       <Icon name={tall ? 'chevron-down' : 'chevron-up'} size={20} color={colors.text} />
     </Pressable>
@@ -223,7 +228,7 @@ const local = StyleSheet.create({
   grip: { width: '100%', height: '100%', alignItems: 'center' },
   /** Sits on the edge of the window below, without the space that is usually between two things. */
   tab: {
-    width: TAB, height: TALL_BUTTON, marginBottom: -12, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 12, borderTopRightRadius: 12,
+    alignSelf: 'center', width: TAB, height: TALL_BUTTON, marginBottom: -12, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 12, borderTopRightRadius: 12,
     backgroundColor: colors.background, ...(WEB && { boxShadow: '0 -2px 5px rgba(0, 0, 0, 0.15)' }),
   },
   pill: { width: 36, height: 3, borderRadius: 2, marginTop: 4, backgroundColor: colors.line },

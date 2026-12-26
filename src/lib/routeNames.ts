@@ -1,3 +1,4 @@
+import { distance } from './geo';
 import { isInside } from './photos';
 import { worldX, worldY } from './tiles';
 import type { Spot } from './osmSearch';
@@ -14,6 +15,21 @@ export function tripName(t: number, start: string | null, end: string | null): s
 /** The name as long as the places are not known, for example offline. */
 export const unnamed = (t: number, what: 'Route' | 'Hike') => tripName(t, what, null);
 export const isUnnamed = (name: string) => /^\d{8}_(Route|Hike)$/.test(name);
+
+const NEAR = 300; // m
+
+/**
+ * A name as the title of a window: `20261224_First-Faulhorn` is "First – Faulhorn", with its day in a line of its own.
+ * A hyphen may also belong to a place, as in Garmisch-Partenkirchen. It only stands between two places if it is the
+ * only one and the hike ends elsewhere.
+ */
+export function nameTitle(name: string, points: Spot[]): { title: string; day: number | null } {
+  const [, year, month, date, places] = /^(\d{4})(\d\d)(\d\d)_(.+)$/.exec(name) ?? [];
+  if (!places) return { title: name, day: null };
+  const [first, last] = [points[0], points[points.length - 1]];
+  const two = places.split('-').length === 2 && !!first && distance(first, last) > NEAR;
+  return { title: two ? places.replace('-', ' – ') : places, day: new Date(+year, +month - 1, +date).getTime() };
+}
 
 /** What a place may be called after: how many metres closer it must be than a village, and how far away it may be at most. */
 const SUMMIT = [0];

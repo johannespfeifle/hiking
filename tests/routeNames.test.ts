@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { osmKindUrl, readNearestName, readTown } from '../src/lib/osmSearch';
-import { isUnnamed, readSwissName, swissNamesUrl, tripName, unnamed } from '../src/lib/routeNames';
+import { isUnnamed, nameTitle, readSwissName, swissNamesUrl, tripName, unnamed } from '../src/lib/routeNames';
 import type { LngLat } from '../src/lib/types';
 import { testStore } from './helpers';
 
@@ -152,4 +152,15 @@ test('a hike without a position keeps its day', async () => {
   await nameHike(id);
   expect(store.getHike(id)!.name).toBe('20261204_Hike');
   expect(asked).toHaveLength(0);
+});
+
+test('the title of a window shows both ends of a hike, and its day apart', () => {
+  const [first, faulhorn] = [{ lat: 46.6593, lng: 8.0538 }, { lat: 46.6748, lng: 7.9991 }];
+  const day = new Date(2026, 11, 24).getTime();
+  expect(nameTitle('20261224_First-Faulhorn', [first, faulhorn])).toEqual({ title: 'First – Faulhorn', day });
+  // A hyphen that belongs to a place stays.
+  expect(nameTitle('20261224_Garmisch-Partenkirchen', [first, faulhorn, first])).toEqual({ title: 'Garmisch-Partenkirchen', day });
+  expect(nameTitle('20261224_Saint-Gervais-Chamonix', [first, faulhorn]).title).toBe('Saint-Gervais-Chamonix');
+  expect(nameTitle('My own name', [first, faulhorn])).toEqual({ title: 'My own name', day: null });
+  expect(nameTitle('20261224_Hike', [])).toEqual({ title: 'Hike', day });
 });

@@ -12,13 +12,14 @@ import { WaySummary } from '../../components/WaySummary';
 import { store, useStore } from '../../data';
 import { dayPoints } from '../../lib/days';
 import { closuresUrl, parseClosures, type Closure } from '../../lib/closures';
-import { formatDistance, formatDuration, formatHeight } from '../../lib/format';
+import { formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
 import { inSwitzerland, walkingTimeMs } from '../../lib/geo';
+import { nameTitle } from '../../lib/routeNames';
 import type { Pt, Route } from '../../lib/types';
 import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
 import { getMap, setMap, showRecording } from '../../services/mapState';
-import { BASEMAPS, mapsToSave } from '../../services/mapStyles';
+import { BASEMAPS, mapsToSave, toBasemap } from '../../services/mapStyles';
 import { nameRoute } from '../../services/names';
 import { setNavigation, type Target } from '../../services/navigation';
 import { allowNotifications } from '../../services/notify';
@@ -76,45 +77,47 @@ function useClosures(route: Route | null) {
   };
 }
 
-function OfflineMap({ route }: { route: Route }) {
+/** What needs the internet, so it has to be done before the walk: saving the map and looking for closed trails. */
+function BeforeYouGo({ route }: { route: Route }) {
   const saved = useSavedMaps().find((m) => m.routeId === route.id);
+  const chosen = toBasemap(useStore((s) => s.getSetting('basemap')));
+  const closures = useClosures(route);
   const maps = mapsToSave(route.points);
-  if (!canSaveMaps) return null;
-  if (saved) {
-    const size = `${(saved.bytes / 1e6).toFixed(0)} MB`;
-    return (
-      <Section title="Map without signal">
-        <Text style={styles.text}>
-          {saved.failed && saved.percent < 100
-            ? 'The map is only partly saved. It continues when you are online.'
-            : saved.percent < 100
-              ? `Saving the map: ${saved.percent} %`
-              : `${BASEMAPS[saved.map].name} is saved on this phone (${size}).`}
-        </Text>
-        <Button title="Remove map" onPress={() => attempt('Could not remove the map', () => removeMap(route.id))} />
-      </Section>
-    );
-  }
+  // The one in view, unless it may not be saved here.
+  const map = maps.find((m) => m === chosen) ?? maps[0];
+  if (!canSaveMaps && !closures.button) return null;
   return (
-    <Section title="Map without signal">
-      <View style={styles.buttons}>
-        {maps.map((map) => (
-          <Button
-            key={map}
-            title={`Save ${BASEMAPS[map].name}`}
-            onPress={() =>
-              attempt('Could not save the map', async () => {
-                await saveMap(route.id, route.name, dayPoints(route.points, route.days), map);
-                store.setSetting('basemap', map);
-              })
-            }
-          />
-        ))}
-      </View>
-      <Text style={styles.small}>
-        {maps.length > 0 ? 'A map saved on this phone also uses less battery.' : 'No map that may be saved covers this area yet.'}
-      </Text>
-    </Section>
+    <>
+      <Section title="Before you go">
+        <View style={styles.buttons}>
+          {canSaveMaps && !saved && (
+            <Button
+              title="Save the map"
+              onPress={() =>
+                attempt('Could not save the map', async () => {
+                  await saveMap(route.id, route.name, dayPoints(route.points, route.days), map);
+                  store.setSetting('basemap', map);
+                })
+              }
+            />
+          )}
+          {saved && <Button title="Remove map" onPress={() => attempt('Could not remove the map', () => removeMap(route.id))} />}
+          {closures.button}
+        </View>
+        {canSaveMaps && (
+          <Text style={styles.small}>
+            {!saved
+              ? `Saves "${BASEMAPS[map].name}" for walking without signal, which also uses less battery.`
+              : saved.failed && saved.percent < 100
+                ? 'The map is only partly saved. It continues when you are online.'
+                : saved.percent < 100
+                  ? `Saving the map: ${saved.percent} %`
+                  : `${BASEMAPS[saved.map].name} is saved on this phone (${(saved.bytes / 1e6).toFixed(0)} MB).`}
+          </Text>
+        )}
+      </Section>
+      {closures.result}
+    </>
   );
 }
 
@@ -133,7 +136,6 @@ export default function RouteScreen() {
 
   const changed = !!route && (name.trim() !== route.name || note.trim() !== route.note);
   const release = useUnsaved(changed);
-  const closures = useClosures(route);
 
   if (!route) return <Empty title="Route not found" text="It may have been deleted." />;
 
@@ -150,6 +152,7 @@ export default function RouteScreen() {
     setLoading(false);
   };
   const multiDay = route.days.length > 1;
+  const { title, day } = nameTitle(route.name, route.points);
   const show = (points: Pt[]) => {
     setMap({ shown: { type: 'route', id }, selectedPlace: null, focus: points });
     router.dismissTo('/');
@@ -169,18 +172,21 @@ export default function RouteScreen() {
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={{ title: route.name, headerRight: () => <Smaller onPress={() => show(route.points)} /> }} />
+      <Stack.Screen options={{ title: day === null ? title : `${title}\n${formatDate(day)}`, headerRight: () => <Smaller onPress={() => show(route.points)} /> }} />
       {multiDay ? (
         <>
+          <Stats
+            items={[
+              ['Distance', formatDistance(route.distance)],
+              ['Ascent', formatHeight(route.ascent)],
+              ['Descent', formatHeight(route.descent)],
+            ]}
+          />
           <RouteDays
             route={route}
             onShow={show}
             onWalk={canRecord ? (day) => walk({ type: 'route', id, day, reverse: false }) : undefined}
           />
-          <Text style={styles.rowDetail}>
-            {route.days.length} days in total: {formatDistance(route.distance)}, {formatHeight(route.ascent)} up,{' '}
-            {formatHeight(route.descent)} down
-          </Text>
         </>
       ) : (
         <>
@@ -201,15 +207,13 @@ export default function RouteScreen() {
           <ElevationProfile points={route.points} />
         </>
       )}
+      <BeforeYouGo route={route} />
       <WaySummary days={dayPoints(route.points, route.days)} />
       <View style={styles.buttons}>
         {route.ascent === null && <Button title={loading ? 'Loading heights…' : 'Load heights'} disabled={loading} onPress={loadHeights} />}
         {route.waypoints && <Button title="Edit points" onPress={edit} />}
         <Button title="Export GPX" onPress={() => attempt('Export failed', () => shareRoute(route))} />
-        {closures.button}
       </View>
-      {closures.result}
-      <OfflineMap route={route} />
       <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
       <Field label="Note" value={note} onChangeText={setNote} multiline />
       <View style={styles.buttons}>
