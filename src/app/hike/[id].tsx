@@ -1,7 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Smaller } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { ElevationProfile } from '../../components/ElevationProfile';
@@ -34,14 +33,10 @@ export default function HikeScreen() {
 
   const battery = formatBattery(hike.batteryStart, hike.batteryEnd, (hike.endedAt ?? hike.startedAt) - hike.startedAt);
   const { title } = nameTitle(hike.name, points);
-  const show = () => {
-    setMap({ shown: { type: 'hike', id }, selectedPlace: null, focus: points });
-    router.dismissTo('/');
-  };
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={{ title: `${title}\n${formatDate(hike.startedAt)}`, headerRight: () => points.length > 0 && <Smaller onPress={show} /> }} />
+      <Stack.Screen options={{ title: `${title}\n${formatDate(hike.startedAt)}` }} />
       <Stats
         items={[
           ['Distance', formatDistance(hike.distance)],

@@ -46,7 +46,7 @@ export function WindowTitle({ title, onBack, corner, onClose }: {
 
 /** The same line for the pages. */
 export function PageHeader({ options, back, navigation }: {
-  options: { title?: string; headerRight?: (props: any) => ReactNode }; back?: unknown; navigation: { goBack: () => void };
+  options: { title?: string }; back?: unknown; navigation: { goBack: () => void };
 }) {
   const path = usePathname();
   const close = () => {
@@ -60,16 +60,11 @@ export function PageHeader({ options, back, navigation }: {
       <WindowTitle
         title={options.title ?? ''}
         onBack={back ? () => navigation.goBack() : undefined}
-        corner={options.headerRight?.({})}
         onClose={close}
       />
     </View>
   );
 }
-
-/** The symbols that make a window small and large again, always next to the x. On the phone, a swipe up or a tap on the small window makes it large. */
-export const Smaller = ({ onPress }: { onPress: () => void }) => <MenuItem label="Make smaller" icon="contract-outline" onPress={onPress} />;
-export const Larger = ({ onPress }: { onPress: () => void }) => WEB && <MenuItem label="Make larger" icon="expand-outline" onPress={onPress} />;
 
 const SWIPE = 28; // screen points
 const TAB = 72;
@@ -102,7 +97,7 @@ export function useSwipe(up?: () => void, down?: () => void) {
 /** Lies over the title of an open window, between its symbols. On the phone it shows the grip, and a tap on it does the same as a swipe, for screen readers. */
 export function Handle({ tall, onPress, pan }: { tall: boolean; onPress: () => void; /** For the browser, where only this part can be dragged. */ pan?: GestureResponderHandlers }) {
   return (
-    <View {...pan} style={[local.handle, WEB && ({ touchAction: 'none', userSelect: 'none' } as object)]}>
+    <View {...pan} style={[local.handle, WEB && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object)]}>
       {!WEB && (
         <Pressable accessibilityRole="button" accessibilityLabel={tall ? 'Lower window' : 'Taller window'} onPress={onPress} style={local.grip}>
           <View style={local.pill} />
@@ -127,9 +122,9 @@ export function TallButton({ tall, onTall }: { tall: boolean; onTall: (tall: boo
   );
 }
 
-/** A window made small: one line that leaves the map free. A tap on it does the same as its first symbol or button, `children`. */
+/** A window made small: one line that leaves the map free. A tap or a swipe up opens it again. `children` are more buttons. */
 export function SmallWindow({ title, detail, onPress, onClose, children }: {
-  title: string; detail?: string; onPress: () => void; onClose: () => void; children: ReactNode;
+  title: string; detail?: string; onPress: () => void; onClose: () => void; children?: ReactNode;
 }) {
   const swipe = useSwipe(onPress);
   return (

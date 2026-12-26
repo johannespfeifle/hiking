@@ -10,7 +10,7 @@ import { getMap, setMap, type MapState } from '../services/mapState';
 import { nameToSave } from '../services/names';
 import type { PlannedRoute } from '../services/usePlannedRoute';
 import { DayStrip } from './DayStrip';
-import { MenuItem, Smaller, WindowTitle } from './Menu';
+import { MenuItem, WindowTitle } from './Menu';
 import { Button, Chip, Stats, styles } from './ui';
 import { WaySummary } from './WaySummary';
 
@@ -40,11 +40,10 @@ export function planText({ waypoints }: Plan, { measured, status }: PlannedRoute
   return formatDistance(measured.distance) + time;
 }
 
-export function PlanPanel({ plan, route, followTrails, onSmaller }: {
+export function PlanPanel({ plan, route, followTrails }: {
   plan: Plan;
   route: PlannedRoute;
   followTrails: boolean;
-  onSmaller: () => void;
 }) {
   const { waypoints, overnight, routeId } = plan;
   const last = waypoints.length - 1;
@@ -67,12 +66,7 @@ export function PlanPanel({ plan, route, followTrails, onSmaller }: {
     <View style={{ gap: 10 }}>
       <WindowTitle
         title="Plan a route"
-        corner={
-          <>
-            {waypoints.length > 0 && <UndoItem plan={plan} />}
-            <Smaller onPress={onSmaller} />
-          </>
-        }
+        corner={waypoints.length > 0 && <UndoItem plan={plan} />}
         onClose={closePlan}
       />
       {enough && multiDay ? (

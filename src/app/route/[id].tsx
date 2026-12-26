@@ -4,7 +4,6 @@ import { View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { RouteDays } from '../../components/RouteDays';
-import { Smaller } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { attempt, Button, confirmDelete, Empty, Field, Section, Stats, styles } from '../../components/ui';
@@ -172,7 +171,7 @@ export default function RouteScreen() {
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={{ title: day === null ? title : `${title}\n${formatDate(day)}`, headerRight: () => <Smaller onPress={() => show(route.points)} /> }} />
+      <Stack.Screen options={{ title: day === null ? title : `${title}\n${formatDate(day)}` }} />
       {multiDay ? (
         <>
           <Stats

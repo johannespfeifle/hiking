@@ -169,7 +169,7 @@ if [ "$test" = look ]; then
   step "tapOn: { point: '30%,25%' }"
   step "tapOn: { point: '60%,35%' }"
   picture look-05-plan 6000
-  tap 'Make smaller' Layers
+  tap Plan Layers # Makes the open plan small.
   tap Layers 'Swiss trails.*'
   tap 'Swiss trails'
   picture look-06-plan-layers 5000

@@ -9,7 +9,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import { ArticlePanel } from './ArticlePanel';
 import { MapChips } from './LayersPanel';
 import { Camera, Corner, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
-import { CloseButton, closePages, Larger, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, TALL_BUTTON, TallButton, WindowTitle } from './Menu';
+import { CloseButton, closePages, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, TALL_BUTTON, TallButton, WindowTitle } from './Menu';
 import { Sheet, SheetScroll } from './Sheet';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
@@ -536,9 +536,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const movingPlace = moving && places.find((p) => p.id === moving);
   if (movingPlace) {
     chosenItem = (
-      <SmallWindow title={movingPlace.name} detail="Tap where it is on the map" onPress={() => {}} onClose={() => setMap({ moving: null })}>
-        {null}
-      </SmallWindow>
+      <SmallWindow title={movingPlace.name} detail="Tap where it is on the map" onPress={() => {}} onClose={() => setMap({ moving: null })} />
     );
   } else if (candidate) {
     chosenItem = (
@@ -554,9 +552,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   } else if (shown && shownItem && !(hike && guided === shown.id)) {
     const open = () => router.push(`/${shown.type}/${shown.id}`);
     chosenItem = (
-      <SmallWindow title={shownItem.name} detail={shownItem.text} onPress={open} onClose={() => setMap({ shown: null })}>
-        <Larger onPress={open} />
-      </SmallWindow>
+      <SmallWindow title={shownItem.name} detail={shownItem.text} onPress={open} onClose={() => setMap({ shown: null })} />
     );
   }
 
@@ -816,11 +812,12 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           {hint && !details && !numbers && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
           {WEB && !wide && !!openWindow && !keyboard && <TallButton tall={tall} onTall={makeTall} />}
           <Sheet
-            swipes={!!openWindow && !two && !keyboard && !free}
+            swipes={!!openWindow && !two && !keyboard}
             tall={tall}
             onTall={makeTall}
             onSmaller={smaller}
-            max={() => upper.current - (WEB ? TALL_BUTTON : 0)}
+            // Beside the map it is as tall as it needs to be already, and can only be pulled down.
+            max={() => (free ? covered.current : upper.current - (WEB ? TALL_BUTTON : 0))}
             onHeight={(h) => {
               covered.current = h;
               // The page of the hike, the list it was chosen in, or the line that is left of it.
@@ -838,7 +835,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           >
             {planWindow && (
               <SheetScroll key="plan" style={local.plan} contentContainerStyle={styles.window}>
-                <PlanPanel plan={plan} route={planned} followTrails={followTrails} onSmaller={() => setPlanSmall(true)} />
+                <PlanPanel plan={plan} route={planned} followTrails={followTrails} />
               </SheetScroll>
             )}
             {/* Stays mounted while closed, because it holds the navigation. */}
@@ -882,7 +879,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
                     setLayersOpen(!layers);
                   }}
                 />
-                <Larger onPress={openPlan} />
               </SmallWindow>
             </View>
           )}
@@ -895,7 +891,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
                 <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeWindows} />
                 <PageItem href="/places" label="Places" tight={width < 370} onOpen={closeWindows} />
                 <PageItem href="/hikes" label="Hikes" tight={width < 370} onOpen={closeWindows} />
-                <MenuItem label="Plan" tight={width < 370} active={planWindow} onPress={() => (planWindow && !other ? setPlanSmall(true) : openPlan())} />
+                <MenuItem label="Plan" tight={width < 370} active={planWindow} onPress={() => (planWindow ? setPlanSmall(true) : openPlan())} />
                 <MenuItem label="Search" tight={width < 370} onPress={openSearch} />
               </>
             )}

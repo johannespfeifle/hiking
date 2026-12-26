@@ -1,7 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
-import { Smaller } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { attempt, Button, Chip, colors, confirmDelete, Empty, Field, Section, styles } from '../../components/ui';
@@ -58,14 +57,10 @@ export default function PlaceScreen() {
     setMap({ moving: params.id, selectedPlace: null, candidate: null, focus: [place] });
     router.dismissTo('/');
   };
-  const showOnMap = () => {
-    setMap({ selectedPlace: params.id, candidate: null, focus: [place] });
-    router.dismissTo('/');
-  };
 
   return (
     <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={isNew ? { title: 'New place' } : { title: place.name, headerRight: () => <Smaller onPress={showOnMap} /> }} />
+      <Stack.Screen options={isNew ? { title: 'New place' } : { title: place.name }} />
       <Field label="Name" value={name} onChangeText={setName} autoFocus={isNew && !name} returnKeyType="done" />
       <Section title="List">
         <View style={styles.buttons}>

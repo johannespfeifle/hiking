@@ -154,7 +154,7 @@ export function Stats({ items }: { items: [label: string, value: string][] }) {
   );
 }
 
-/** The arrow opens a page. With `onOpen`, only the arrow does, and the rest of the row does something else. `on` marks the chosen one. */
+/** The arrow opens a page. A row with `on` is chosen instead, and marked. It has an arrow only with `onOpen`, which opens the page. */
 export function Row({ title, detail, last, on, onPress, onOpen }: {
   title: string; detail?: string; last?: boolean; on?: boolean; onPress: () => void; onOpen?: () => void;
 }) {
@@ -162,7 +162,7 @@ export function Row({ title, detail, last, on, onPress, onOpen }: {
   const row = (
     <Pressable
       accessibilityRole="button"
-      aria-pressed={onOpen && !!on}
+      aria-pressed={on}
       onPress={onPress}
       style={({ pressed }) => [styles.row, (last || onOpen) && { borderBottomWidth: 0 }, onOpen && { flex: 1, paddingRight: 0 }, on && local.on, pressed && { opacity: 0.6 }]}
     >
@@ -170,7 +170,7 @@ export function Row({ title, detail, last, on, onPress, onOpen }: {
         <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
         {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
       </View>
-      {!onOpen && arrow}
+      {on === undefined && arrow}
     </Pressable>
   );
   if (!onOpen) return row;

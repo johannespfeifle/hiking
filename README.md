@@ -49,11 +49,11 @@ screen, so sync or export regularly.
 The map always fills the window. At its top right are a north arrow, which turns a rotated map back, and a button that shows and
 follows your location. The menu floats at the bottom left in one line: settings, places, hikes, plan and the search. What you
 choose opens in a window that is only as tall as its content, and a second click closes it again. Maps and layers are in
-Settings. All windows look the same: an x in the top right corner closes them, and two arrows make what is on the map small: a
-plan, a route or a hike is then one line above the menu, and the map is free. A tap on that line makes it large again.
+Settings. All windows look the same: an x in the top right corner closes them. Swipe the title of a window down, or drag it
+with the mouse, and the map is free: a plan, a route or a hike is then one line above the menu, and a tap on that line opens it again.
 Closing a route or a hike also takes it off the map.
 
-A tap on a place or a hike in a list zooms the map in on it, while the list stays open. The arrow of the row opens its page. A chosen place shows its name above its symbol. A tap
+A tap on a place or a hike in a list zooms the map in on it, while the list stays open. The arrow in the list of hikes opens the page. A chosen place shows its name above its symbol. A tap
 on a place on the map also only shows the name, and leaves all windows as they are. A tap on the name opens the page, a second tap on
 the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
 

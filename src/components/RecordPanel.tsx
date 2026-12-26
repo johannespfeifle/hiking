@@ -16,7 +16,7 @@ import { allowNotifications, canNotify } from '../services/notify';
 import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { PULL } from '../services/useSheet';
 import { useVisible } from '../services/useVisible';
-import { Smaller, useSwipe, WindowTitle } from './Menu';
+import { useSwipe, WindowTitle } from './Menu';
 import { attempt, Button, colors, Stats, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
@@ -260,10 +260,7 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
       contentContainerStyle={{ flexGrow: 1, padding: 20, paddingTop: insets.top + 10, paddingBottom: room + 20, gap: 20, justifyContent: 'space-between' }}
     >
       <View style={{ gap: 16 }}>
-        <WindowTitle
-          title={title}
-          corner={<Smaller onPress={() => showRecording()} />}
-        />
+        <WindowTitle title={title} />
         {!!guide?.notes.length && (
           <View style={{ gap: 6 }}>
             {guide.notes.map((n) => <Text key={n} style={styles.text}>{n}</Text>)}

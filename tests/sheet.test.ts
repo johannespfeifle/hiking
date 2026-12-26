@@ -22,3 +22,8 @@ test('a slow one goes to where the window is nearly', () => {
   expect(whereTo({ ...low, height: 350 })).toBe('low');
   expect(whereTo({ ...low, height: 200 })).toBe('small');
 });
+
+test('a tall window beside the map does not have to be pulled far', () => {
+  expect(whereTo({ height: 595, low: 680, max: 680, tall: false, speed: 0 })).toBe('small');
+  expect(whereTo({ height: 640, low: 680, max: 680, tall: false, speed: 0 })).toBe('low');
+});
