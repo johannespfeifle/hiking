@@ -5,15 +5,13 @@ import { attempt, Button, Empty, Row, Stats, styles, Tabs, Toggle } from '../../
 import { store, useStore } from '../../data';
 import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
 import { importGpx } from '../../services/files';
-import { getMap, setMap, useMapState } from '../../services/mapState';
+import { setMap, useMapState } from '../../services/mapState';
 import { canRecord } from '../../services/recording';
 import { useFit } from '../../services/useFit';
 import { useLineSetting } from '../../services/useSavedLines';
 
-/** The list stays open, to look at one after the other. A second tap takes the hike off the map again. */
+/** The list stays open, to look at one after the other. */
 function showOnMap(type: 'route' | 'hike', id: string) {
-  const { shown } = getMap();
-  if (shown?.type === type && shown.id === id) return setMap({ shown: null });
   const points = type === 'route' ? (store.getRoute(id)?.points ?? []) : store.hikePoints(id);
   setMap({ shown: { type, id }, selectedPlace: null, candidate: null, focus: points });
 }

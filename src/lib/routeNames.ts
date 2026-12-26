@@ -16,7 +16,7 @@ export function tripName(t: number, start: string | null, end: string | null): s
 export const unnamed = (t: number, what: 'Route' | 'Hike') => tripName(t, what, null);
 export const isUnnamed = (name: string) => /^\d{8}_(Route|Hike)$/.test(name);
 
-const NEAR = 300; // m
+const SAME = 100; // m
 
 /**
  * A name as the title of a window: `20261224_First-Faulhorn` is "First – Faulhorn", with its day in a line of its own.
@@ -27,7 +27,7 @@ export function nameTitle(name: string, points: Spot[]): { title: string; day: n
   const [, year, month, date, places] = /^(\d{4})(\d\d)(\d\d)_(.+)$/.exec(name) ?? [];
   if (!places) return { title: name, day: null };
   const [first, last] = [points[0], points[points.length - 1]];
-  const two = places.split('-').length === 2 && !!first && distance(first, last) > NEAR;
+  const two = places.split('-').length === 2 && !!first && distance(first, last) > SAME;
   return { title: two ? places.replace('-', ' – ') : places, day: new Date(+year, +month - 1, +date).getTime() };
 }
 
