@@ -29,7 +29,12 @@
     },
     "scheme": "hikingapp",
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": false
+        }
+      ],
       "expo-sqlite",
       "expo-sharing",
       "expo-status-bar",
