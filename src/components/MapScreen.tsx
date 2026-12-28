@@ -19,7 +19,7 @@ import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
 import { attempt, Button, colors, CONTROL, groundColors, STRONG, styles, WIDE } from './ui';
 import { store, useStore, useTrack } from '../data';
-import { dayPoints, tap, tappedPoint } from '../lib/days';
+import { dayPoints, heldPoint, isSame, movePoint, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
 import { bounds, nearest, nearestLine, segments, splitTrack } from '../lib/geo';
 import { NAMES } from '../lib/hikingMap';
@@ -169,7 +169,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   );
   /** The next position after a tap on "follow" also zooms in. */
   const zoomIn = useRef(false);
-  const { plan, shown, selectedPlace, nameSide: side, moving, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
+  const { plan, shown, selectedPlace, nameSide: side, moving, movingPoint, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
   useDraft(plan);
   const keyboard = useKeyboard();
   const [mapReady, setMapReady] = useState(false);
@@ -256,9 +256,25 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   );
   const routing = planned.status === 'routing';
   const planLine = useMemo(() => routeLines(planned.paths, routing), [planned.paths, routing]);
-  const planDots = useMemo<GeoJSON.Feature>(
-    () => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: plan?.waypoints ?? [] } }),
-    [plan?.waypoints],
+  /** A point of the plan that follows the mouse right now. Only in the browser. */
+  const [dragged, setDragged] = useState<{ index: number; to: LngLat } | null>(null);
+  /** The points of the plan, as if this one were let go. */
+  const points = plan && dragged ? movePoint(plan, dragged.index, dragged.to).waypoints : plan?.waypoints;
+  const heldAt = points?.[dragged?.index ?? movingPoint ?? -1];
+  const isHeld = (at: LngLat) => !!heldAt && isSame(at, heldAt);
+  const planDots = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features: (points ?? []).map((at) => ({
+        type: 'Feature', properties: { size: heldAt && isSame(at, heldAt) ? 10 : 6 }, geometry: { type: 'Point', coordinates: at },
+      })),
+    }),
+    [points, heldAt],
+  );
+  /** The sections that will be looked for again. */
+  const draggedLine = !dragged || !points ? null : lines(
+    points.slice(1).map((b, i) => [points[i], b]).filter((ends) => ends.some(isHeld))
+      .map((ends) => ({ color: colors.route, points: ends.map(([lng, lat]) => ({ lng, lat })) })),
   );
   const articleDots = useMemo<GeoJSON.Feature>(
     () => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: articles.map((a) => [a.lng, a.lat]) } }),
@@ -399,8 +415,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
 
   const place = places.find((p) => p.id === selectedPlace);
 
-  const nights = plan
-    ? [...plan.overnight].sort((a, b) => a - b).map((i) => plan.waypoints[i])
+  const nights = plan && points
+    ? [...plan.overnight].sort((a, b) => a - b).map((i) => points[i])
     : shown?.type === 'route'
       ? (shownItem?.parts ?? []).slice(0, -1).map((day): LngLat => [day[day.length - 1].lng, day[day.length - 1].lat])
       : [];
@@ -426,10 +442,29 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   };
   /** A plan only grows while it is in front, not behind another window. */
   const planWaits = !!plan && (pagesShown || searchWindow || !!candidate || !!shown);
+  /** The point of the plan at this spot that can be moved, or -1. */
+  const pointAt = (at: LngLat) => {
+    const current = planWaits ? null : getMap().plan;
+    return current ? heldPoint(current, at, lastView?.zoom ?? 14) : -1;
+  };
+  /** Puts the point of the plan that is being moved here. Returns false if there is none. */
+  const putPoint = (at: LngLat, index = getMap().movingPoint) => {
+    const current = planWaits ? null : getMap().plan;
+    if (!current || index === null) return false;
+    setMap({ plan: { ...current, ...movePoint(current, index, at) }, selectedPlace: null });
+    return true;
+  };
+  /** Moves a point of the plan with the mouse. `to` is null if that was interrupted. */
+  const dragPoint = (from: LngLat, to: LngLat | null, done: boolean) => {
+    const index = dragged?.index ?? pointAt(from);
+    if (index < 0) return;
+    setDragged(done || !to ? null : { index, to });
+    if (done && to) putPoint(to, index);
+  };
   /** Shows the name of a place, or hides it again. All windows stay as they are. While planning, the place also joins the route. */
   const pressPlace = (p: Place) => {
     const at: LngLat = [p.lng, p.lat];
-    if (putPlace(at)) return;
+    if (putPlace(at) || putPoint(at)) return;
     const again = getMap().selectedPlace === p.id;
     if (!planWaits) tapPlan(at);
     setMap(again ? { selectedPlace: null } : {
@@ -440,7 +475,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const pressMap = ([lng, lat]: LngLat) => {
     const zoom = lastView?.zoom ?? 14;
     Keyboard.dismiss();
-    if (putPlace([lng, lat])) return;
+    if (putPlace([lng, lat]) || putPoint([lng, lat])) return;
     const current = planWaits ? null : getMap().plan;
     // The symbols are smaller than a finger, so a tap right next to one means it too. A plan needs the exact spot.
     const near = !current && places[nearest(places, [lng, lat], zoom)];
@@ -467,7 +502,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setMap({ shown: { type: line.type, id: line.id }, selectedPlace: null, candidate: null });
   };
   const longPressMap = ([lng, lat]: LngLat) => {
-    if (putPlace([lng, lat]) || getMap().plan || !leavePage()) return;
+    if (putPlace([lng, lat]) || putPoint([lng, lat])) return;
+    if (getMap().plan) {
+      const index = pointAt([lng, lat]);
+      if (index >= 0) setMap({ movingPoint: index, selectedPlace: null });
+      return;
+    }
+    if (!leavePage()) return;
     closeWindows();
     setMap({ selectedPlace: null, candidate: { lat, lng, name: '' } });
   };
@@ -535,7 +576,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const openPlan = () => {
     if (pageOpen) closePages();
     closeWindows();
-    setMap({ candidate: null, shown: null, mapWhileRecording: true });
+    setMap({ candidate: null, shown: null, movingPoint: null, mapWhileRecording: true });
     startPlan();
     setPlanSmall(false);
   };
@@ -576,6 +617,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   if (movingPlace) {
     chosenItem = (
       <SmallWindow title={movingPlace.name} detail="Tap where it is on the map" onPress={() => {}} onClose={() => setMap({ moving: null })} />
+    );
+  } else if (plan && movingPoint !== null) {
+    chosenItem = (
+      <SmallWindow title="Move the point" detail="Tap where it should go" onPress={() => {}} onClose={() => setMap({ movingPoint: null })} />
     );
   } else if (candidate) {
     chosenItem = (
@@ -658,6 +703,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       }}
       // On the phone the size changes only after zooming, because this would wake the app for every frame.
       {...(WEB && { onRegionIsChanging: (e: { nativeEvent: { zoom: number } }) => setIcon(iconSize(e.nativeEvent.zoom)) })}
+      // The map library of the phone has nothing like that, so there a long press takes the point and a tap puts it down.
+      {...(WEB && { canDrag: (at: LngLat) => pointAt(at) >= 0, onDrag: dragPoint })}
       // Not only when all tiles are there: with a slow signal, a tap in a list would do nothing for a while.
       onDidFinishLoadingStyle={() => setMapReady(true)}
     >
@@ -695,6 +742,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       {hike && <RouteLine id="track" data={trackLine} />}
       {hike && <RouteLine id="track-end" data={trackEnd} goesOn={done.length > 1} />}
       {plan && <RouteLine id="plan" data={planLine} />}
+      {draggedLine && (
+        <GeoJSONSource id="plan-dragged" data={draggedLine}>
+          <Layer id="plan-dragged" type="line" beforeId="plan-dots" paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] }} />
+        </GeoJSONSource>
+      )}
       {wikipedia.on && (
         <GeoJSONSource id="articles" data={articleDots}>
           <Layer
@@ -720,7 +772,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           <Layer
             id="plan-dots"
             type="circle"
-            paint={{ 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': colors.route, 'circle-stroke-width': 3 }}
+            paint={{ 'circle-radius': ['get', 'size'], 'circle-color': '#fff', 'circle-stroke-color': colors.route, 'circle-stroke-width': 3 }}
           />
         </GeoJSONSource>
       )}
@@ -758,8 +810,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         </Marker>
       )}
       {nights.map((at, i) => (
-        <Marker key={`night-${i}`} id={`night-${i}`} lngLat={at} onPress={() => tapPlan(at)}>
-          <View accessibilityLabel={`End of day ${i + 1}`} style={local.night}>
+        // In the browser, the map below takes the click, because it also has to drag the point.
+        <Marker key={`night-${i}`} id={`night-${i}`} lngLat={at} onPress={WEB ? undefined : () => putPoint(at) || tapPlan(at)}>
+          <View accessibilityLabel={`End of day ${i + 1}`} style={[local.night, isHeld(at) && { transform: [{ scale: 1.4 }] }]}>
             <Text style={[styles.text, { fontWeight: STRONG, color: '#000' }]}>{i + 1}</Text>
           </View>
         </Marker>
@@ -803,7 +856,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setBehind(other);
     if (other && plan) setPlanSmall(true);
   }
-  const planWindow = !!plan && !numbers && !planSmall && !other;
+  const planWindow = !!plan && !numbers && !planSmall && !other && movingPoint === null;
   // A page that opens ends a plan without any point. Not one that begins while the page still closes.
   useEffect(() => {
     if (pagesShown && getMap().plan?.waypoints.length === 0) setMap({ plan: null });

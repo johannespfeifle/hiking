@@ -233,7 +233,7 @@ if [ "$test" = look ]; then
   swipe DOWN # A page without anything typed fits, so there is nothing to scroll back.
   picture look-16-pulled 2000
   swipe UP
-  step "swipe: { start: '45%,12%', end: '45%,24%', duration: 250 }" # At the title.
+  step "swipe: { start: '45%,15%', end: '45%,30%', duration: 250 }" # At the title.
   picture look-16-lower 2000
   step "swipe: { from: { text: 'Taller window' }, direction: DOWN, duration: 300, optional: true }"
   picture look-16-small 4000

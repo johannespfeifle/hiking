@@ -55,7 +55,7 @@ export function PlanPanel({ plan, route, followTrails }: {
   const enough = waypoints.length >= 2;
   const done = status === 'done';
 
-  const update = (next: PlanPoints) => setMap({ plan: { routeId, ...next } });
+  const update = (next: PlanPoints) => setMap({ plan: { ...next, routeId } });
   const multiDay = measured.days.length > 1;
   const save = () => {
     const old = routeId ? store.getRoute(routeId) : null;
@@ -93,14 +93,16 @@ export function PlanPanel({ plan, route, followTrails }: {
       )}
       {enough && <WaySummary compact days={route.paths} routing={status === 'routing'} />}
       {dayEnded && <Text style={styles.small}>The day ends here. Tap the map to plan the next one.</Text>}
-      {waypoints.length > 2 && overnight.length === 0 && (
-        <Text style={styles.small}>More than one day? Tap any point to stay overnight there.</Text>
+      {enough && (
+        <Text style={styles.small}>
+          Hold a point to move it.{waypoints.length > 2 && overnight.length === 0 && ' More than one day? Tap any point to stay overnight there.'}
+        </Text>
       )}
       {enough && problem && <Text style={styles.small}>{problem}</Text>}
       <View style={styles.buttons}>
         <Button title="Save" kind="primary" disabled={!enough || status === 'routing'} onPress={save} />
         <Button title={dayEnded ? 'Continue day' : 'End day'} disabled={!enough} onPress={() => update(toggleOvernight(plan, last))} />
-        <Button title="Loop" disabled={!enough} onPress={() => update({ overnight, waypoints: [...waypoints, waypoints[0]] })} />
+        <Button title="Loop" disabled={!enough} onPress={() => update({ ...plan, waypoints: [...waypoints, waypoints[0]] })} />
         <Chip role="switch" title="Follow trails" on={followTrails} onPress={() => store.setSetting('followTrails', followTrails ? 'off' : 'on')} />
       </View>
     </View>

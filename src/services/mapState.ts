@@ -13,6 +13,8 @@ export interface MapState {
   nameSide: NameSide;
   /** A saved place that gets a new spot with the next tap on the map. */
   moving: string | null;
+  /** The same for a point of the plan, by its position in the list. */
+  movingPoint: number | null;
   /** A long-pressed or searched spot, one from Wikipedia, or a stop, that is not saved yet. */
   candidate: { lat: number; lng: number; name: string; /** What it is. */ detail?: string; article?: Article; stop?: MapStop } | null;
   /** Keep the map centred on the current location. This is what turns GPS on. */
@@ -31,6 +33,7 @@ let state: MapState = {
   selectedPlace: null,
   nameSide: 'bottom',
   moving: null,
+  movingPoint: null,
   candidate: null,
   follow: false,
   mapWhileRecording: true,
@@ -41,7 +44,7 @@ const listeners = new Set<() => void>();
 
 export function setMap(patch: Partial<MapState>) {
   state = { ...state, ...(patch.selectedPlace && { nameSide: 'bottom' }), ...patch };
-  if (patch.plan || patch.shown || patch.candidate || patch.selectedPlace) state = { ...state, moving: null };
+  if (patch.plan || patch.shown || patch.candidate || patch.selectedPlace) state = { ...state, moving: null, movingPoint: null };
   // Whoever moves the camera or chooses something on the map wants to see it.
   if (patch.plan || patch.candidate || patch.selectedPlace || patch.focus) state = { ...state, mapWhileRecording: true };
   if (patch.focus) state = { ...state, follow: false };

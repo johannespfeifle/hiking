@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { createStore, migrate } from '../src/data/store';
-import { dayPoints, keepHeights, measure, splitDays, tap, toggleOvernight, undo } from '../src/lib/days';
+import { dayPoints, heldPoint, keepHeights, measure, movePoint, splitDays, tap, toggleOvernight, undo } from '../src/lib/days';
 import type { LngLat, Route } from '../src/lib/types';
 import { openTestDb } from './helpers';
 
@@ -53,6 +53,35 @@ test('undo removes the end of a day before its point', () => {
   const one = undo(plan);
   expect(one).toEqual({ waypoints: plan.waypoints, overnight: [1] });
   expect(undo(one)).toEqual({ waypoints: [[1, 1], [2, 2]], overnight: [1] });
+});
+
+test('a moved point keeps its night, and a loop stays closed', () => {
+  const plan = { waypoints: [[1, 1], [2, 2], [3, 3], [1, 1]] as LngLat[], overnight: [1] };
+  expect(movePoint(plan, 1, [2.5, 2])).toMatchObject({ waypoints: [[1, 1], [2.5, 2], [3, 3], [1, 1]], overnight: [1] });
+  expect(movePoint(plan, 0, [0, 1]).waypoints).toEqual([[0, 1], [2, 2], [3, 3], [0, 1]]);
+  expect(movePoint(plan, 9, [0, 1])).toBe(plan);
+});
+
+test('the start can be moved too, though a tap on it closes a loop', () => {
+  const plan = { waypoints: [[11, 47], [11.01, 47]] as LngLat[], overnight: [] };
+  expect(heldPoint(plan, [11.0001, 47], 13)).toBe(0);
+  expect(heldPoint(plan, [11.0101, 47], 13)).toBe(1);
+  expect(heldPoint(plan, [11.005, 47], 13)).toBe(-1);
+});
+
+test('undo takes a move back when it was the last step', () => {
+  const plan = { waypoints: [[11, 47], [11.01, 47], [11.02, 47]] as LngLat[], overnight: [] };
+  const twice = movePoint(movePoint(plan, 1, [11.01, 47.01]), 1, [11.01, 47.02]);
+  expect(undo(twice).waypoints[1]).toEqual([11.01, 47.01]);
+  expect(undo(undo(twice))).toEqual(plan);
+  expect(undo(undo(undo(twice))).waypoints).toHaveLength(2);
+  // The screen puts the result over the old plan.
+  expect({ ...twice, ...undo(undo(twice)) }.before).toBeUndefined();
+
+  const longer = tap(movePoint(plan, 0, [11, 47.01]), [11.03, 47], 13);
+  expect(longer.waypoints).toHaveLength(4);
+  expect(undo(longer).waypoints).toEqual([[11, 47.01], [11.01, 47], [11.02, 47]]);
+  expect(undo(undo(longer)).waypoints).toEqual(plan.waypoints);
 });
 
 test('routes from the first version keep working', () => {

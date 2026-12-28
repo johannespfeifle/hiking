@@ -61,6 +61,8 @@ export interface PlanPoints {
   waypoints: LngLat[];
   /** Positions in `waypoints` where a day ends. */
   overnight: number[];
+  /** How it was before a point was moved, to take that back. */
+  before?: PlanPoints;
 }
 
 export function toggleOvernight(plan: PlanPoints, index: number): PlanPoints {
@@ -71,11 +73,22 @@ export function toggleOvernight(plan: PlanPoints, index: number): PlanPoints {
   return { ...plan, overnight };
 }
 
-/** Takes back the last step: first the end of a day, then the point itself. */
+/** Puts a point somewhere else. Others at exactly the same spot go along, so that a loop stays closed. */
+export function movePoint(plan: PlanPoints, index: number, to: LngLat): PlanPoints {
+  const from = plan.waypoints[index];
+  if (!from) return plan;
+  return { waypoints: plan.waypoints.map((p) => (isSame(p, from) ? to : p)), overnight: plan.overnight, before: plan };
+}
+
+export const isSame = (a: LngLat, b: LngLat) => a[0] === b[0] && a[1] === b[1];
+
+/** Takes back the last step: a move if nothing came after it, else the end of a day, else the last point. */
 export function undo(plan: PlanPoints): PlanPoints {
-  const last = plan.waypoints.length - 1;
-  if (plan.overnight.includes(last)) return toggleOvernight(plan, last);
-  return { waypoints: plan.waypoints.slice(0, -1), overnight: plan.overnight };
+  const { waypoints, overnight, before } = plan;
+  const last = waypoints.length - 1;
+  if (before && before.waypoints.length === waypoints.length && before.overnight.join() === overnight.join()) return { before: undefined, ...before };
+  if (overnight.includes(last)) return toggleOvernight(plan, last);
+  return { ...plan, waypoints: waypoints.slice(0, -1) };
 }
 
 /** A tap on an existing point starts or ends a night there. Any other tap adds a point. */
@@ -87,3 +100,7 @@ export function tap(plan: PlanPoints, at: LngLat, zoom: number): PlanPoints {
 /** The point of the plan under a finger, or -1. The start is left out, so that tapping it closes a loop. */
 export const tappedPoint = (plan: PlanPoints, at: LngLat, zoom: number): number =>
   nearest(plan.waypoints.map(([lng, lat], i) => (i === 0 ? null : { lng, lat })), at, zoom);
+
+/** The point that a long press or the mouse takes hold of, or -1. Here the start counts too. */
+export const heldPoint = (plan: PlanPoints, at: LngLat, zoom: number): number =>
+  nearest(plan.waypoints.map(([lng, lat]) => ({ lng, lat })), at, zoom);

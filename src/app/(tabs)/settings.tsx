@@ -116,8 +116,8 @@ export default function Settings() {
         <More title="Privacy">
           <Text style={styles.small}>
             Places, routes, hikes and photos stay in this {device}, and on the devices you sync with. To show the map, the app loads map images and height data for
-            the area you look at. If you search for a place on the map, the search text goes to OpenStreetMap{Platform.OS === 'web' ? '' : ', and if that finds nothing, to the search service of your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions to OpenStreetMap. When you sync, ntfy.sh passes on the network addresses of both devices, encrypted. If you turn on public transport or Wikipedia, the area you look at and what you tap go to transitous.org or Wikipedia. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the points you tap go to brouter.de, which finds
-            the way. Turn it off while planning to keep the way to yourself. To name a planned route or a finished hike, the app asks geo.admin.ch what its start and
+            the area you look at. If you search for a place on the map, the search text goes to OpenStreetMap{Platform.OS === 'web' ? '' : ', and if that finds nothing, to the search service of your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions to OpenStreetMap. When you sync, ntfy.sh passes on the network addresses of both devices, encrypted. If you turn on public transport or Wikipedia, the area you look at and what you tap go to transitous.org or Wikipedia. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the app loads the trails
+            of that area and finds the way by itself. Where it has none, the points you tap go to brouter.de. Turn it off while planning to keep the way to yourself. To name a planned route or a finished hike, the app asks geo.admin.ch what its start and
             end are called, or OpenStreetMap outside Switzerland. It does not ask about your saved places.
           </Text>
         </More>
@@ -133,7 +133,7 @@ export default function Settings() {
             Maps: © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA), OpenFreeMap, © OpenMapTiles, © swisstopo, ©
             ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Satellite: © swisstopo, © basemap.at (CC BY 4.0), ©
             Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, EOxCloudless by EOX IT Services GmbH (contains modified Copernicus
-            Sentinel data 2016, CC BY 4.0). Trails: © Waymarked Trails (CC-BY-SA). Railway network: © OpenStreetMap contributors, Overture Maps. Routing: BRouter. Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
+            Sentinel data 2016, CC BY 4.0). Trails: © Waymarked Trails (CC-BY-SA). Railway network: © OpenStreetMap contributors, Overture Maps. Routing: BRouter, with data of OpenStreetMap contributors (ODbL). Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
             Italian contour lines and rocks: TINITALY 1.1 by S. Tarquini and others, INGV (CC BY 4.0). French rocks: RGE ALTI © IGN.
           </Text>
         </More>

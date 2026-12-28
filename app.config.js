@@ -21,6 +21,8 @@ module.exports = ({ config }) => ({
     // Letters and symbols come with the web version, the tiles have a repository of their own, because they are large.
     mapFiles: process.env.MAP_FILES || (home && `${home}/hiking/map`),
     mapTiles: process.env.MAP_TILES || (home && `${home}/hiking-map`),
+    // The network of trails, from scripts/trails. Without it, the app asks brouter.de.
+    trailFiles: process.env.TRAIL_FILES || (home && `${home}/hiking-trail-planning`),
   },
   experiments: { ...config.experiments, ...(process.env.BASE_PATH && { baseUrl: process.env.BASE_PATH }) },
 });

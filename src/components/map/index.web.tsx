@@ -1,6 +1,6 @@
 import {
   AttributionControl, Map as GlMap, Marker as GlMarker, NavigationControl, setWorkerUrl, type LayerSpecification,
-  type LngLatBoundsLike, type PositionAnchor, type StyleSpecification,
+  type LngLatBoundsLike, type MapMouseEvent, type MapTouchEvent, type PositionAnchor, type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
@@ -25,8 +25,15 @@ export interface CameraRef {
 
 setWorkerUrl(`${process.env.EXPO_BASE_URL ?? ''}/vendor/maplibre-gl-worker.mjs`);
 
+/** What the finger or the mouse is doing. Symbols on the map lie above it, and ask here whether a press is meant for the map. */
+interface Gesture {
+  /** After a long press or after dragging. What the browser calls a click then is none. */
+  over: boolean;
+  /** Whether something of the map can be dragged here, in points from the corner of the window. */
+  canDrag: (at: { clientX: number; clientY: number }) => boolean;
+}
 /** `version` counts loaded styles, since a new style drops all added sources. `corner` holds the buttons of the app. */
-interface Shown { map: GlMap; version: number; corner: HTMLElement }
+interface Shown { map: GlMap; version: number; corner: HTMLElement; gesture: Gesture }
 const MapContext = createContext<Shown | null>(null);
 /** The last position, so that the first view needs no extra jump. */
 let start: { center: LngLat; zoom: number } = { center: [10.5, 47.6], zoom: 6 };
@@ -37,6 +44,10 @@ interface MapProps {
   mapStyle: StyleSpecification | string;
   onPress?: (e: PointEvent) => void;
   onLongPress?: (e: PointEvent) => void;
+  /** Whether something here can be dragged: at once with the mouse, after a long press with a finger, because that also moves the map. */
+  canDrag?: (at: LngLat) => boolean;
+  /** What was at `from` is now at `to`. Null if it goes back, for example because of a call. */
+  onDrag?: (from: LngLat, to: LngLat | null, done: boolean) => void;
   onRegionWillChange?: (e: { nativeEvent: { userInteraction: boolean } }) => void;
   onRegionIsChanging?: (e: { nativeEvent: { zoom: number } }) => void;
   onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number; bounds: [number, number, number, number] } }) => void;
@@ -66,8 +77,14 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
     const point = (e: { lngLat: { lng: number; lat: number } }) => ({
       nativeEvent: { lngLat: [e.lngLat.lng, e.lngLat.lat] as LngLat },
     });
+    const spot = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
+      const box = map.getCanvas().getBoundingClientRect();
+      return map.unproject([clientX - box.left, clientY - box.top]).toArray();
+    };
+    const canDrag = (at: LngLat) => latest.current.canDrag?.(at) ?? false;
+    const gesture: Gesture = { over: false, canDrag: (at) => canDrag(spot(at)) };
     map.on('style.load', () => {
-      setState((s) => ({ map, corner, version: (s?.version ?? 0) + 1 }));
+      setState((s) => ({ map, corner, gesture, version: (s?.version ?? 0) + 1 }));
       latest.current.onDidFinishLoadingStyle?.();
     });
     const report = () => {
@@ -86,28 +103,87 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
 
     // A long press, or a right click with a mouse.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let pressed = false;
+    let finger = false;
     const cancel = () => clearTimeout(timer);
-    const press = (e: { lngLat: { lng: number; lat: number } }) => {
-      cancel();
-      pressed = false;
-      timer = setTimeout(() => {
-        pressed = true;
-        latest.current.onLongPress?.(point(e));
-      }, 500);
+    /** After every tap of a finger, browsers also tell of a mouse that was pressed, but not of its end in the way `drag` waits for. */
+    let mouse = false;
+    const begin = (e: PointerEvent) => {
+      gesture.over = finger = false;
+      mouse = e.pointerType === 'mouse';
     };
-    map.on('mousedown', (e) => e.originalEvent.button === 0 && press(e));
-    map.on('touchstart', (e) => (e.points.length === 1 ? press(e) : cancel()));
-    for (const type of ['mouseup', 'touchend', 'touchcancel', 'movestart'] as const) map.on(type, cancel);
-    map.on('contextmenu', (e) => !pressed && latest.current.onLongPress?.(point(e)));
-    map.on('click', (e) => {
-      if (!pressed) latest.current.onPress?.(point(e));
-      pressed = false;
+    /** From now on, what is at this spot goes where the finger or the mouse goes, also outside of the map. */
+    let letGo = () => {};
+    const drag = ({ lngLat, point: { x, y } }: MapMouseEvent | MapTouchEvent) => {
+      letGo();
+      const from = lngLat.toArray();
+      const box = map.getCanvas().getBoundingClientRect();
+      let moved = false;
+      const move = (e: PointerEvent) => {
+        if (!e.isPrimary) return;
+        // A hand is never quite still.
+        moved ||= Math.hypot(e.clientX - box.left - x, e.clientY - box.top - y) > 4;
+        if (!moved) return;
+        cancel();
+        gesture.over = true;
+        latest.current.onDrag?.(from, spot(e), false);
+      };
+      const end = (e: PointerEvent) => {
+        if (!e.isPrimary) return;
+        letGo();
+        if (moved) latest.current.onDrag?.(from, e.type === 'pointerup' ? spot(e) : null, true);
+      };
+      letGo = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        map.dragPan.enable();
+        letGo = () => {};
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    };
+    container.current!.addEventListener('pointerdown', begin, true);
+    /** Some phones report a long press on their own, next to the timer here. */
+    const hold = (e: MapMouseEvent | MapTouchEvent) => {
+      cancel();
+      if (gesture.over) return;
+      gesture.over = true;
+      const takes = finger && canDrag(e.lngLat.toArray());
+      latest.current.onLongPress?.(point(e));
+      if (!takes) return;
+      map.dragPan.disable();
+      drag(e);
+    };
+    const press = (e: MapMouseEvent | MapTouchEvent) => {
+      cancel();
+      timer = setTimeout(() => hold(e), 500);
+    };
+    map.on('mousedown', (e) => {
+      if (!mouse || e.originalEvent.button !== 0) return;
+      press(e);
+      if (!canDrag(e.lngLat.toArray())) return;
+      // The map stays where it is, and no text beside it gets marked.
+      e.preventDefault();
+      e.originalEvent.preventDefault();
+      drag(e);
     });
+    map.on('mousemove', (e) => {
+      if (!e.originalEvent.buttons) map.getCanvas().style.cursor = canDrag(e.lngLat.toArray()) ? 'move' : '';
+    });
+    map.on('touchstart', (e) => {
+      finger = e.points.length === 1;
+      if (finger) press(e);
+      else cancel();
+    });
+    for (const type of ['mouseup', 'touchend', 'touchcancel', 'movestart'] as const) map.on(type, cancel);
+    map.on('contextmenu', hold);
+    map.on('click', (e) => !gesture.over && latest.current.onPress?.(point(e)));
     const resize = new ResizeObserver(() => map.resize());
     resize.observe(container.current!);
     return () => {
       cancel();
+      letGo();
       resize.disconnect();
       map.remove();
       setState(null);
@@ -256,7 +332,7 @@ export function RasterSource({ id, children, ...source }: {
 export function Marker({ lngLat, anchor = 'center', offset = [0, 0], onPress, children }: {
   id?: string; lngLat: LngLat; anchor?: PositionAnchor; offset?: [x: number, y: number]; onPress?: () => void; children: ReactElement;
 }) {
-  const map = useContext(MapContext)!.map;
+  const { map, gesture } = useContext(MapContext)!;
   const [element] = useState(() => document.createElement('div'));
   const marker = useRef<GlMarker | null>(null);
   const press = useRef(onPress);
@@ -265,10 +341,12 @@ export function Marker({ lngLat, anchor = 'center', offset = [0, 0], onPress, ch
     press.current = onPress;
   });
   useEffect(() => {
-    const stop = (e: Event) => e.stopPropagation();
-    const click = (e: Event) => {
+    // A point of the plan can be right below a place, or below its own night, which is no button.
+    const stop = (e: MouseEvent | TouchEvent) => !gesture.canDrag('touches' in e ? e.touches[0] : e) && e.stopPropagation();
+    const click = (e: MouseEvent) => {
+      if (!press.current && gesture.canDrag(e)) return;
       e.stopPropagation();
-      press.current?.();
+      if (!gesture.over) press.current?.();
     };
     element.addEventListener('click', click);
     element.addEventListener('mousedown', stop);
@@ -278,7 +356,7 @@ export function Marker({ lngLat, anchor = 'center', offset = [0, 0], onPress, ch
       element.removeEventListener('mousedown', stop);
       element.removeEventListener('touchstart', stop);
     };
-  }, [element]);
+  }, [element, gesture]);
   useEffect(() => {
     if (marker.current) marker.current.setLngLat([lng, lat]);
     else marker.current = new GlMarker({ element, anchor, offset }).setLngLat([lng, lat]).addTo(map);

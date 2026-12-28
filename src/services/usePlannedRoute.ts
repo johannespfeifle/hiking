@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { joinLegs, NoPathError, parseRoute, routeUrl, splitLegs } from '../lib/brouter';
 import { measure, splitDays, type Measured } from '../lib/days';
 import { densify } from '../lib/geo';
+import { findTrail } from '../lib/trails';
 import type { LngLat, Pt, Route } from '../lib/types';
 import { measureWithHeights } from './heights';
+import { loadSquare, prepareTrails } from './trails';
 
 type Leg = Pt[] | 'no-path';
 const legs = new Map<string, Leg>();
@@ -17,12 +19,13 @@ export function reuseTrails({ waypoints, points }: Route) {
   });
 }
 
-async function fetchLeg(a: LngLat, b: LngLat): Promise<Leg> {
+async function askServer(a: LngLat, b: LngLat): Promise<Leg> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 20000);
   try {
     const res = await fetch(routeUrl(a, b), { signal: abort.signal });
-    if (res.status === 429 || res.status >= 500) throw new Error(`Routing: HTTP ${res.status}`);
+    // 400 means that there is no way. Everything else is about the server, such as 403 when it had enough requests.
+    if (!res.ok && res.status !== 400) throw new Error(`Routing: HTTP ${res.status}`);
     return parseRoute(await res.text());
   } catch (e) {
     if (e instanceof NoPathError) return 'no-path';
@@ -30,6 +33,47 @@ async function fetchLeg(a: LngLat, b: LngLat): Promise<Leg> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The server is free and often busy, so it gets one question at a time. */
+let server: Promise<unknown> = Promise.resolve();
+let failed = 0;
+function queueAtServer(a: LngLat, b: LngLat): Promise<Leg> {
+  const asking = Date.now();
+  const answer = server.then(async () => {
+    // Without a connection, all that wait would take their time to fail, one after the other.
+    if (failed > asking) throw new Error('The server did not answer the question before');
+    const start = Date.now();
+    return askServer(a, b).catch(async (e) => {
+      // A busy server often refuses at once and answers a moment later. After a long wait, a second one would not be better.
+      if (Date.now() - start > 8000) throw e;
+      await new Promise((ok) => setTimeout(ok, 1500));
+      return askServer(a, b);
+    });
+  });
+  server = answer.catch(() => {
+    failed = Date.now();
+  });
+  return answer;
+}
+
+/** Sections that are being looked for. The next tap must not start them again. */
+const asked = new Map<string, Promise<Leg>>();
+/** Looks for the way inside the app, and asks the server only where the app has no trails. */
+function findLeg(a: LngLat, b: LngLat): Promise<Leg> {
+  const key = legKey(a, b);
+  let leg = asked.get(key);
+  if (!leg) {
+    leg = findTrail(a, b, loadSquare)
+      .catch((e): Leg | Promise<Leg> => (e instanceof NoPathError ? 'no-path' : queueAtServer(a, b)))
+      .then((found) => {
+        legs.set(key, found);
+        return found;
+      })
+      .finally(() => asked.delete(key));
+    asked.set(key, leg);
+  }
+  return leg;
 }
 
 export interface PlannedRoute {
@@ -47,32 +91,29 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
   const [routed, setRouted] = useState<{ for: LngLat[]; offline: boolean } | null>(null);
   const [heights, setHeights] = useState<{ for: Pt[][]; measured: Measured | null } | null>(null);
 
+  const first = followTrails && waypoints.length === 1 ? waypoints[0] : null;
+  useEffect(() => {
+    if (first) prepareTrails(first);
+  }, [first]);
+
   useEffect(() => {
     if (!followTrails || waypoints.length < 2) return;
     let cancelled = false;
-    // Wait for a pause in tapping, then ask for one section at a time to go easy on the free server.
-    const timer = setTimeout(async () => {
-      let offline = false;
-      for (let i = 1; i < waypoints.length && !cancelled && !offline; i++) {
-        const key = legKey(waypoints[i - 1], waypoints[i]);
-        if (legs.has(key)) continue;
+    (async () => {
+      const found = await Promise.all(waypoints.slice(1).map(async (b, i) => {
+        if (legs.has(legKey(waypoints[i], b))) return true;
         try {
-          const ask = () => fetchLeg(waypoints[i - 1], waypoints[i]);
-          const leg = await ask().catch(async () => {
-            await new Promise((ok) => setTimeout(ok, 1500));
-            return ask();
-          });
-          legs.set(key, leg);
+          await findLeg(waypoints[i], b);
           if (!cancelled) setLoaded((n) => n + 1);
+          return true;
         } catch {
-          offline = true;
+          return false;
         }
-      }
-      if (!cancelled) setRouted({ for: waypoints, offline });
-    }, 400);
+      }));
+      if (!cancelled) setRouted({ for: waypoints, offline: found.includes(false) });
+    })();
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
   }, [waypoints, followTrails]);
 

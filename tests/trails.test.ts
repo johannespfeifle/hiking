@@ -1,0 +1,160 @@
+import { deflateSync } from 'fflate';
+import { expect, test } from 'vitest';
+import { NoPathError } from '../src/lib/brouter';
+import { squareBox, worldX, worldY } from '../src/lib/tiles';
+import { findTrail, OutsideError, readSquare, squaresAround, TRAIL_ZOOM, type Square } from '../src/lib/trails';
+import type { LngLat } from '../src/lib/types';
+
+/** A way from one crossing to another: names of the crossings, kind, and spots in between. */
+type Edge = [from: string, to: string, kind: number, between?: LngLat[]];
+const KINDS: [cost: number, tags: string][] = [[1, 'highway=path'], [5, 'highway=secondary surface=asphalt']];
+
+/** Writes a square like scripts/trails/TrailTiles.java does. */
+function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string, number> = {}): Uint8Array {
+  const out: number[] = [];
+  const number = (v: number) => {
+    for (; v > 127; v >>>= 7) out.push((v & 127) | 128);
+    out.push(v);
+  };
+  const signed = (v: number) => number(v < 0 ? -v * 2 - 1 : v * 2);
+  const unit = ([lng, lat]: LngLat) => [Math.round(lng * 1e5), Math.round(lat * 1e5)];
+  number(1);
+  number(KINDS.length);
+  for (const [cost, tags] of KINDS) {
+    number(cost * 100);
+    number(tags.length);
+    for (const c of tags) out.push(c.charCodeAt(0));
+  }
+  const names = Object.keys(nodes);
+  number(names.length);
+  number(edges.length);
+  const order: string[] = [];
+  const written = new Set<Edge>();
+  let root = [0, 0];
+  for (let i = 0; i < names.length; i++) {
+    if (i === order.length) {
+      const name = names.find((n) => !order.includes(n))!;
+      order.push(name);
+      const [x, y] = unit(nodes[name]);
+      signed(x - root[0]);
+      signed(y - root[1]);
+      root = [x, y];
+      number(piece[name] ?? 0);
+    }
+    const name = order[i];
+    const open = edges.filter((e) => !written.has(e) && (e[0] === name || e[1] === name));
+    number(open.length);
+    for (const e of open) {
+      written.add(e);
+      const back = e[0] !== name;
+      const other = back ? e[0] : e[1];
+      const known = order.indexOf(other);
+      if (known < 0) order.push(other);
+      number(known < 0 ? 0 : known > i ? (known - i) * 2 + 1 : (i - known) * 2);
+      const between = back ? [...(e[3] ?? [])].reverse() : (e[3] ?? []);
+      number(e[2]);
+      number(between.length);
+      let [x, y] = unit(nodes[name]);
+      for (const p of known < 0 ? [...between, nodes[other]] : between) {
+        const [px, py] = unit(p);
+        signed(px - x);
+        signed(py - y);
+        [x, y] = [px, py];
+      }
+    }
+  }
+  return deflateSync(Uint8Array.from(out));
+}
+
+const X = Math.floor(worldX(8) * 2 ** TRAIL_ZOOM);
+const Y = Math.floor(worldY(46.6) * 2 ** TRAIL_ZOOM);
+const [west, south, east, north] = squareBox(`${X}/${Y}`, TRAIL_ZOOM);
+const mid: LngLat = [(west + east) / 2, (south + north) / 2];
+/** So many hundredths of a degree from the middle of the square. */
+const at = (x: number, y: number): LngLat => [mid[0] + x / 100, mid[1] + y / 100];
+const empty = pack({}, []);
+const load = (squares: Record<string, Uint8Array>, missing: string[] = []) => {
+  const read = new Map<string, Square>();
+  return async (x: number, y: number) => {
+    const key = `${x - X}/${y - Y}`;
+    if (missing.includes(key)) return null;
+    if (!read.has(key)) read.set(key, readSquare(squares[key] ?? empty, x, y));
+    return read.get(key)!;
+  };
+};
+const short = (p: { lng: number; lat: number }) => [Math.round((p.lng - mid[0]) * 1000) / 10, Math.round((p.lat - mid[1]) * 1000) / 10];
+
+// A straight road from a to b, and a path that makes a bend. c is a dead end.
+const nodes = { a: at(-2, 0), b: at(2, 0), c: at(-2, 1) };
+const edges: Edge[] = [['a', 'b', 1], ['a', 'b', 0, [at(0, 1)]], ['c', 'a', 0]];
+
+test('reads a square', () => {
+  const s = readSquare(pack(nodes, edges), X, Y);
+  expect([s.nodes, s.edges, s.tags, s.factors]).toEqual([3, 3, KINDS.map((k) => k[1]), [1, 5]]);
+  // About 3.06 km, five times as unpleasant.
+  expect(s.cost[0] / 5).toBeGreaterThan(3000);
+  expect(s.cost[0] / 5).toBeLessThan(3100);
+  expect(Array.from(s.first)).toEqual([0, 3, 5, 6]);
+});
+
+test('takes the longer path instead of the road, in both directions, and knows its ground', async () => {
+  const net = load({ '0/0': pack(nodes, edges) });
+  const line = await findTrail(at(-2, 1), at(2, 0), net);
+  expect(line.map(short)).toEqual([[-2, 1], [-2, 0], [0, 1], [2, 0]]);
+  expect(line[1].way).toMatchObject({ type: 'trail', ground: 'path' });
+  expect((await findTrail(at(2, 0), at(-2, 1), net)).map(short)).toEqual([[2, 0], [0, 1], [-2, 0], [-2, 1]]);
+});
+
+test('starts and ends on the trail next to a tap, also in the middle of it', async () => {
+  const net = load({ '0/0': pack(nodes, edges) });
+  // 0.1 is about 110 m to the north.
+  const line = (await findTrail(at(-2.05, 0.5), at(-1, 0.6), net)).map(short);
+  expect(line[0]).toEqual([-2, 0.5]);
+  expect(line[1]).toEqual([-2, 0]);
+  expect(line).toHaveLength(3);
+  // It arrives from the other end, and does not run past the spot.
+  const part = (await findTrail(at(-2, 1), at(1, 0.55), net)).map(short);
+  expect(part.slice(0, 3)).toEqual([[-2, 1], [-2, 0], [0, 1]]);
+  expect(part).toHaveLength(4);
+  expect((await findTrail(at(2, 0), at(-2, 0.5), net)).map(short)).toEqual([[2, 0], [0, 1], [-2, 0], [-2, 0.5]]);
+  // Both on the same way.
+  expect((await findTrail(at(-2, 0.8), at(-2, 0.2), net)).map(short)).toEqual([[-2, 0.8], [-2, 0.2]]);
+  expect((await findTrail(at(1, 0.55), at(-1, 0.55), net)).map((p) => short(p)[0]).map(Math.sign)).toEqual([1, 0, -1]);
+});
+
+test('goes on in the next square', async () => {
+  const far: LngLat = [east + 0.02, mid[1]];
+  const over: Edge = ['b', 'd', 0];
+  const net = load({
+    '0/0': pack({ ...nodes, d: far }, [...edges, over]),
+    '1/0': pack({ b: nodes.b, d: far, e: [east + 0.04, mid[1]] }, [over, ['d', 'e', 0]]),
+  });
+  const line = await findTrail(at(-2, 1), [east + 0.04, mid[1]], net);
+  expect(line).toHaveLength(6);
+  expect(line[5].lng).toBeCloseTo(east + 0.04, 4);
+  expect(await findTrail([east + 0.04, mid[1]], at(-2, 1), net)).toHaveLength(6);
+});
+
+test('ignores a way that is connected to nothing else', async () => {
+  const island = { ...nodes, i: at(-2.01, 0.9), j: at(-2.01, 1.1) };
+  const net = load({ '0/0': pack(island, [...edges, ['i', 'j', 0]], { i: 1 }) });
+  expect((await findTrail(at(-2.01, 1), at(2, 0), net)).map(short)[0]).toEqual([-2, 1]);
+});
+
+test('says when there is no way, and when it does not know', async () => {
+  await expect(findTrail(at(0, 0), at(1, 0), load({}))).rejects.toThrow(NoPathError);
+  const apart = pack({ a: at(-6, 0), b: at(-5, 0), c: at(5, 0), d: at(6, 0) }, [['a', 'b', 0], ['c', 'd', 0]], { c: 1 });
+  await expect(findTrail(at(-6, 0), at(6, 0), load({ '0/0': apart }))).rejects.toThrow(NoPathError);
+  await expect(findTrail(at(-2, 0), at(2, 0), load({}, ['0/0']))).rejects.toThrow(OutsideError);
+});
+
+test('gives up on a way around a whole mountain range', async () => {
+  const long: Edge[] = [['a', 'b', 1, Array.from({ length: 60 }, (_, i) => at(i % 2 ? 2 : -2, 3 - i / 20))]];
+  const net = load({ '0/0': pack({ a: at(-0.1, 0), b: at(0.1, 0) }, long) });
+  await expect(findTrail(at(-0.1, 0), at(0.1, 0), net)).rejects.toThrow('detour');
+});
+
+test('knows which squares lie around a spot', () => {
+  expect(squaresAround(mid, 100)).toEqual([[X, Y]]);
+  expect(squaresAround([east, north], 100)).toHaveLength(4);
+});

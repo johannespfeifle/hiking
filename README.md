@@ -103,6 +103,17 @@ comes from OpenStreetMap. Where nobody entered the surface, the type of way deci
 and a trail as path. Routes saved before this existed show it after "Edit points" and
 saving again. Imported routes do not show it.
 
+## Finding the way
+
+- The app finds the way between two points by itself (`src/lib/trails.ts`), which takes less than a second. It loads the network of trails in squares of
+  about 13 km, mostly smaller than 100 KB. The phone keeps them for the next time, so planning in the same area works without a connection.
+- `scripts/trails` makes these files from the data of [BRouter](https://github.com/abrensch/brouter), with the same rules as its server, so nearly all routes are the same. They reach
+  from 5 to 15 degrees east and from 45 to 50 degrees north: Switzerland, southern Germany, most of Austria, northern Italy and eastern France.
+- Elsewhere, or if the files cannot be loaded, it asks brouter.de, one section at a time. That server is free, often busy, and then takes many seconds.
+- Where only a very long detour leads on, for example across a glacier, the section stays a straight line, and the plan says so.
+- **Moving a point:** hold it until it grows, then tap its new spot. In the browser it can also be dragged, at once with the mouse. Only the sections
+  next to it are looked for again, a night there stays, and "Undo" puts it back.
+
 ## Import from Google Maps
 
 At takeout.google.com, choose both "Saved" and "Maps (your places)". Places > Import from Google Maps reads that ZIP, or a CSV or JSON file
@@ -239,10 +250,10 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 
 | Service | Used for | Receives |
 | --- | --- | --- |
-| OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles) | Maps | The map area you look at |
+| OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles, trails) | Maps, finding the way | The map area you look at |
 | swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights, shading of our own map | The map area of a route, or the one you look at |
-| brouter.de | Routes along trails | The points you tap while "Follow trails" is on |
+| brouter.de | Routes along trails, only where we have no trail files | The points you tap there while "Follow trails" is on |
 | OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing | The search text |
 | Transitous | Suggestions while you type in the search. Stops, departures and lines, only while that layer is on | The search text, the map area you look at, the stop you tap |
