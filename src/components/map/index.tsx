@@ -1,6 +1,7 @@
-import { LogManager, OfflineManager, RasterSource as NativeRasterSource, type RasterSourceProps } from '@maplibre/maplibre-react-native';
+import { LogManager, Marker as NativeMarker, OfflineManager, RasterSource as NativeRasterSource, type MarkerProps, type RasterSourceProps } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 
 // Map images that were already seen are kept, so that the mobile radio stays idle.
 OfflineManager.setMaximumAmbientCacheSize(300 * 1024 * 1024).catch((e) => console.warn('Map memory:', e));
@@ -12,7 +13,47 @@ LogManager.onLog(({ message }) => {
   return true;
 });
 
-export { Camera, GeoJSONSource, Images, Layer, Map, Marker, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
+export { Camera, GeoJSONSource, Images, Layer, Map, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
+
+/**
+ * A symbol that can be tapped. The library passes every tap on it on to the map, where it would count a second time. On the iPhone, it also
+ * - only selects the symbol when the tap is up to 5 points beside it, without calling that a tap, and
+ * - keeps it selected. The next taps then take other ways, and once the symbol goes away, the map would be tapped where the finger was last.
+ */
+export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'selected' | 'ref'> & { onPress?: () => void }) {
+  const pressed = useRef(false);
+  const [selected, setSelected] = useState(false);
+  useEffect(() => {
+    if (!selected) return;
+    // Longer than the map waits for the second tap of a double tap.
+    const timer = setTimeout(() => setSelected(false), 500);
+    return () => clearTimeout(timer);
+  }, [selected]);
+  const ios = Platform.OS === 'ios' && {
+    selected,
+    onSelect: () => {
+      if (selected) return;
+      setSelected(true);
+      if (!pressed.current) onPress?.();
+      pressed.current = false;
+    },
+    onDeselect: () => {
+      pressed.current = false;
+    },
+  };
+  return (
+    <NativeMarker
+      {...marker}
+      {...ios}
+      onPress={(e) => {
+        if (!onPress) return;
+        e.stopPropagation();
+        pressed.current = true;
+        onPress();
+      }}
+    />
+  );
+}
 
 /** Only the browser version puts buttons on the map this way. Here the library draws the north arrow. */
 export const Corner = (_: { children: ReactNode }) => null;

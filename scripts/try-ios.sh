@@ -290,18 +290,42 @@ fi
 if [ "$test" = pins ]; then
   # The map starts with the phone in the middle at zoom 13, where 1 % of the width is about 26 m and 1 % of the height about 57 m.
   pin() { db "INSERT INTO places (id, listId, name, note, lat, lng, createdAt) SELECT 'pin$1', id, 'Pin $1', '', $2, $3, 0 FROM lists ORDER BY rowid LIMIT 1"; }
+  # point where name chosen: taps there, and the line on the menu has to show this place, or none for "-".
+  point() {
+    step "tapOn: { point: '$1' }"
+    [ $# -gt 2 ] && if [ "$3" = - ]; then step "assertNotVisible: { text: '.*Favourites', optional: true }"; else step "assertVisible: { text: 'Pin $3.*Favourites', optional: true }"; fi
+    picture "look-$2" 2500
+  }
+  checked() {
+    tapAll
+    ! grep 'Favourites.*WARNED' "$out/steps.txt" || { echo '##[error]A tap on the map did not choose the right place.'; failed=1; }
+  }
   spots() {
-    point() { step "tapOn: { point: '$1' }"; picture "look-$2" 2500; }
     start
     picture "look-$1-0-before"
-    point '70%,50%' "$1-1-first"
-    point '30%,50%' "$1-2-next"
-    point '30%,50%' "$1-3-again"
-    point '50%,30%' "$1-4-third"
-    point '50%,25%' "$1-5-its-name"
-    point '66%,50%' "$1-6-beside"
-    point '30%,87%' "$1-7-line" # Opens the page.
-    tapAll
+    point '70%,50%' "$1-1-first" 0
+    point '30%,50%' "$1-2-next" 1
+    point '30%,50%' "$1-3-again" -
+    point '50%,30%' "$1-4-third" 2
+    point '50%,25%' "$1-5-its-name" -
+    point '66%,50%' "$1-6-beside" 0 # 16 points from the middle, just outside of the symbol.
+    point '66%,50%' "$1-7-beside-again" -
+    point '65%,50%' "$1-8-farther" 0 # 20 points
+    point '50%,72%' "$1-9-elsewhere" -
+    point '30%,50%' "$1-10-last" 1
+    point '30%,87%' "$1-11-line" # Opens the page.
+    checked
+  }
+  # Every tap on a place adds one point to the plan, and one on the phone's own position too.
+  planned() {
+    start
+    tap Plan 'Plan a route'
+    point '70%,50%' plan-1-first
+    point '50%,50%' plan-2-here
+    point '30%,50%' plan-3-next
+    point '40%,62%' plan-4-map
+    picture look-plan-5-route 6000
+    checked
   }
   again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
   few() { pin 0 46.6500 8.0569; pin 1 46.6500 8.0431; pin 2 46.6603 8.0500; }
@@ -309,6 +333,8 @@ if [ "$test" = pins ]; then
   many() { for i in $(seq 0 199); do pin "more$i" "$((46593 + i % 20 * 6))e-3" "$((8023 + i / 20 * 6))e-3"; done; }
   again few
   spots few
+  again true
+  planned
   again many
   echo "Places: $(db 'SELECT count(*) FROM places')"
   spots many

@@ -140,16 +140,6 @@ function turnMap(camera: RefObject<CameraRef | null>, bearing: number) {
   if (lastView) camera.current?.jumpTo({ center: lastView.center, bearing });
 }
 
-/**
- * On the iPhone, a tap on a symbol can arrive twice: from the symbol, and up to half a second later from the map below it, which first
- * waits for a double tap and can even name an older spot. That would undo the tap, so the map is not listened to for a moment.
- */
-let symbolPressed = 0;
-const pressSymbol = () => {
-  symbolPressed = Date.now();
-};
-const isEcho = () => !WEB && Date.now() - symbolPressed < 700;
-
 /** The map fills the window. The menu at the bottom and everything that opens float over it, `pages` too. */
 export function MapScreen({ pages }: { pages: ReactNode }) {
   const active = useStore((s) => s.activeHike());
@@ -436,7 +426,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   };
   const pressMap = ([lng, lat]: LngLat) => {
     const zoom = lastView?.zoom ?? 14;
-    if (isEcho()) return;
     Keyboard.dismiss();
     if (putPlace([lng, lat])) return;
     const current = planWaits ? null : getMap().plan;
@@ -719,10 +708,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             key={p.id}
             id={p.id}
             lngLat={[p.lng, p.lat]}
-            onPress={() => {
-              pressSymbol();
-              pressPlace(p);
-            }}
+            onPress={() => pressPlace(p)}
           >
             <View
               accessibilityLabel={p.rough ? `${p.name}, roughly here` : p.name}
@@ -738,6 +724,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           key={`name-${place.id}-${side}`}
           id="name"
           lngLat={[place.lng, place.lat]}
+          onPress={WEB ? undefined : () => setMap({ selectedPlace: null })}
           anchor={side}
           offset={[side.endsWith('left') ? -20 : side.endsWith('right') ? 20 : 0, side.startsWith('top') ? 20 : -20]}
         >
@@ -760,7 +747,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         </Marker>
       )}
       {me && (
-        <Marker id="me" lngLat={[me.lng, me.lat]}>
+        <Marker id="me" lngLat={[me.lng, me.lat]} onPress={WEB ? undefined : () => pressMap([me.lng, me.lat])}>
           <View accessibilityLabel="Your location" style={local.me} />
         </Marker>
       )}
