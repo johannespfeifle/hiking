@@ -18,6 +18,15 @@ LogManager.onLog(({ message }) => {
 
 export { Camera, Images, Layer, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
 
+// `scripts/try-ios.sh` creates this file before it taps. Then every tap that arrives is written to it.
+const tapFile = new File(Paths.document, 'taps.txt');
+const taps: string[] | null = tapFile.exists ? [] : null;
+const note = (what: string) => {
+  if (!taps) return;
+  taps.push(`${new Date().toISOString().slice(11, 23)} ${what}`);
+  tapFile.write(taps.join('\n') + '\n');
+};
+
 /**
  * The library sends all lines and the style to the map as text, and writes that text anew whenever anything on the screen changes, such as at
  * every GPS point. Here it is written once for each object.
@@ -30,8 +39,15 @@ function asText<T extends object>(value: T | string): string {
   return text;
 }
 export const GeoJSONSource = ({ data, ...props }: GeoJSONSourceProps) => <NativeGeoJSONSource {...props} data={asText(data)} />;
-export const Map = ({ mapStyle, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
-  <NativeMap {...props} mapStyle={asText(mapStyle)} />
+export const Map = ({ mapStyle, onPress, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
+  <NativeMap
+    {...props}
+    mapStyle={asText(mapStyle)}
+    onPress={(e) => {
+      note(`map ${e.nativeEvent.point.map(Math.round).join(',')}`);
+      onPress?.(e);
+    }}
+  />
 );
 
 /**
@@ -51,12 +67,14 @@ export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'se
   const ios = Platform.OS === 'ios' && {
     selected,
     onSelect: () => {
+      note(`${marker.id} selected${selected ? ' again' : ''}${pressed.current ? ' by its press' : ''}`);
       if (selected) return;
       setSelected(true);
       if (!pressed.current) onPress?.();
       pressed.current = false;
     },
     onDeselect: () => {
+      note(`${marker.id} deselected`);
       pressed.current = false;
     },
   };
@@ -65,6 +83,7 @@ export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'se
       {...marker}
       {...ios}
       onPress={(e) => {
+        note(`${marker.id} pressed`);
         if (!onPress) return;
         e.stopPropagation();
         pressed.current = true;

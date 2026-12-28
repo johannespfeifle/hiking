@@ -784,6 +784,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const away = keyboard && !searching;
   /** Nothing covers the numbers. */
   const onlyNumbers = numbers && !pagesShown && !searchWindow;
+  /** On both sides of the words of the menu, so that they fit in one line on narrow screens. */
+  const beside = width < 340 ? 4 : width < (WEB ? 370 : 390) ? 7 : 12;
   /** The banner and the red circle switch between the map and the numbers. */
   const pressRecord = () => {
     if (!hike) return void record();
@@ -928,10 +930,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             {!searching && (
               <>
                 <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeWindows} />
-                <PageItem href="/places" label="Places" tight={width < 370} onOpen={closeWindows} />
-                <PageItem href="/hikes" label="Hikes" tight={width < 370} onOpen={closeWindows} />
-                <MenuItem label="Plan" tight={width < 370} active={planWindow || layers} waiting={plan?.waypoints.length && other && !layers ? 'An unfinished plan is waiting' : undefined} onPress={() => (planWindow ? setPlanSmall(true) : openPlan())} />
-                <MenuItem label="Search" tight={width < 370} onPress={openSearch} />
+                <PageItem href="/places" label="Places" room={beside} onOpen={closeWindows} />
+                <PageItem href="/hikes" label="Hikes" room={beside} onOpen={closeWindows} />
+                <MenuItem label="Plan" room={beside} active={planWindow || layers} waiting={plan?.waypoints.length && other && !layers ? 'An unfinished plan is waiting' : undefined} onPress={() => (planWindow ? setPlanSmall(true) : openPlan())} />
+                <MenuItem label="Search" room={beside} onPress={openSearch} />
               </>
             )}
             {/* In the browser it is always there, because only what is there can open the keyboard. */}

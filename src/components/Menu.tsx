@@ -155,10 +155,10 @@ export function SmallWindow({ title, detail, onPress, onClose, children }: {
   );
 }
 
-type ItemProps = { label: string; icon?: IconName; /** Less room around the word, for narrow screens. */ tight?: boolean };
+type ItemProps = { label: string; icon?: IconName; /** On both sides of the word. */ room?: number };
 
 /** An entry of the menu at the bottom left of the map: an icon or a word in small letters. `text` stands next to the icon. */
-export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerCase(), tight, active, waiting, onPress }: ItemProps & {
+export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerCase(), room = 12, active, waiting, onPress }: ItemProps & {
   text?: string; active?: boolean; /** What was begun here waits behind another window. */ waiting?: string; onPress: () => void;
 }) {
   return (
@@ -169,13 +169,13 @@ export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerC
       aria-pressed={active}
       onPress={onPress}
       style={({ pressed }) => [
-        text === undefined ? local.square : [local.word, { paddingHorizontal: tight ? 7 : 12 }],
+        text === undefined ? local.square : [local.word, { paddingHorizontal: room }],
         active && { backgroundColor: colors.fill },
         pressed && { opacity: 0.6 },
       ]}
     >
       {icon && <Icon name={icon} size={20} color={colors.text} />}
-      {text !== undefined && <Text style={styles.text}>{text}</Text>}
+      {text !== undefined && <Text style={[styles.text, local.bold]}>{text}</Text>}
       {waiting && <View testID="waiting" style={local.dot} />}
     </Pressable>
   );
@@ -231,6 +231,7 @@ export function RecordButton({ recording, open, busy, onPress }: { recording: bo
 
 const local = StyleSheet.create({
   word: { height: CONTROL, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16 },
+  bold: { fontWeight: '700' },
   dot: { position: 'absolute', top: 5, right: 3, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.route },
   record: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgb(255, 0, 0)' },
   /** The symbols end where the text below does. */

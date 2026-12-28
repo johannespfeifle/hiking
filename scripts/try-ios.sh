@@ -292,12 +292,13 @@ if [ "$test" = pins ]; then
   pin() { db "INSERT INTO places (id, listId, name, note, lat, lng, createdAt) SELECT 'pin$1', id, 'Pin $1', '', $2, $3, 0 FROM lists ORDER BY rowid LIMIT 1"; }
   # point where name chosen: taps there, and the line on the menu has to show this place, or none for "-".
   point() {
-    step "tapOn: { point: '$1' }"
+    step "tapOn: { point: '$1', retryTapIfNoChange: false }"
     [ $# -gt 2 ] && if [ "$3" = - ]; then step "assertNotVisible: { text: '.*Favourites', optional: true }"; else step "assertVisible: { text: 'Pin $3.*Favourites', optional: true }"; fi
     picture "look-$2" 2500
   }
   checked() {
     tapAll
+    echo 'What arrived in the app:'; cat "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/taps.txt"
     ! grep 'Favourites.*WARNED' "$out/steps.txt" || { echo '##[error]A tap on the map did not choose the right place.'; failed=1; }
   }
   spots() {
@@ -327,17 +328,17 @@ if [ "$test" = pins ]; then
     picture look-plan-5-route 6000
     checked
   }
-  again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
+  again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; : > "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/taps.txt"; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
   few() { pin 0 46.6500 8.0569; pin 1 46.6500 8.0431; pin 2 46.6603 8.0500; }
   # A grid around them, none closer than 50 points.
   many() { for i in $(seq 0 199); do pin "more$i" "$((46593 + i % 20 * 6))e-3" "$((8023 + i / 20 * 6))e-3"; done; }
   again few
   spots few
-  again true
-  planned
   again many
   echo "Places: $(db 'SELECT count(*) FROM places')"
   spots many
+  again true
+  planned # Last, because an unfinished plan comes back after a restart.
   errors 15m
   alive
   exit $?
