@@ -201,6 +201,9 @@ if [ "$test" = look ]; then
   # A tap beside the list of apps closes it. The second one only hits the map, if the first was enough.
   for i in 1 2; do step "tapOn: { point: '40%,14%' }"; step 'waitForAnimationToEnd: { timeout: 2000 }'; done
   picture look-13-shared
+  tap Hikes Walked # The second tap can have chosen a line on the map.
+  tap Walked
+  step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }"
   tap Edit 'Delete hike'
   picture look-13-edit
   for i in 0 1; do step "tapOn: { text: 'Name', index: $i, optional: true }"; done # The word above the field, and the field.
@@ -227,8 +230,7 @@ if [ "$test" = look ]; then
   picture look-16-saving 9000
   swipe UP
   picture look-16-scrolled 2000
-  swipe DOWN # Back to its beginning.
-  swipe DOWN
+  swipe DOWN # A page without anything typed fits, so there is nothing to scroll back.
   picture look-16-pulled 2000
   swipe UP
   step "swipe: { start: '45%,12%', end: '45%,24%', duration: 250 }" # At the title.
