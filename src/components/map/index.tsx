@@ -39,42 +39,60 @@ function asText<T extends object>(value: T | string): string {
   return text;
 }
 export const GeoJSONSource = ({ data, ...props }: GeoJSONSourceProps) => <NativeGeoJSONSource {...props} data={asText(data)} />;
-export const Map = ({ mapStyle, onPress, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
+/** When a symbol lost its selection without being asked to. The library then taps the map once more, in the same moment. */
+let lost = 0;
+export const Map = ({ mapStyle, onPress, onLongPress, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
   <NativeMap
     {...props}
     mapStyle={asText(mapStyle)}
     onPress={(e) => {
-      note(`map ${e.nativeEvent.point.map(Math.round).join(',')}`);
-      onPress?.(e);
+      const real = Date.now() - lost > 100;
+      note(`map ${e.nativeEvent.point.map(Math.round).join(',')}${real ? '' : ' ignored'}`);
+      lost = 0;
+      if (real) onPress?.(e);
+    }}
+    onLongPress={(e) => {
+      note(`map held ${e.nativeEvent.point.map(Math.round).join(',')}`);
+      onLongPress?.(e);
     }}
   />
 );
 
 /**
  * A symbol that can be tapped. The library passes every tap on it on to the map, where it would count a second time. On the iPhone, it also
- * - only selects the symbol when the tap is up to 5 points beside it, without calling that a tap, and
- * - keeps it selected. The next taps then take other ways, and once the symbol goes away, the map would be tapped where the finger was last.
+ * - only selects the symbol when the tap is up to 5 points beside it, without calling that a tap,
+ * - keeps it selected, and the next taps then take other ways, and
+ * - takes it off the map and puts it back whenever its size changes, or how far its content reaches over its edge. A selected one loses its
+ *   selection by that, and then the map is tapped where the finger was last. With `overflow: 'hidden'`, only the size counts. It cuts nothing off,
+ *   because the content is drawn elsewhere.
  */
-export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'selected' | 'ref'> & { onPress?: () => void }) {
+export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'selected' | 'ref' | 'style'> & { onPress?: () => void }) {
   const pressed = useRef(false);
+  const asked = useRef(false);
   const [selected, setSelected] = useState(false);
   useEffect(() => {
     if (!selected) return;
     // Longer than the map waits for the second tap of a double tap.
-    const timer = setTimeout(() => setSelected(false), 500);
+    const timer = setTimeout(() => {
+      asked.current = true;
+      setSelected(false);
+    }, 500);
     return () => clearTimeout(timer);
   }, [selected]);
   const ios = Platform.OS === 'ios' && {
     selected,
+    style: { overflow: 'hidden' } as const,
     onSelect: () => {
       note(`${marker.id} selected${selected ? ' again' : ''}${pressed.current ? ' by its press' : ''}`);
       if (selected) return;
+      asked.current = false;
       setSelected(true);
       if (!pressed.current) onPress?.();
       pressed.current = false;
     },
     onDeselect: () => {
-      note(`${marker.id} deselected`);
+      note(`${marker.id} deselected${asked.current ? '' : ' unasked'}`);
+      if (!asked.current) lost = Date.now();
       pressed.current = false;
     },
   };

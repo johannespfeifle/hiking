@@ -270,6 +270,10 @@ if [ "$test" = look ]; then
   picture look-22-folded 2000
   tap Close
   picture look-23-closed 3000
+  tap Settings 'Black map'
+  tap 'Black map'
+  tap Close
+  picture look-24-black 9000
   # A real phone keeps measuring while it lies still. The simulator does not, so it moves by a metre now and then.
   (while true; do for lat in 46.65001 46.65000; do xcrun simctl location "$phone" set "$lat,8.0500"; sleep 8; done; done) > /dev/null 2>&1 &
   still=$!
@@ -317,7 +321,8 @@ if [ "$test" = pins ]; then
     point '30%,87%' "$1-11-line" # Opens the page.
     checked
   }
-  # Every tap on a place adds one point to the plan, and one on the phone's own position too.
+  # Every tap on a place adds one point to the plan, and one on the phone's own position too. Then the point in the middle becomes a night, and is
+  # moved, and after it a point without a night.
   planned() {
     start
     tap Plan 'Plan a route'
@@ -326,12 +331,24 @@ if [ "$test" = pins ]; then
     point '30%,50%' plan-3-next
     point '40%,62%' plan-4-map
     picture look-plan-5-route 6000
+    point '50%,50%' plan-6-night
+    step "longPressOn: { point: '50%,50%' }"
+    picture look-plan-7-held 2500
+    point '58%,40%' plan-8-moved
+    step "longPressOn: { point: '40%,62%' }"
+    picture look-plan-9-held 2500
+    point '30%,66%' plan-10-moved
     checked
   }
   again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; : > "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/taps.txt"; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
   few() { pin 0 46.6500 8.0569; pin 1 46.6500 8.0431; pin 2 46.6603 8.0500; }
   # A grid around them, none closer than 50 points.
   many() { for i in $(seq 0 199); do pin "more$i" "$((46593 + i % 20 * 6))e-3" "$((8023 + i / 20 * 6))e-3"; done; }
+  # Only knows where it is after something asked for it once. The map starts there the next time.
+  start
+  tap 'My position'
+  picture look-start 9000
+  tapAll
   again few
   spots few
   again many
