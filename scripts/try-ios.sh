@@ -321,24 +321,33 @@ if [ "$test" = pins ]; then
     point '30%,87%' "$1-11-line" # Opens the page.
     checked
   }
-  # Every tap on a place adds one point to the plan, and one on the phone's own position too. Then the point in the middle becomes a night, and is
-  # moved, and after it a point without a night.
+  # Every tap on a place adds one point to the plan, and one on the phone's own position too. Then the second point becomes a night and is moved,
+  # and after it the last one, which is no night. All that high on the map, because the window grows upwards.
+  held() {
+    step "longPressOn: { point: '$1' }"
+    step "assertVisible: { text: 'Move the point.*', optional: true }"
+    picture "look-$2" 2500
+  }
   planned() {
     start
     tap Plan 'Plan a route'
     point '70%,50%' plan-1-first
-    point '50%,50%' plan-2-here
+    point '50%,30%' plan-2-second
     point '30%,50%' plan-3-next
-    point '40%,62%' plan-4-map
+    point '50%,50%' plan-4-here
     picture look-plan-5-route 6000
-    point '50%,50%' plan-6-night
-    step "longPressOn: { point: '50%,50%' }"
-    picture look-plan-7-held 2500
-    point '58%,40%' plan-8-moved
-    step "longPressOn: { point: '40%,62%' }"
-    picture look-plan-9-held 2500
-    point '30%,66%' plan-10-moved
+    point '50%,30%' plan-6-night
+    held '50%,30%' plan-7-held
+    point '62%,36%' plan-8-moved
+    held '50%,50%' plan-9-held
+    point '40%,20%' plan-10-moved
     checked
+    ! grep 'Move the point.*WARNED' "$out/steps.txt" || { echo '##[error]A point of the plan could not be held.'; failed=1; }
+    local plan; plan=$(db "SELECT value FROM settings WHERE key = 'draftPlan'")
+    echo "Plan: $(echo "$plan" | jq -c '[.waypoints, .overnight]')"
+    # The first and the third point are where they were, the second one is farther east and south, and the last one is farther north. One night.
+    echo "$plan" | jq -e '(.waypoints | length == 4 and .[1][0] > 8.0505 and .[1][1] < 46.6600 and .[3][1] > 46.6550) and (.overnight == [1])' > /dev/null ||
+      { echo '##[error]The points of the plan are not where they were moved to.'; failed=1; }
   }
   again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; : > "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/taps.txt"; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
   few() { pin 0 46.6500 8.0569; pin 1 46.6500 8.0431; pin 2 46.6603 8.0500; }

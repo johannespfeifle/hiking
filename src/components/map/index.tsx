@@ -65,11 +65,19 @@ export const Map = ({ mapStyle, onPress, onLongPress, ...props }: MapProps & { m
  * - takes it off the map and puts it back whenever its size changes, or how far its content reaches over its edge. A selected one loses its
  *   selection by that, and then the map is tapped where the finger was last. With `overflow: 'hidden'`, only the size counts. It cuts nothing off,
  *   because the content is drawn elsewhere.
+ * It also puts a new symbol on the map before it knows where it belongs. If the map draws in that moment, the symbol stays invisible until the
+ * map is moved. So it is put back once, at the right spot. Moving it by one point causes that, and changes nothing else.
  */
 export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'selected' | 'ref' | 'style'> & { onPress?: () => void }) {
   const pressed = useRef(false);
   const asked = useRef(false);
   const [selected, setSelected] = useState(false);
+  const [placed, setPlaced] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const timer = setTimeout(() => setPlaced(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => {
     if (!selected) return;
     // Longer than the map waits for the second tap of a double tap.
@@ -81,7 +89,7 @@ export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'se
   }, [selected]);
   const ios = Platform.OS === 'ios' && {
     selected,
-    style: { overflow: 'hidden' } as const,
+    style: { overflow: 'hidden', left: placed ? 1 : 0 } as const,
     onSelect: () => {
       note(`${marker.id} selected${selected ? ' again' : ''}${pressed.current ? ' by its press' : ''}`);
       if (selected) return;
