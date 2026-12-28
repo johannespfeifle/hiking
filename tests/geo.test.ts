@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { acceptFix, climb, densify, distance, hikeStats, knownHeight, nearestLine, pathLength, simplify, startTime, walkingTimeMs } from '../src/lib/geo';
+import { describe, expect, test } from 'vitest';
+import { acceptFix, climb, densify, distance, hikeStats, knownHeight, nearestLine, pathLength, simplify, splitTrack, startTime, walkingTimeMs } from '../src/lib/geo';
 import type { TrackPoint } from '../src/lib/types';
 
 test('distance: one degree of latitude is about 111.2 km', () => {
@@ -85,4 +85,20 @@ test('a tap finds the nearest line, also between its points', () => {
   expect(nearestLine(lines, [11.004, 47.01], 13)).toBe(-1);
   // The end of a line counts, not what would come after it.
   expect(nearestLine(lines, [11, 47.03], 13)).toBe(-1);
+});
+
+describe('a track in two parts', () => {
+  const points = Array.from({ length: 500 }, (_, i) => i);
+  test('together they are the whole track, and they share one point', () => {
+    for (let n = 0; n <= 500; n++) {
+      const { done, end } = splitTrack(points.slice(0, n));
+      expect([...done, ...end.slice(done.length ? 1 : 0)]).toEqual(points.slice(0, n));
+      if (done.length) expect(end[0]).toBe(done.at(-1));
+      expect(end.length).toBeLessThanOrEqual(100);
+    }
+  });
+  test('the long part rarely changes', () => {
+    const lengths = points.map((_, n) => splitTrack(points.slice(0, n)).done.length);
+    expect(new Set(lengths).size).toBe(9);
+  });
 });

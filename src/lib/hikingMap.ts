@@ -1,5 +1,5 @@
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
-import { isIn } from './photos';
+import { isLocal, servicesIn } from './mapAreas';
 import type { Box } from './tiles';
 
 // Our own map, in the manner of the Swiss national map. It is drawn on the device from open data of many services, which each
@@ -106,6 +106,11 @@ const sources = (tiles: string): Record<string, SourceSpecification> => ({
  */
 export const NAMES = 'names';
 export const namesFromHere: LayerSpecification = { id: NAMES, type: 'background', layout: { visibility: 'none' } };
+/**
+ * Names appear at once instead of fading in. A fade draws the whole map up to nine more times, and while the map follows a walk that
+ * happened after almost every step. The phone still only looks for new places for names every 0.3 seconds. The browser has its own option.
+ */
+export const NO_FADING = { transition: { duration: 0, delay: 0 } };
 
 /** From this zoom on the same tiles are only drawn larger. */
 export const HIKING_MAP_ZOOM = 14;
@@ -325,6 +330,7 @@ export function hikingMap(files: string, tiles: string, light: number): StyleSpe
   const colors = Object.fromEntries(Object.entries(COLORS).map(([k, v]) => [k, dimmed(v, light)])) as MapColors;
   return {
     version: 8,
+    ...NO_FADING,
     glyphs: `${files}/letters/{fontstack}/{range}.pbf`,
     sprite: `${files}/symbols`,
     sources: sources(tiles),
@@ -332,21 +338,18 @@ export function hikingMap(files: string, tiles: string, light: number): StyleSpe
   };
 }
 
-/** A square of the map that touches the area can reach this far beyond it. */
-const NEAR = 0.1; // degrees
-const FIFTHS = [0, 0.25, 0.5, 0.75, 1];
-
-/**
- * Only the sources that have something in one of these areas. Saving a map asks every source for the whole area, unlike showing it, and only
- * a few requests run at a time. So a German server that does not answer would hold up a map of Switzerland.
- */
-export function onlyIn(style: StyleSpecification, boxes: Box[]): StyleSpecification {
-  const wide = boxes.map(([w, s, e, n]): Box => [w - NEAR, s - NEAR, e + NEAR, n + NEAR]);
-  const touches = ([w, s, e, n]: Box) => wide.some((b) => b[0] < e && b[2] > w && b[1] < n && b[3] > s);
-  // Switzerland lies within the box around France.
-  const french = () => wide.some(([w, s, e, n]) => FIFTHS.some((i) => FIFTHS.some((k) => isIn('france', [w + (e - w) * i, s + (n - s) * k]))));
-  const sources = Object.fromEntries(
-    Object.entries(style.sources).filter(([key, s]) => !('bounds' in s && s.bounds && !touches(s.bounds)) && (key !== 'frenchHeights' || french())),
-  );
+/** The map with only these services of single countries. Whatever covers the whole world stays. */
+export function withServices(style: StyleSpecification, services: string[]): StyleSpecification {
+  const sources = Object.fromEntries(Object.entries(style.sources).filter(([key]) => !isLocal(key) || services.includes(key)));
   return { ...style, sources, layers: style.layers.filter((l) => !('source' in l) || (l.source as string) in sources) };
 }
+
+/** A square of the map that touches the area can reach this far beyond it. */
+const NEAR = 0.1; // degrees
+
+/**
+ * Only the services that have something in one of these areas. Saving a map asks every service for the whole area, unlike showing it, and only
+ * a few requests run at a time. So a German server that does not answer would hold up a map of Switzerland.
+ */
+export const onlyIn = (style: StyleSpecification, boxes: Box[]): StyleSpecification =>
+  withServices(style, boxes.flatMap(([w, s, e, n]) => servicesIn([w - NEAR, s - NEAR, e + NEAR, n + NEAR])));

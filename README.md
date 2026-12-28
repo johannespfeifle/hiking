@@ -131,6 +131,8 @@ shown and below zoom 6 no roads, because the data only has loose pieces of them 
 Everything else is OpenStreetMap from [OpenFreeMap](https://openfreemap.org), the shading comes from Terrain Tiles. OpenFreeMap leaves most
 houses and trails out below zoom 14, so at zoom 13 they come from swisstopo, basemap.de and, for trails in the rest of the Alps and in Italy, our tiles.
 
+- The map only asks the services that have something near what it shows (`src/lib/mapAreas.ts`), and chooses again when another country comes into
+  view. An empty answer is an error, which the phone does not keep, so it would ask again each time.
 - `public/map` holds letters and symbols. The web version brings them along, and the iPhone app loads them from there.
 - Our tiles for zoom 12 and 13 are 443 MB, so they have a repository of their own, `hiking-map`, with its own website. Without it, the map lacks contour
   lines in Italy, rocks outside of Switzerland, and some trails at zoom 13.
@@ -204,7 +206,11 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
   have already seen are kept. Extra map layers are off by default.
-- Lines of all hikes on the map are simplified to 4 m, read once, and drawn once.
+- Lines of all hikes on the map are simplified to 4 m, read once, and drawn once. Of the track that is being recorded, only the last 50 to 100 points
+  are drawn anew at every step.
+- Our own map only asks the services of the countries in view. At 12 places in five countries, that took 494 requests to 353, and the ones
+  without any answer from 156 to 15.
+- Names on the map appear at once. Fading them in would draw the whole map up to nine more times after a step.
 - On the phone, the interface is true black, without shadows, and the only animation is a window that grows after a swipe (0.2 seconds), the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
   more than 60 times a second, the map 30 times.
 - Every hike shows roughly how much battery the phone used. Since iOS 17, iPhones mostly tell apps only steps of 5 %.

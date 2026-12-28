@@ -21,8 +21,9 @@ import { attempt, Button, colors, CONTROL, groundColors, styles, WIDE } from './
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
-import { bounds, nearest, nearestLine, segments } from '../lib/geo';
+import { bounds, nearest, nearestLine, segments, splitTrack } from '../lib/geo';
 import { NAMES } from '../lib/hikingMap';
+import { nextServices } from '../lib/mapAreas';
 import { photoArea } from '../lib/photos';
 import { MANY_PINS, middleFor, nameSide, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
@@ -66,10 +67,11 @@ const routeLines = (days: Pt[][], routing = false) =>
       : days.map((points, i) => ({ color: i % 2 ? colors.routeAlternate : colors.route, points })),
   );
 
-function RouteLine({ id, data }: { id: string; data: GeoJSON.FeatureCollection }) {
+/** `goesOn`: it starts where another line ends, so its black edge must not reach over that one. */
+function RouteLine({ id, data, goesOn }: { id: string; data: GeoJSON.FeatureCollection; goesOn?: boolean }) {
   return (
     <GeoJSONSource id={id} data={data}>
-      <Layer id={`${id}-casing`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': '#000', 'line-width': 8 }} />
+      <Layer id={`${id}-casing`} type="line" layout={{ 'line-join': 'round', 'line-cap': goesOn ? 'butt' : 'round' }} paint={{ 'line-color': '#000', 'line-width': 8 }} />
       <Layer id={`${id}-line`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
     </GeoJSONSource>
   );
@@ -102,6 +104,9 @@ const START: { center: LngLat; zoom: number } = { center: [10.5, 47.6], zoom: 6 
 let lastView: { center: LngLat; zoom: number } | null = null;
 /** False until the map was moved on purpose. The map also reports its first, default view. */
 let positioned = false;
+
+/** Which services the map asked last, so that it starts with the right ones. */
+const SERVICES = 'mapServices';
 
 /** Brings back an unfinished plan after the app was closed or the page was reloaded by accident. */
 function useDraft(plan: MapState['plan']) {
@@ -215,6 +220,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const [icon, setIcon] = useState(iconSize(lastView?.zoom ?? 6));
   /** The country in the middle of the map, whose photos the satellite map shows. */
   const [photos, setPhotos] = useState(() => photoArea(lastView?.center ?? START.center));
+  /** The services of single countries that our own map asks. */
+  const [services, setServices] = useState(() => store.getSetting(SERVICES));
   /** What the map shows. Only known if there are too many places to draw all of them. */
   const [view, setView] = useState<Box | null>(null);
   /** Turn the map in the direction the phone points. */
@@ -236,7 +243,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     return past && { name: past.name, text: hikeText(past), parts: segments(s.hikePoints(shown.id)) };
   }, shownKey);
 
-  const trackLine = useMemo(() => walked(segments(track)), [track]);
+  // The phone cuts a line into tiles again whenever it changes. So the track is two lines: a long one that rarely changes, and its end.
+  const { done, end } = useMemo(() => splitTrack(track), [track]);
+  const hikeId = hike?.id;
+  // The points of a hike that is being recorded never change, there are only more of them.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const trackLine = useMemo(() => walked(segments(done)), [hikeId, done.length]);
+  const trackEnd = useMemo(() => walked(segments(end)), [end]);
   const shownLine = useMemo(
     () => (shown?.type === 'hike' ? walked : routeLines)(shownItem?.parts ?? []),
     [shownItem, shown?.type],
@@ -607,7 +620,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const map = (
     <MapView
       style={StyleSheet.absoluteFill}
-      mapStyle={mapStyle(basemap, dim, photos)}
+      mapStyle={mapStyle(basemap, dim, photos, services)}
       logo={false}
       preferredFramesPerSecond={30}
       // Always points north, and a tap turns the map back. The library draws it, so turning the map does not wake the app.
@@ -629,6 +642,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         lastView = { center, zoom };
         setIcon(iconSize(zoom));
         setPhotos(photoArea(center));
+        if (basemap === 'hiking') {
+          const next = nextServices(services, box, zoom);
+          if (next !== null && next !== services) {
+            setServices(next);
+            store.setSetting(SERVICES, next);
+          }
+        }
         if (places.length > MANY_PINS) setView(box);
         lookForArticles(box, zoom);
         lookForStops(box, zoom);
@@ -671,6 +691,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       </GeoJSONSource>
       {shownItem && <RouteLine id="shown" data={shownLine} />}
       {hike && <RouteLine id="track" data={trackLine} />}
+      {hike && <RouteLine id="track-end" data={trackEnd} goesOn={done.length > 1} />}
       {plan && <RouteLine id="plan" data={planLine} />}
       {wikipedia.on && (
         <GeoJSONSource id="articles" data={articleDots}>

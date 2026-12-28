@@ -183,6 +183,14 @@ export function segments(points: TrackPoint[]): TrackPoint[][] {
   return out;
 }
 
+/** So many points of a track are drawn as its end, at most twice as many. */
+const END = 50;
+/** The part of a track that stays the same for a while, and its end, which starts with the last point of that part. */
+export function splitTrack<T>(points: T[]): { done: T[]; end: T[] } {
+  const until = Math.max(0, Math.floor(points.length / END) - 1) * END;
+  return { done: points.slice(0, until), end: points.slice(Math.max(0, until - 1)) };
+}
+
 export interface Fix {
   lat: number;
   lng: number;

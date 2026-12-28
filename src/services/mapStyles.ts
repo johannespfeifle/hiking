@@ -1,5 +1,5 @@
 import type { BackgroundLayerSpecification, RasterLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
-import { hikingMap, namesFromHere } from '../lib/hikingMap';
+import { hikingMap, namesFromHere, NO_FADING, withServices } from '../lib/hikingMap';
 import { photoAreaOf, type PhotoArea } from '../lib/photos';
 import { mapFiles, mapTiles } from './mapFiles';
 
@@ -124,9 +124,10 @@ const world = (id: string, dim: boolean, zooms?: { maxzoom: number }): RasterLay
 /** At any zoom only one of the two sources is visible, so only that one is loaded. */
 function satelliteStyle(area: PhotoArea | null, dim: boolean): StyleSpecification {
   const source = { ...WORLD, type: 'raster', tileSize: 256 } as const;
-  if (!area) return { version: 8, sources: { base: { ...source, maxzoom: WORLD_ZOOM } }, layers: [background(dim), world('base', dim), namesFromHere] };
+  if (!area) return { version: 8, ...NO_FADING, sources: { base: { ...source, maxzoom: WORLD_ZOOM } }, layers: [background(dim), world('base', dim), namesFromHere] };
   return {
     version: 8,
+    ...NO_FADING,
     sources: {
       far: { ...source, maxzoom: SHARP_ZOOM },
       base: { ...COUNTRY[area], type: 'raster', tileSize: 256, minzoom: SHARP_ZOOM, maxzoom: 18 },
@@ -142,6 +143,7 @@ export function ownStyle(map: OwnStyle, dim: boolean, area: PhotoArea | null): S
   const { tiles, maxzoom, attribution, bounds }: Tiles = RASTER[map];
   return {
     version: 8,
+    ...NO_FADING,
     sources: { base: { type: 'raster', tiles, tileSize: 256, maxzoom, attribution, ...(bounds && { bounds }) } },
     layers: [background(dim), raster('base', dim), namesFromHere],
   };
@@ -149,11 +151,17 @@ export function ownStyle(map: OwnStyle, dim: boolean, area: PhotoArea | null): S
 
 const styles = new Map<string, StyleSpecification | string>();
 
-/** Always returns the same object for the same choice, so that the map is not loaded again. */
-export function mapStyle(basemap: Basemap, dim: boolean, area: PhotoArea | null): StyleSpecification | string {
+/**
+ * Always returns the same object for the same choice, so that the map is not loaded again. `services`: which services of single countries our
+ * own map asks, null for all of them, see `nextServices`.
+ */
+export function mapStyle(basemap: Basemap, dim: boolean, area: PhotoArea | null, services: string | null): StyleSpecification | string {
   if (basemap === 'street') return `https://tiles.openfreemap.org/styles/${dim ? 'dark' : 'liberty'}`;
-  const key = basemap === 'satellite' ? `${basemap}/${area}/${dim}` : `${basemap}/${dim}`;
-  if (!styles.has(key)) styles.set(key, ownStyle(basemap, dim, area));
+  const key = [basemap, dim, basemap === 'satellite' && area, basemap === 'hiking' && services].join('/');
+  if (!styles.has(key)) {
+    const style = ownStyle(basemap, dim, area);
+    styles.set(key, basemap === 'hiking' && services !== null ? withServices(style, services.split(' ')) : style);
+  }
   return styles.get(key)!;
 }
 

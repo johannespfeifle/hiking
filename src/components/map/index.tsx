@@ -1,4 +1,7 @@
-import { LogManager, Marker as NativeMarker, OfflineManager, RasterSource as NativeRasterSource, type MarkerProps, type RasterSourceProps } from '@maplibre/maplibre-react-native';
+import {
+  GeoJSONSource as NativeGeoJSONSource, LogManager, Map as NativeMap, Marker as NativeMarker, OfflineManager, RasterSource as NativeRasterSource,
+  type GeoJSONSourceProps, type MapProps, type MarkerProps, type RasterSourceProps,
+} from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
@@ -13,7 +16,23 @@ LogManager.onLog(({ message }) => {
   return true;
 });
 
-export { Camera, GeoJSONSource, Images, Layer, Map, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
+export { Camera, Images, Layer, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
+
+/**
+ * The library sends all lines and the style to the map as text, and writes that text anew whenever anything on the screen changes, such as at
+ * every GPS point. Here it is written once for each object.
+ */
+const written = new WeakMap<object, string>();
+function asText<T extends object>(value: T | string): string {
+  if (typeof value === 'string') return value;
+  const text = written.get(value) ?? JSON.stringify(value);
+  written.set(value, text);
+  return text;
+}
+export const GeoJSONSource = ({ data, ...props }: GeoJSONSourceProps) => <NativeGeoJSONSource {...props} data={asText(data)} />;
+export const Map = ({ mapStyle, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
+  <NativeMap {...props} mapStyle={asText(mapStyle)} />
+);
 
 /**
  * A symbol that can be tapped. The library passes every tap on it on to the map, where it would count a second time. On the iPhone, it also
