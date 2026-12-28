@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk
+# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|pins
 # look: opens all screens and takes pictures, one of each.
 # walk: records a walk, a rest and another walk while a different app is in front, and shows what was stored.
+# pins: taps saved places on the map, first with 3 of them, then with 200.
 set -uo pipefail
 app=$1
 test=${2:-walk}
@@ -272,6 +273,33 @@ if [ "$test" = look ]; then
   points 'At the end'
   [ "$(db 'SELECT count(*) FROM trackPoints')" -gt 0 ] || { echo '##[error]The hike has no point, although the position was known.'; failed=1; }
   [ "$(db "SELECT count(*) FROM routes WHERE name LIKE '2%\_%' ESCAPE '\'")" -gt 0 ] || { echo '##[error]The route has no name with a date.'; failed=1; }
+  errors 15m
+  alive
+  exit $?
+fi
+if [ "$test" = pins ]; then
+  # The map starts with the phone in the middle at zoom 13, where 1 % of the width is about 26 m and 1 % of the height about 57 m.
+  pin() { db "INSERT INTO places (id, listId, name, note, lat, lng, createdAt) SELECT 'pin$1', id, 'Pin $1', '', $2, $3, 0 FROM lists ORDER BY rowid LIMIT 1"; }
+  spots() {
+    point() { step "tapOn: { point: '$1' }"; picture "look-$2" 2500; }
+    start
+    picture "look-$1-0-before"
+    point '70%,50%' "$1-1-first"
+    point '30%,50%' "$1-2-next"
+    point '30%,50%' "$1-3-again"
+    point '50%,30%' "$1-4-third"
+    point '50%,25%' "$1-5-its-name"
+    tapAll
+  }
+  again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
+  few() { pin 0 46.6500 8.0569; pin 1 46.6500 8.0431; pin 2 46.6603 8.0500; }
+  # A grid around them, none closer than 50 points.
+  many() { for i in $(seq 0 199); do pin "more$i" "$((46593 + i % 20 * 6))e-3" "$((8023 + i / 20 * 6))e-3"; done; }
+  again few
+  spots few
+  again many
+  echo "Places: $(db 'SELECT count(*) FROM places')"
+  spots many
   errors 15m
   alive
   exit $?
