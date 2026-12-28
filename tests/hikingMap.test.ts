@@ -24,7 +24,7 @@ describe.each([['bright', hikingMap, 1], ['dimmed', hikingMap, 0.65], ['black', 
     for (const file of ['symbols', 'symbols@2x']) {
       const symbols = JSON.parse(readFileSync(`public/map/${file}.json`, 'utf8'));
       for (const l of style.layers) {
-        const image = l.type === 'symbol' ? l.layout?.['icon-image'] : l.type === 'fill' ? l.paint?.['fill-pattern'] : undefined;
+        const image = l.type === 'symbol' ? l.layout?.['icon-image'] : l.type === 'fill' ? l.paint?.['fill-pattern'] : l.type === 'background' ? l.paint?.['background-pattern'] : undefined;
         if (image) expect(symbols).toHaveProperty(image as string);
       }
     }
@@ -101,10 +101,13 @@ describe('the black map', () => {
   });
   test('has no colors', () => {
     const colors = JSON.stringify(black.layers).match(/#[0-9a-f]{3,8}|rgba?\([^)]*\)/g)!;
-    expect(colors.filter((c) => !/^#(..)\1\1$/.test(c))).toEqual([]);
+    expect(colors.filter((c) => !/^#(..)\1\1(..)?$/.test(c))).toEqual([]);
   });
-  test('loads neither heights nor rocks', () => {
-    expect(Object.keys(bright.sources).filter((s) => !(s in black.sources))).toEqual(['heights', 'swissRock']);
+  test('does not load rocks', () => {
+    expect(Object.keys(bright.sources).filter((s) => !(s in black.sources))).toEqual(['swissRock']);
+  });
+  test('only the ground and the light on the mountains are below the mesh', () => {
+    expect(ids.slice(0, 3)).toEqual(['ground', 'shadow', 'mesh']);
   });
   test('paths are the brightest lines', () => {
     const tone = (id: string) => (black.layers.find((l) => l.id === id)!.paint as Record<string, string>)['line-color'];

@@ -8,6 +8,8 @@ const { chromium } = require('playwright');
 const COLORS = {
   forestEdge: '#7fb35c', building: '#0c0c0c', rock: '#6f757c', waterEdge: '#0a84c4', rail: '#cc1c1c', text: '#141414', halo: '#ffffff',
 };
+/** Every third row and column of the mesh above the mountains of the black map is black. It is as fine as each screen allows: 3 pixels per point on an iPhone. */
+const MESH = { size: 24, every: 3, ratio: { 1: 1, 2: 3 } };
 /** The black map needs only these, each in one tone. They are in the same picture, as "peak-black" and so on. */
 const ON_BLACK = { peak: '#eeeeee', hut: '#eeeeee', station: '#eeeeee', box: '#8a8a8a' };
 const target = path.join(__dirname, '../../public/map');
@@ -51,7 +53,7 @@ function mapIcons(c) {
 }
 
 /** Runs in the browser: all symbols next to each other, for screens with `scale` pixels per point. */
-function pack([icons, colors, onBlack, scale]) {
+function pack([icons, colors, onBlack, scale, mesh]) {
   const drawn = new Function(`${icons}; return mapIcons`)();
   const images = drawn(colors);
   for (const [name, tone] of Object.entries(onBlack)) {
@@ -59,7 +61,8 @@ function pack([icons, colors, onBlack, scale]) {
   }
   const width = Object.values(images).reduce((sum, i) => sum + i.width + 4, 0);
   const sheet = document.createElement('canvas');
-  sheet.width = (width * scale) / 2;
+  const end = Math.ceil((width * scale) / 2);
+  sheet.width = end + mesh.size;
   sheet.height = ((Math.max(...Object.values(images).map((i) => i.height)) + 2) * scale) / 2;
   const g = sheet.getContext('2d');
   g.imageSmoothingQuality = 'high';
@@ -79,6 +82,9 @@ function pack([icons, colors, onBlack, scale]) {
     }
     x += image.width + 4;
   }
+  g.fillStyle = '#000';
+  for (let i = mesh.every - 1; i < mesh.size; i += mesh.every) { g.fillRect(end + i, 0, 1, mesh.size); g.fillRect(end, i, mesh.size, 1); }
+  places.mesh = { x: end, y: 0, width: mesh.size, height: mesh.size, pixelRatio: mesh.ratio[scale] };
   return [sheet.toDataURL('image/png').split(',')[1], places];
 }
 
@@ -86,7 +92,7 @@ function pack([icons, colors, onBlack, scale]) {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   for (const scale of [1, 2]) {
-    const [picture, places] = await page.evaluate(pack, [mapIcons.toString(), COLORS, ON_BLACK, scale]);
+    const [picture, places] = await page.evaluate(pack, [mapIcons.toString(), COLORS, ON_BLACK, scale, MESH]);
     const file = path.join(target, `symbols${scale === 2 ? '@2x' : ''}`);
     fs.writeFileSync(`${file}.png`, Buffer.from(picture, 'base64'));
     fs.writeFileSync(`${file}.json`, JSON.stringify(places));

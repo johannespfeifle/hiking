@@ -90,7 +90,7 @@ export const BASEMAPS: Record<Basemap, Pick<Tiles, 'name' | 'about' | 'offline' 
   },
   black: {
     name: 'Black map',
-    about: 'The hiking map in white and grey on black, without shading. It gives the least light, which saves battery, but is harder to read in the sun',
+    about: 'The hiking map in white and grey on black, with mountains in fine pixels. It gives the least light, which saves battery, but is harder to read in the sun',
     offline: true,
   },
   ...RASTER,
