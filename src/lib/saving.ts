@@ -1,3 +1,4 @@
+import type { PowerEntry } from './batteryLog';
 import { distance, type Fix } from './geo';
 
 /** When a recording can do with less GPS. */
@@ -7,6 +8,25 @@ const LOW_BATTERY = 0.2;
 /** A little more charge is needed to leave the saver again, so that it does not switch back and forth. */
 export const needsSaver = (saving: boolean, level: number | null, lowPowerMode: boolean) =>
   lowPowerMode || (level !== null && level <= (saving ? LOW_BATTERY + 0.05 : LOW_BATTERY));
+
+/** What a hike may take of the battery in an hour, whatever else the phone does meanwhile: half of it in 8 hours. */
+export const GOAL = 0.5 / 8;
+
+/**
+ * True while the battery has fallen faster than that. It counts from the first moment at which the level changed, because the phone only
+ * tells steps of 5 %, so the level at the start can be wrong by almost a step. Charging starts it anew.
+ */
+export function isTooFast(log: PowerEntry[], now: number): boolean {
+  let from: { t: number; level: number } | null = null;
+  let level: number | null = null;
+  for (const e of log) {
+    if (e.level === null) continue;
+    if (e.charging || (level !== null && e.level > level)) from = null;
+    else if (level !== null && e.level < level) from ??= { t: e.t, level: e.level };
+    level = e.level;
+  }
+  return from !== null && level !== null && from.level - level > (GOAL * (now - from.t)) / 3600000;
+}
 
 /** No new point for this long means that the person rests. */
 const REST_AFTER = 3 * 60_000;

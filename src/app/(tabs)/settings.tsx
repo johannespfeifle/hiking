@@ -80,8 +80,8 @@ export default function Settings() {
           {Platform.OS === 'ios' && (
             <>
               <Toggle
-                label="Saver when the battery is low"
-                detail="Switches to Saver at 20 % and in Low Power Mode."
+                label="Save battery by itself"
+                detail="Switches to Saver at 20 % and in Low Power Mode. Also while the phone is locked, if a hike of 8 hours would need more than half of the battery."
                 value={autoSaver}
                 onChange={setOnOff('autoSaver')}
               />

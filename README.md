@@ -196,6 +196,8 @@ the second device shows a code too, and the first scans it.
 
 ## Battery
 
+**The goal: a hike of 8 hours needs at most half of the battery**, which is 6.25 % per hour for the whole phone.
+
 The largest consumers on a hike are the mobile radio in poor reception, the screen, and the GPS receiver. So:
 
 - One GPS request for everything. Watching the route happens when iOS hands over points anyway, so it wakes nothing extra.
@@ -203,6 +205,10 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - **Rests:** when no new point has come for a few minutes, the app only asks for a position to 100 m, for which iOS can leave
   GPS off. After at most 100 m of walking it asks for exact points again. This can be turned off in Settings (iPhone).
 - Three GPS modes. At 20 % battery and in Low Power Mode the app switches to Saver by itself, and back after charging (iPhone).
+- **It keeps to the goal by itself** (iPhone): while the battery has fallen faster than that, the phone uses Saver as long as it is locked. The
+  track is rougher then, and a wrong turn is only noticed about 150 m off the route instead of 50. Opening the app brings exact positions at once. It takes two steps of 5 % until the
+  app knows how fast the battery falls, so about the first hour. "Save battery by itself" in Settings turns this and the rule above off.
+- The numbers of a recording show the use per hour as soon as it is known.
 - During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
   have already seen are kept. Extra map layers are off by default.

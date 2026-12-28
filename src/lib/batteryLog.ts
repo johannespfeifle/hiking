@@ -1,4 +1,5 @@
 import { formatDate, formatDuration, formatTime } from './format';
+import { GOAL } from './saving';
 
 /** What the phone does from `t` on during a recording. It holds no positions. */
 export interface PowerEntry {
@@ -71,6 +72,7 @@ export function batteryText(name: string, about: string, log: PowerEntry[]): str
     rate
       ? `Use: ${rate.perHour.toFixed(1)} % per hour, measured from ${formatTime(rate.from)} to ${formatTime(rate.to)}`
       : 'Use per hour: unknown, because the battery was charged or fell by less than two steps',
+    `Goal: at most ${(GOAL * 100).toFixed(1)} % per hour, which is half of the battery in 8 hours`,
     '',
     'Screen',
     ...times(log, 'screen').map(([key, ms]) => `  ${SCREEN[key]}: ${formatDuration(ms)}`),

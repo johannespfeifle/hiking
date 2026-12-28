@@ -13,7 +13,7 @@ import type { Hike, TrackPoint } from '../lib/types';
 import { setMap, showRecording } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
 import { allowNotifications, canNotify } from '../services/notify';
-import { finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
+import { batteryUse, finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { PULL } from '../services/useSheet';
 import { useVisible } from '../services/useVisible';
 import { useSwipe, WindowTitle } from './Menu';
@@ -252,6 +252,8 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
   const { title, more, guide } = useRecording(props);
   const { hike, points } = props;
   const alerts = useAlerts(guide !== null);
+  // It changes rarely, and every new point draws this again anyway.
+  const { perHour, saver } = batteryUse(hike.id);
 
   return (
     <ScrollView
@@ -268,10 +270,16 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
           </View>
         )}
         {guide && <Stats items={guide.items} />}
-        <Stats items={more} />
+        <Stats items={perHour === null ? more : [...more, ['Battery', `${perHour.toFixed(0)} % per hour`]]} />
       </View>
       <View style={{ gap: 12 }}>
         {guide && !alerts && <AlertsOff />}
+        {saver && (
+          <Text style={styles.small}>
+            The battery falls faster than half in 8 hours. So while the phone is locked, the track is rougher
+            {guide ? ', and a wrong turn is only noticed after about 150 m' : ''}. The screen uses the most.
+          </Text>
+        )}
         <Text style={styles.small}>
           {guide && alerts ? 'You can lock your phone. It alerts you if you leave the route.' : 'You can lock your phone. Recording continues.'}
           {' '}Airplane mode saves the most battery. GPS still works, but calls to you do not arrive.

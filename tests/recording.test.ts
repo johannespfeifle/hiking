@@ -6,7 +6,7 @@ const phone = vi.hoisted(() => {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
   return {
-    answers: [] as Answer[], asked: 0, app, level: 0.8, moved: null as ((points: unknown) => Promise<void>) | null,
+    answers: [] as Answer[], asked: 0, app, level: 0.8, exactness: 0, moved: null as ((points: unknown) => Promise<void>) | null,
     /** Locks the phone, or opens the app again. */
     goes: (state: string) => {
       app.currentState = state;
@@ -29,7 +29,7 @@ vi.mock('expo-location', () => ({
   hasServicesEnabledAsync: async () => true,
   requestForegroundPermissionsAsync: async () => ({ granted: true }),
   // Someone who stands still gets no updates, because those only come after some metres.
-  startLocationUpdatesAsync: async () => {},
+  startLocationUpdatesAsync: async (_: string, options: { accuracy: number }) => void (phone.exactness = options.accuracy),
   hasStartedLocationUpdatesAsync: async () => true,
   stopLocationUpdatesAsync: async () => {},
   getCurrentPositionAsync: () => {
@@ -109,11 +109,11 @@ test('a hike that ends before the first position is asked for nothing more', asy
 
 /** Walks for a while: every minute some new points arrive, each 10 m further. */
 let walked = 0;
-async function walk(minutes: number) {
+async function walk(minutes: number, accuracy = 5) {
   for (let i = 0; i < minutes; i++) {
     await vi.advanceTimersByTimeAsync(60_000);
     const locations = [3, 2, 1, 0].map((n) => ({
-      timestamp: Date.now() - n * 15_000, coords: { latitude: 47 + ++walked * 0.0001, longitude: 9, accuracy: 5, altitude: 500 },
+      timestamp: Date.now() - n * 15_000, coords: { latitude: 47 + ++walked * 0.0001, longitude: 9, accuracy, altitude: 500 },
     }));
     await phone.moved!({ data: { locations }, error: null });
   }
@@ -157,4 +157,55 @@ test('the battery log notes rests and pauses, and goes with its hike', async () 
   expect(store.powerLog(id).map((e) => [e.event, e.gps])).toEqual([['start', 'normal'], ['', 'rest'], ['pause', 'off'], ['resume', 'normal'], ['end', 'normal']]);
   store.deleteHike(id);
   expect(store.powerLog(id)).toEqual([]);
+});
+
+test('when the battery falls too fast, GPS is only exact while the app is open', async () => {
+  phone.level = 0.95;
+  await stand(2, { after: 1000, accuracy: 5 });
+  const { id } = store.activeHike()!;
+  phone.goes('background');
+  await walk(2);
+  phone.level = 0.9;
+  await walk(20);
+  expect(phone.exactness).toBe(4);
+  phone.level = 0.85;
+  await walk(2);
+  expect(phone.exactness).toBe(3);
+
+  // Points from the time of the saver may be rough, also if they are only handed over when the app is open.
+  await vi.advanceTimersByTimeAsync(10_000);
+  phone.goes('active');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.exactness).toBe(4);
+  const count = () => store.hikePoints(id).length;
+  let before = count();
+  const rough = (ago: number) => ({ timestamp: Date.now() - ago, coords: { latitude: 47 + ++walked * 0.0001, longitude: 9, accuracy: 90, altitude: 500 } });
+  await vi.advanceTimersByTimeAsync(20_000);
+  await phone.moved!({ data: { locations: [rough(25_000), rough(0)] }, error: null });
+  expect(count() - before).toBe(1);
+
+  phone.goes('background');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.exactness).toBe(3);
+  before = count();
+  await walk(5, 90);
+  expect(count() - before).toBe(20);
+  // It has fallen back to what is planned: 5 % in 48 minutes.
+  await walk(25);
+  expect(phone.exactness).toBe(4);
+  expect(store.powerLog(id).map((e) => e.gps).filter((g, i, all) => g !== all[i - 1])).toEqual(['normal', 'saver', 'normal', 'saver', 'normal']);
+});
+
+test('the battery can also be left alone', async () => {
+  store.setSetting('autoSaver', 'off');
+  phone.level = 0.95;
+  await stand(2, { after: 1000, accuracy: 5 });
+  phone.goes('background');
+  for (const level of [0.9, 0.85, 0.8]) {
+    phone.level = level;
+    await walk(5);
+  }
+  expect(phone.exactness).toBe(4);
+  phone.goes('active');
+  store.setSetting('autoSaver', 'on');
 });

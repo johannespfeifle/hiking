@@ -5,9 +5,10 @@ import { AppState, Platform } from 'react-native';
 import { store } from '../data';
 import { acceptFix, startTime, type Fix } from '../lib/geo';
 import { unnamed } from '../lib/routeNames';
-import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
+import { drain } from '../lib/batteryLog';
+import { isOnTime, isTooFast, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
 import { startSession, stopSession } from './backgroundSession';
-import { countWake, logPower } from './batteryLog';
+import { countWake, logPower, powerLog } from './batteryLog';
 import { GPS_MODES, toGpsMode, type GpsMode } from './gpsModes';
 import { followFixes, getNavigation, setNavigation } from './navigation';
 import { toSeaLevel } from './seaLevel';
@@ -19,11 +20,15 @@ const CAN_ADAPT = Platform.OS === 'ios';
 
 /** The battery is low, or the phone is in Low Power Mode. */
 let saving = false;
+/** The battery falls faster than it should on a hike. Then the phone looks less closely while it is locked. */
+let tooFast = false;
 /** While the person rests, the phone only looks for its rough position. */
 let rest: Rest | null = null;
 let restTimer: ReturnType<typeof setTimeout> | undefined;
 /** What was asked for last. Unknown after iOS restarted the app, since it goes on with what it had. */
-let asked: string | null = null;
+let asked: { request: string; mode: GpsMode } | null = null;
+/** Points from before the saver ended are handed over later. They may still be rough. */
+let saverEnd = 0;
 
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
   if (error) {
@@ -42,12 +47,19 @@ const log = (event?: string) =>
   logPower(!isRecording() ? 'off' : rest ? 'rest' : gpsMode(), event).catch((e) => console.warn('Battery log:', e));
 
 // Between the two, the app is only covered for a moment, for example by a message.
-AppState.addEventListener('change', (state) => {
-  if (state !== 'inactive') void log();
+AppState.addEventListener('change', async (state) => {
+  if (state === 'inactive') return;
+  if (tooFast && isRecording()) await requestUpdates().catch((e) => console.warn('Could not adapt the GPS:', e));
+  await log();
 });
 
 const isRecording = () => store.activeHike()?.status === 'recording';
-const gpsMode = (): GpsMode => (saving ? 'saver' : toGpsMode(store.getSetting('gps')));
+/** Whoever looks at the map wants to know exactly where they are. The screen needs far more than GPS then. */
+const gpsMode = (): GpsMode =>
+  saving || (tooFast && AppState.currentState === 'background') ? 'saver' : toGpsMode(store.getSetting('gps'));
+
+/** How much the battery loses in an hour, or null if that is not known yet. `saver`: GPS is only exact while the app is open. */
+export const batteryUse = (hikeId: string) => ({ perHour: drain(powerLog(hikeId))?.perHour ?? null, saver: tooFast });
 
 async function toFixes(locations: Location.LocationObject[], single = false): Promise<Fix[]> {
   const heights = await toSeaLevel(locations.map((l) => l.coords), single);
@@ -65,7 +77,8 @@ function save(fixes: Fix[]) {
   // A rough position during a rest does not mean that the route was left.
   const { since } = rest ?? { since: Infinity };
   if (isRecording()) followFixes(fixes.filter((f) => f.t <= since));
-  store.addFixes(fixes, (fix, start, previous) => acceptFix(fix, start, previous, maxAccuracy));
+  const limit = (f: Fix) => (f.t < saverEnd ? GPS_MODES.saver.maxAccuracy : maxAccuracy);
+  store.addFixes(fixes, (fix, start, previous) => acceptFix(fix, start, previous, limit(fix)));
 }
 
 /** Asks for as little GPS as is needed right now. Runs when points arrive, so it wakes nothing extra. */
@@ -79,11 +92,13 @@ async function adapt(fixes: Fix[]) {
 
 async function checkBattery() {
   if (!CAN_ADAPT || store.getSetting('autoSaver') === 'off') {
-    saving = false;
+    saving = tooFast = false;
     return;
   }
   const lowPowerMode = await Battery.isLowPowerModeEnabledAsync().catch(() => false);
   saving = needsSaver(saving, await batteryLevel(), lowPowerMode);
+  const hike = store.activeHike();
+  tooFast = !!hike && isTooFast(powerLog(hike.id), Date.now());
 }
 
 /** While the person moves, points keep coming and start this again each time. */
@@ -157,7 +172,8 @@ const batchTime = () => (getNavigation() ? 60_000 : GPS_MODES[gpsMode()].batch);
 
 /** Does nothing if the phone already does what is needed. */
 async function requestUpdates() {
-  const mode = GPS_MODES[gpsMode()];
+  const name = gpsMode();
+  const mode = GPS_MODES[name];
   const options: Location.LocationTaskOptions = {
     // During a rest, 100 m are enough. For that iOS mostly needs no GPS, but it still notices when the person walks on.
     ...(rest
@@ -174,10 +190,11 @@ async function requestUpdates() {
     },
   };
   const request = JSON.stringify(options);
-  if (request === asked) return;
+  if (request === asked?.request) return;
   await startSession();
   await Location.startLocationUpdatesAsync(TASK, options);
-  asked = request;
+  if (asked?.mode === 'saver' && name !== 'saver') saverEnd = Date.now();
+  asked = { request, mode: name };
 }
 
 /** Applies a changed GPS mode or a new route to the running recording. */

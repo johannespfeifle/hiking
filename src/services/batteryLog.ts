@@ -5,10 +5,15 @@ import { isNews, type PowerEntry } from '../lib/batteryLog';
 import { getMap } from './mapState';
 import { OVERLAYS, overlaySetting, toBasemap, type Overlay } from './mapStyles';
 
-/** What was written last, and for which hike. */
-let last: { hikeId: string; entry: PowerEntry } | null = null;
+/** The log of the hike that is being recorded, so that it is read only once. */
+let known: { hikeId: string; log: PowerEntry[] } | null = null;
 let wakes = 0;
 let fixes = 0;
+
+export function powerLog(hikeId: string): PowerEntry[] {
+  if (known?.hikeId !== hikeId) known = { hikeId, log: store.powerLog(hikeId) };
+  return known.log;
+}
 
 export function countWake(positions: number) {
   wakes++;
@@ -30,9 +35,11 @@ export async function logPower(gps: PowerEntry['gps'], event = '') {
   const level = power && power.batteryLevel >= 0 ? Math.round(power.batteryLevel * 100) / 100 : null;
   const charging = power?.batteryState === Battery.BatteryState.CHARGING || power?.batteryState === Battery.BatteryState.FULL;
   const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes };
-  if (last?.hikeId === hikeId && !isNews(last.entry, entry)) return;
+  const log = powerLog(hikeId);
+  const last = log.at(-1);
+  if (last && !isNews(last, entry)) return;
   store.addPower(hikeId, entry);
-  last = { hikeId, entry };
+  known = { hikeId, log: [...log, entry] };
   wakes = 0;
   fixes = 0;
 }
