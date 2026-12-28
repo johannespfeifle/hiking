@@ -222,6 +222,7 @@ if [ "$test" = look ]; then
   picture look-16-hikes-tall 2000
   swipe DOWN
   picture look-16-hikes-low 2000
+  tap Planned # Only a route has a map to save.
   step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }" # Opens the page and moves the map.
   picture look-16-opened 5000
   swipe UP
