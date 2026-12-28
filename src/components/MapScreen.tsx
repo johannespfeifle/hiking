@@ -17,7 +17,7 @@ import { RecordBanner, RecordScreen } from './RecordPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
-import { attempt, Button, colors, CONTROL, groundColors, styles, WIDE } from './ui';
+import { attempt, Button, colors, CONTROL, groundColors, STRONG, styles, WIDE } from './ui';
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
@@ -32,7 +32,7 @@ import { groundParts, wayLengths } from '../lib/ways';
 import { getMap, setMap, showRecording, useMapState, type MapState } from '../services/mapState';
 import { askForPosition, watchPosition, type Position } from '../services/position';
 import { getNavigation } from '../services/navigation';
-import { isDim, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
+import { isDim, isDrawn, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
 import { canRecord, startHike } from '../services/recording';
 import { isSure, type Hit } from '../lib/search';
 import { ENOUGH, useSearch } from '../services/useSearch';
@@ -616,6 +616,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
    * phone everything stays on top there. The phone closes the app if a layer loses its `beforeId`, so the layers get a new `key` instead.
    */
   const below = WEB || basemap !== 'street' ? NAMES : undefined;
+  /** Black windows need an edge there. */
+  const edge = basemap === 'black' && local.edge;
   const position = <PositionButton active={follow} found={!!me} turning={turning} onPress={locate} />;
   const map = (
     <MapView
@@ -642,7 +644,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         lastView = { center, zoom };
         setIcon(iconSize(zoom));
         setPhotos(photoArea(center));
-        if (basemap === 'hiking') {
+        if (isDrawn(basemap)) {
           const next = nextServices(services, box, zoom);
           if (next !== null && next !== services) {
             setServices(next);
@@ -749,7 +751,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           anchor={side}
           offset={[side.endsWith('left') ? -20 : side.endsWith('right') ? 20 : 0, side.startsWith('top') ? 20 : -20]}
         >
-          <View style={[styles.card, local.name]}>
+          <View style={[styles.card, edge, local.name]}>
             <Text style={styles.strong} numberOfLines={2}>{place.name}</Text>
             {!!place.rough && <Text style={styles.small}>Only roughly here</Text>}
           </View>
@@ -758,7 +760,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       {nights.map((at, i) => (
         <Marker key={`night-${i}`} id={`night-${i}`} lngLat={at} onPress={() => tapPlan(at)}>
           <View accessibilityLabel={`End of day ${i + 1}`} style={local.night}>
-            <Text style={[styles.text, { fontWeight: '700', color: '#000' }]}>{i + 1}</Text>
+            <Text style={[styles.text, { fontWeight: STRONG, color: '#000' }]}>{i + 1}</Text>
           </View>
         </Marker>
       ))}
@@ -866,7 +868,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             upper.current = e.nativeEvent.layout.height;
           }}
         >
-          {hint && !details && !numbers && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
+          {hint && !details && !numbers && <Text style={[styles.small, styles.card, edge, local.hint]}>{hint}</Text>}
           {WEB && !wide && !!openWindow && !keyboard && <TallButton tall={tall} onTall={makeTall} />}
           <Sheet
             swipes={!!openWindow && !keyboard}
@@ -882,6 +884,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             }}
             style={[
               styles.card,
+              edge,
               { width: wide ? sidebar : '100%' },
               joined && local.window,
               // The phone counts a minHeight in percent from the space with the menu, and pushes the window under the clock.
@@ -923,7 +926,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             setRoom(lower.current);
           }}
         >
-          <View pointerEvents={away ? 'none' : 'auto'} style={[styles.card, { width: wide ? sidebar : '100%' }, joined && local.menu, away && local.away]}>
+          <View pointerEvents={away ? 'none' : 'auto'} style={[styles.card, edge, { width: wide ? sidebar : '100%' }, joined && local.menu, away && local.away]}>
           {/* Stays there as long as the hike lasts. Only while something is typed on a page, there is no room for it. */}
           {hike && !away && <RecordBanner hike={hike} points={track} open={onlyNumbers} onPress={pressRecord} />}
           <View role="navigation" style={local.bar}>
@@ -977,8 +980,9 @@ const local = StyleSheet.create({
   over: { position: 'absolute', left: 12, right: 12, alignItems: 'flex-start' },
   upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
   lower: { width: '100%' },
+  edge: { borderWidth: 1, borderColor: colors.line },
   /** The window and the menu are one card. Each cuts off its shadow where the other begins. */
-  window: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, ...(WEB && ({ clipPath: 'inset(-20px -20px 0 -20px)' } as object)) },
+  window: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, borderBottomWidth: 0, ...(WEB && ({ clipPath: 'inset(-20px -20px 0 -20px)' } as object)) },
   menu: {
     borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
     ...(WEB && ({ clipPath: 'inset(0 -20px -20px -20px)' } as object)),

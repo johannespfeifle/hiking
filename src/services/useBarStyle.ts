@@ -8,6 +8,6 @@ export function useBarStyle(): 'light' | 'dark' {
   const { mapWhileRecording } = useMapState();
   const numbers = useStore((s) => canRecord && !!s.activeHike()) && !mapWhileRecording;
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
-  const satellite = toBasemap(useStore((s) => s.getSetting('basemap'))) === 'satellite';
-  return numbers || dim || satellite ? 'light' : 'dark';
+  const basemap = toBasemap(useStore((s) => s.getSetting('basemap')));
+  return numbers || dim || basemap === 'satellite' || basemap === 'black' ? 'light' : 'dark';
 }

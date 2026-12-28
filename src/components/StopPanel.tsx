@@ -7,7 +7,7 @@ import { WindowTitle } from './Menu';
 import { SheetScroll } from './Sheet';
 import { STOP_ICONS } from './stopIcons';
 import { Text } from './Text';
-import { attempt, Button, styles } from './ui';
+import { attempt, Button, STRONG, styles } from './ui';
 
 /** With the weekday where the day changes. */
 function times(departures: Departure[]): string[] {
@@ -37,7 +37,7 @@ function Line({ line, open, onPress }: { line: StopLine; open: boolean; onPress:
     >
       <View style={{ minWidth: 46, height: 24, borderRadius: 7, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: stopColors[line.kind] }}>
         {line.name ? (
-          <Text style={[styles.small, { color: '#fff', fontWeight: '700' }]}>{line.name}</Text>
+          <Text style={[styles.small, { color: '#fff', fontWeight: STRONG }]}>{line.name}</Text>
         ) : (
           <Image source={STOP_ICONS[line.kind]} style={{ width: 24, height: 24 }} />
         )}

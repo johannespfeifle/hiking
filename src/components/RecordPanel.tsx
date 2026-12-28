@@ -17,7 +17,7 @@ import { batteryUse, finishHike, pauseHike, resumeHike, updateGps } from '../ser
 import { PULL } from '../services/useSheet';
 import { useVisible } from '../services/useVisible';
 import { useSwipe, WindowTitle } from './Menu';
-import { attempt, Button, colors, Stats, styles } from './ui';
+import { attempt, Button, colors, Stats, STRONG, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
 
@@ -298,5 +298,5 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
 const local = StyleSheet.create({
   red: { color: colors.record, textAlign: 'center' },
   /** The person left the route. Not red like the rest, so that it stands out. */
-  warning: { color: colors.text, fontWeight: '700', borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 6, marginTop: 2 },
+  warning: { color: colors.text, fontWeight: STRONG, borderWidth: 2, borderColor: colors.text, borderRadius: 10, padding: 6, marginTop: 2 },
 });

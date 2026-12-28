@@ -8,6 +8,8 @@ const { chromium } = require('playwright');
 const COLORS = {
   forestEdge: '#7fb35c', building: '#0c0c0c', rock: '#6f757c', waterEdge: '#0a84c4', rail: '#cc1c1c', text: '#141414', halo: '#ffffff',
 };
+/** The black map needs only these, each in one tone. They are in the same picture, as "peak-black" and so on. */
+const ON_BLACK = { peak: '#eeeeee', hut: '#eeeeee', station: '#eeeeee', box: '#8a8a8a' };
 const target = path.join(__dirname, '../../public/map');
 
 /** Runs in the browser. Pictures are twice as large as they are shown. */
@@ -49,8 +51,12 @@ function mapIcons(c) {
 }
 
 /** Runs in the browser: all symbols next to each other, for screens with `scale` pixels per point. */
-function pack([icons, colors, scale]) {
-  const images = new Function(`${icons}; return mapIcons`)()(colors);
+function pack([icons, colors, onBlack, scale]) {
+  const drawn = new Function(`${icons}; return mapIcons`)();
+  const images = drawn(colors);
+  for (const [name, tone] of Object.entries(onBlack)) {
+    images[`${name}-black`] = drawn({ ...Object.fromEntries(Object.keys(colors).map((key) => [key, tone])), halo: '#000000' })[name];
+  }
   const width = Object.values(images).reduce((sum, i) => sum + i.width + 4, 0);
   const sheet = document.createElement('canvas');
   sheet.width = (width * scale) / 2;
@@ -68,7 +74,7 @@ function pack([icons, colors, scale]) {
     g.drawImage(one, at.x, 0, at.width, at.height);
     places[name] = { ...at, pixelRatio: scale };
     // The frame of road numbers grows with its text, but its line stays thin.
-    if (name === 'box') {
+    if (name.startsWith('box')) {
       Object.assign(places[name], { stretchX: [[4 * scale, 12 * scale]], stretchY: [[4 * scale, 12 * scale]], content: [2, 2, 14, 14].map((v) => v * scale) });
     }
     x += image.width + 4;
@@ -80,7 +86,7 @@ function pack([icons, colors, scale]) {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   for (const scale of [1, 2]) {
-    const [picture, places] = await page.evaluate(pack, [mapIcons.toString(), COLORS, scale]);
+    const [picture, places] = await page.evaluate(pack, [mapIcons.toString(), COLORS, ON_BLACK, scale]);
     const file = path.join(target, `symbols${scale === 2 ? '@2x' : ''}`);
     fs.writeFileSync(`${file}.png`, Buffer.from(picture, 'base64'));
     fs.writeFileSync(`${file}.json`, JSON.stringify(places));

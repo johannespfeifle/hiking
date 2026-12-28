@@ -131,6 +131,9 @@ shown and below zoom 6 no roads, because the data only has loose pieces of them 
 Everything else is OpenStreetMap from [OpenFreeMap](https://openfreemap.org), the shading comes from Terrain Tiles. OpenFreeMap leaves most
 houses and trails out below zoom 14, so at zoom 13 they come from swisstopo, basemap.de and, for trails in the rest of the Alps and in Italy, our tiles.
 
+- **"Black map"** is the same map in white and grey on black, for a screen that gives little light: `src/lib/blackMap.ts` makes it from the layers of the
+  hiking map, so a new layer there needs a line in `LINES` or `LEFT_OUT`. Lines differ by tone and width, paths are white. It has no shading, rocks, parks and small
+  symbols, and does not load the heights.
 - The map only asks the services that have something near what it shows (`src/lib/mapAreas.ts`), and chooses again when another country comes into
   view. An empty answer is an error, which the phone does not keep, so it would ask again each time.
 - `public/map` holds letters and symbols. The web version brings them along, and the iPhone app loads them from there.

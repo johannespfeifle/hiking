@@ -1,4 +1,5 @@
 import type { BackgroundLayerSpecification, RasterLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+import { blackMap } from '../lib/blackMap';
 import { hikingMap, namesFromHere, NO_FADING, withServices } from '../lib/hikingMap';
 import { photoAreaOf, type PhotoArea } from '../lib/photos';
 import { mapFiles, mapTiles } from './mapFiles';
@@ -77,12 +78,19 @@ const SHARP_ZOOM = 10;
 
 type RasterMap = keyof typeof RASTER | 'satellite';
 /** Maps with a style of ours. The others belong to a service and cannot be saved. */
-export type OwnStyle = RasterMap | 'hiking';
+export type OwnStyle = RasterMap | 'hiking' | 'black';
 export type Basemap = OwnStyle | 'street';
+/** Drawn on the device, from the services of several countries. */
+export const isDrawn = (map: Basemap) => map === 'hiking' || map === 'black';
 export const BASEMAPS: Record<Basemap, Pick<Tiles, 'name' | 'about' | 'offline' | 'bounds'>> = {
   hiking: {
     name: 'Hiking map',
     about: 'Our own map, drawn like the Swiss national map. Contour lines in Switzerland, Germany, Austria, France and Italy',
+    offline: true,
+  },
+  black: {
+    name: 'Black map',
+    about: 'The hiking map in white and grey on black, without shading. It gives the least light, which saves battery, but is harder to read in the sun',
     offline: true,
   },
   ...RASTER,
@@ -93,7 +101,7 @@ export const BASEMAPS: Record<Basemap, Pick<Tiles, 'name' | 'about' | 'offline' 
 };
 /** Maps that may be saved on the phone and cover all of these points. */
 export const mapsToSave = (points: { lat: number; lng: number }[]): OwnStyle[] => [
-  'hiking',
+  'hiking', 'black',
   ...(Object.keys(RASTER) as (keyof typeof RASTER)[]).filter((key) => {
     const { offline, bounds: b }: Tiles = RASTER[key];
     return offline && (!b || points.every((p) => p.lng >= b[0] && p.lat >= b[1] && p.lng <= b[2] && p.lat <= b[3]));
@@ -139,6 +147,7 @@ function satelliteStyle(area: PhotoArea | null, dim: boolean): StyleSpecificatio
 /** `area`: whose photos to show, if the map is made of photos. */
 export function ownStyle(map: OwnStyle, dim: boolean, area: PhotoArea | null): StyleSpecification {
   if (map === 'hiking') return hikingMap(mapFiles, mapTiles, dim ? BRIGHTNESS : 1);
+  if (map === 'black') return blackMap(mapFiles, mapTiles, dim ? BRIGHTNESS : 1);
   if (map === 'satellite') return satelliteStyle(area, dim);
   const { tiles, maxzoom, attribution, bounds }: Tiles = RASTER[map];
   return {
@@ -157,10 +166,12 @@ const styles = new Map<string, StyleSpecification | string>();
  */
 export function mapStyle(basemap: Basemap, dim: boolean, area: PhotoArea | null, services: string | null): StyleSpecification | string {
   if (basemap === 'street') return `https://tiles.openfreemap.org/styles/${dim ? 'dark' : 'liberty'}`;
-  const key = [basemap, dim, basemap === 'satellite' && area, basemap === 'hiking' && services].join('/');
+  // The black map shows no rocks, so it does not have to load again because of them.
+  const asked = isDrawn(basemap) && services !== null ? services.split(' ').filter((s) => basemap === 'hiking' || s !== 'swissRock') : null;
+  const key = JSON.stringify([basemap, dim, basemap === 'satellite' && area, asked]);
   if (!styles.has(key)) {
     const style = ownStyle(basemap, dim, area);
-    styles.set(key, basemap === 'hiking' && services !== null ? withServices(style, services.split(' ')) : style);
+    styles.set(key, asked ? withServices(style, asked) : style);
   }
   return styles.get(key)!;
 }

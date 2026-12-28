@@ -1,13 +1,14 @@
 import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { existsSync, readFileSync } from 'fs';
 import { describe, expect, test } from 'vitest';
+import { blackMap } from '../src/lib/blackMap';
 import { dimmed, hikingMap, NAMES, onlyIn } from '../src/lib/hikingMap';
 
 const FILES = 'https://example.org/map';
 const TILES = 'https://example.org/tiles';
 
-describe.each([['bright', 1], ['dimmed', 0.65]])('our own map, %s', (_, light) => {
-  const style = hikingMap(FILES, TILES, light);
+describe.each([['bright', hikingMap, 1], ['dimmed', hikingMap, 0.65], ['black', blackMap, 1], ['black and dimmed', blackMap, 0.65]])('our own map, %s', (_, draw, light) => {
+  const style = draw(FILES, TILES, light);
   test('is valid', () => {
     expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
     expect(new Set(style.layers.map((l) => l.id)).size).toBe(style.layers.length);
@@ -78,8 +79,8 @@ describe('roads and railways have no gaps seen from further out', () => {
   test('tunnels are only dashed from close by', () => expect(shown(13, { class: 'primary', brunnel: 'tunnel' })).toEqual([]));
 });
 
-test('works without our own tiles', () => {
-  const style = hikingMap(FILES, '', 1);
+test.each([hikingMap, blackMap])('works without our own tiles', (draw) => {
+  const style = draw(FILES, '', 1);
   expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
   expect(JSON.stringify(style)).not.toContain('alps"');
   expect(hikingMap(FILES, TILES, 1).sources.alps).toMatchObject({ tiles: ['https://example.org/tiles/{z}/{x}/{y}.pbf'] });
@@ -88,4 +89,31 @@ test('works without our own tiles', () => {
 test('dimming makes colors darker and keeps their form', () => {
   expect(dimmed('#ffffff', 0.5)).toBe('#808080');
   expect(dimmed('#0a84c4', 1)).toBe('#0a84c4');
+});
+
+describe('the black map', () => {
+  const bright = hikingMap(FILES, TILES, 1);
+  const black = blackMap(FILES, TILES, 1);
+  const ids = black.layers.map((l) => l.id);
+  test('shows every way, road, railway, lift, contour line and name of the hiking map', () => {
+    const wanted = bright.layers.map((l) => l.id).filter((id) => /^(way|road|rail|lift|contour|name|water|border)/.test(id));
+    expect(wanted.filter((id) => !ids.includes(id))).toEqual(['water-river', 'way-lane-german-edge', 'rail-siding']);
+  });
+  test('has no colors', () => {
+    const colors = JSON.stringify(black.layers).match(/#[0-9a-f]{3,8}|rgba?\([^)]*\)/g)!;
+    expect(colors.filter((c) => !/^#(..)\1\1$/.test(c))).toEqual([]);
+  });
+  test('loads neither heights nor rocks', () => {
+    expect(Object.keys(bright.sources).filter((s) => !(s in black.sources))).toEqual(['heights', 'swissRock']);
+  });
+  test('paths are the brightest lines', () => {
+    const tone = (id: string) => (black.layers.find((l) => l.id === id)!.paint as Record<string, string>)['line-color'];
+    for (const id of ['way-path', 'way-path-swiss', 'way-path-alps']) expect(tone(id)).toBe('#ffffff');
+    expect(black.layers.filter((l) => l.type === 'line' && l.paint?.['line-color'] === '#ffffff')).toHaveLength(3);
+  });
+  test('the black beside the ways is below all of them', () => {
+    const last = ids.findLastIndex((id) => /^edge-way-/.test(id));
+    expect(last).toBeLessThan(ids.findIndex((id) => /^way-/.test(id)));
+    expect(ids.findIndex((id) => /^contour-(?!name)/.test(id))).toBeLessThan(ids.findIndex((id) => /^edge-way-/.test(id)));
+  });
 });

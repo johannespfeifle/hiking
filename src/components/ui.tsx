@@ -253,13 +253,15 @@ export const CONTROL = WEB ? 33 : 44;
 const BUTTON = WEB ? 28 : 34;
 const REACH = WEB ? undefined : { top: 4, bottom: 4 };
 
+/** Of titles, headings and numbers. Nothing is bold for now: with '700' here they all are again. */
+export const STRONG = '400';
 /**
- * There are only these kinds of text, and no other font sizes: the title of a window, bold headings and numbers, what one reads, and
- * small gray details. So what is bold leads through a window, and what is gray can be skipped.
+ * There are only these kinds of text, and no other font sizes: the title of a window, headings and numbers, what one reads, and
+ * small gray details, which can be skipped.
  */
-const title = { fontSize: 20, lineHeight: 26, fontWeight: '700', color: colors.text } as const;
+const title = { fontSize: 20, lineHeight: 26, fontWeight: STRONG, color: colors.text } as const;
 const text = { fontSize: 16, lineHeight: 22, color: colors.text } as const;
-const strong = { ...text, fontWeight: '700' } as const;
+const strong = { ...text, fontWeight: STRONG } as const;
 const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
 
 const local = StyleSheet.create({
