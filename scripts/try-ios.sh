@@ -289,9 +289,10 @@ if [ "$test" = pins ]; then
     point '30%,50%' "$1-3-again"
     point '50%,30%' "$1-4-third"
     point '50%,25%' "$1-5-its-name"
+    point '66%,50%' "$1-6-beside"
     tapAll
   }
-  again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
+  again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
   few() { pin 0 46.6500 8.0569; pin 1 46.6500 8.0431; pin 2 46.6603 8.0500; }
   # A grid around them, none closer than 50 points.
   many() { for i in $(seq 0 199); do pin "more$i" "$((46593 + i % 20 * 6))e-3" "$((8023 + i / 20 * 6))e-3"; done; }

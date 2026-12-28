@@ -26,7 +26,7 @@ import { NAMES } from '../lib/hikingMap';
 import { photoArea } from '../lib/photos';
 import { MANY_PINS, middleFor, nameSide, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
-import type { Pt } from '../lib/types';
+import type { Place, Pt } from '../lib/types';
 import { groundParts, wayLengths } from '../lib/ways';
 import { getMap, setMap, showRecording, useMapState, type MapState } from '../services/mapState';
 import { askForPosition, watchPosition, type Position } from '../services/position';
@@ -139,6 +139,16 @@ function useKeyboard(): boolean {
 function turnMap(camera: RefObject<CameraRef | null>, bearing: number) {
   if (lastView) camera.current?.jumpTo({ center: lastView.center, bearing });
 }
+
+/**
+ * On the iPhone, a tap on a symbol can arrive twice: from the symbol, and up to half a second later from the map below it, which first
+ * waits for a double tap and can even name an older spot. That would undo the tap, so the map is not listened to for a moment.
+ */
+let symbolPressed = 0;
+const pressSymbol = () => {
+  symbolPressed = Date.now();
+};
+const isEcho = () => !WEB && Date.now() - symbolPressed < 700;
 
 /** The map fills the window. The menu at the bottom and everything that opens float over it, `pages` too. */
 export function MapScreen({ pages }: { pages: ReactNode }) {
@@ -408,11 +418,26 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setMap({ selectedPlace: id });
     return true;
   };
+  /** Shows the name of a place, or hides it again. All windows stay as they are. While planning, the place also joins the route. */
+  const pressPlace = (p: Place) => {
+    const at: LngLat = [p.lng, p.lat];
+    if (putPlace(at)) return;
+    const again = getMap().selectedPlace === p.id;
+    if (getMap().plan) tapPlan(at);
+    setMap(again ? { selectedPlace: null } : {
+      selectedPlace: p.id,
+      nameSide: lastView ? nameSide(at, lastView, { width, height, top: insets.top }) : 'bottom',
+    });
+  };
   const pressMap = ([lng, lat]: LngLat) => {
+    const zoom = lastView?.zoom ?? 14;
+    if (isEcho()) return;
     Keyboard.dismiss();
     if (putPlace([lng, lat])) return;
     const { plan: current } = getMap();
-    const zoom = lastView?.zoom ?? 14;
+    // The symbols are smaller than a finger, so a tap right next to one means it too. A plan needs the exact spot.
+    const near = !current && places[nearest(places, [lng, lat], zoom)];
+    if (near) return pressPlace(near);
     const spots = [
       ...stops.map((s) => ({ lat: s.lat, lng: s.lng, name: s.name, stop: s })),
       ...articles.map((a) => ({ lat: a.lat, lng: a.lng, name: a.title, article: a })),
@@ -667,15 +692,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             id={p.id}
             lngLat={[p.lng, p.lat]}
             onPress={() => {
-              if (putPlace([p.lng, p.lat])) return;
-              const again = getMap().selectedPlace === p.id;
-              // While planning, a tap on a place adds it to the route.
-              if (getMap().plan) tapPlan([p.lng, p.lat]);
-              // Only its name shows. All windows stay as they are.
-              setMap(again ? { selectedPlace: null } : {
-                selectedPlace: p.id,
-                nameSide: lastView ? nameSide([p.lng, p.lat], lastView, { width, height, top: insets.top }) : 'bottom',
-              });
+              pressSymbol();
+              pressPlace(p);
             }}
           >
             <View
