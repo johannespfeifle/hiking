@@ -2,7 +2,7 @@ import { router, usePathname, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderHandlers } from 'react-native';
 import { Text } from './Text';
-import { getMap, setMap } from '../services/mapState';
+import { setMap } from '../services/mapState';
 import { colors, CONTROL, Icon, styles, type IconName } from './ui';
 
 const WEB = Platform.OS === 'web';
@@ -10,8 +10,22 @@ const SQUARE = WEB ? CONTROL : 38;
 /** From a symbol to the edge of what can be tapped. */
 const EDGE = (SQUARE - 20) / 2;
 
-/** Closes whatever page is open. What else the sidebar shows stays. */
+/** Closes whatever page is open. */
 export const closePages = () => router.dismissTo('/');
+
+/** The list that a page belongs to. */
+function listOf(path: string): Href | null {
+  const [, type, id] = path.split('/');
+  if (type === 'route' || type === 'hike') return '/hikes';
+  if (type === 'sync') return '/settings';
+  return id || type === 'import' ? '/places' : null;
+}
+
+/** Closes a page for good: what it was about also leaves the map. To keep it there, pull the page down instead. */
+function leave(path: string) {
+  closePages();
+  if ((listOf(path) ?? path) !== '/settings') setMap({ shown: null, selectedPlace: null });
+}
 
 export function CloseButton({ onPress = closePages }: { onPress?: () => void }) {
   return (
@@ -21,19 +35,23 @@ export function CloseButton({ onPress = closePages }: { onPress?: () => void }) 
   );
 }
 
+export function BackButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onPress} style={[local.square, local.back]}>
+      <Icon name="chevron-back" size={20} color={colors.text} />
+    </Pressable>
+  );
+}
+
 /** The first line of every window. An x in the corner closes it, `corner` is for symbols that make it smaller or larger. */
-export function WindowTitle({ title, onBack, corner, onClose }: {
-  title: string; onBack?: () => void; corner?: ReactNode; onClose?: () => void;
+export function WindowTitle({ title, back, onBack, corner, onClose }: {
+  title: string; back?: ReactNode; onBack?: () => void; corner?: ReactNode; onClose?: () => void;
 }) {
   // The navigation only knows one text for the title of a page.
   const [heading, detail] = title.split('\n');
   return (
     <View style={local.title}>
-      {onBack && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={[local.square, local.back]}>
-          <Icon name="chevron-back" size={20} color={colors.text} />
-        </Pressable>
-      )}
+      {back ?? (onBack && <BackButton onPress={onBack} />)}
       <View style={{ flex: 1 }}>
         <Text accessibilityRole="header" style={styles.heading} numberOfLines={2}>{heading}</Text>
         {!!detail && <Text style={styles.small}>{detail}</Text>}
@@ -46,21 +64,19 @@ export function WindowTitle({ title, onBack, corner, onClose }: {
 
 /** The same line for the pages. */
 export function PageHeader({ options, back, navigation }: {
-  options: { title?: string }; back?: unknown; navigation: { goBack: () => void };
+  options: { title?: string; headerLeft?: (props: object) => ReactNode }; back?: unknown; navigation: { goBack: () => void };
 }) {
   const path = usePathname();
-  const close = () => {
-    closePages();
-    // What the page was about also leaves the map. To keep it there, make the page small.
-    if (path === `/place/${getMap().selectedPlace}`) setMap({ selectedPlace: null });
-    else if (path.startsWith('/route/') || path.startsWith('/hike/')) setMap({ shown: null });
-  };
+  const list = listOf(path);
   return (
     <View style={[styles.window, local.header]}>
       <WindowTitle
         title={options.title ?? ''}
-        onBack={back ? () => navigation.goBack() : undefined}
-        onClose={close}
+        // While a page is edited, it leads back to reading it.
+        back={options.headerLeft?.({})}
+        // Always to the same list, however the page was opened.
+        onBack={list ? () => router.dismissTo(list) : back ? () => navigation.goBack() : undefined}
+        onClose={() => leave(path)}
       />
     </View>
   );
@@ -141,14 +157,15 @@ export function SmallWindow({ title, detail, onPress, onClose, children }: {
 
 type ItemProps = { label: string; icon?: IconName; /** Less room around the word, for narrow screens. */ tight?: boolean };
 
-/** An entry of the menu that floats at the bottom left of the map: an icon or a word in small letters. `text` stands next to the icon. */
-export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerCase(), tight, active, onPress }: ItemProps & {
-  text?: string; active?: boolean; onPress: () => void;
+/** An entry of the menu at the bottom left of the map: an icon or a word in small letters. `text` stands next to the icon. */
+export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerCase(), tight, active, waiting, onPress }: ItemProps & {
+  text?: string; active?: boolean; /** What was begun here waits behind another window. */ waiting?: string; onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityHint={waiting}
       aria-pressed={active}
       onPress={onPress}
       style={({ pressed }) => [
@@ -159,20 +176,22 @@ export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerC
     >
       {icon && <Icon name={icon} size={20} color={colors.text} />}
       {text !== undefined && <Text style={styles.text}>{text}</Text>}
+      {waiting && <View testID="waiting" style={local.dot} />}
     </Pressable>
   );
 }
 
-/** Opens a page. A second click closes it again. */
+/** Opens a list, and closes it again. Stays lit in everything that belongs to the list, and then leads back to it. */
 export function PageItem({ href, onOpen, ...item }: ItemProps & { href: Href; onOpen: () => void }) {
-  const active = usePathname() === href;
+  const path = usePathname();
+  const open = path === href;
   return (
     <MenuItem
       {...item}
-      active={active}
+      active={open || listOf(path) === href}
       onPress={() => {
         onOpen();
-        if (active) closePages();
+        if (open) leave(path);
         else router.dismissTo(href);
       }}
     />
@@ -212,6 +231,7 @@ export function RecordButton({ recording, open, busy, onPress }: { recording: bo
 
 const local = StyleSheet.create({
   word: { height: CONTROL, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16 },
+  dot: { position: 'absolute', top: 5, right: 3, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.route },
   record: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgb(255, 0, 0)' },
   /** The symbols end where the text below does. */
   title: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL, marginRight: -EDGE },

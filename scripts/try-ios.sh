@@ -170,12 +170,15 @@ if [ "$test" = look ]; then
   step "tapOn: { point: '30%,25%' }"
   step "tapOn: { point: '60%,35%' }"
   picture look-05-plan 6000
+  tap Hikes Walked
+  picture look-05-plan-waits 2000 # Behind the other window, with a dot at "plan".
+  tap Plan 'Plan a route'
   tap Plan Layers # Makes the open plan small.
   tap Layers 'Swiss trails.*'
   tap 'Swiss trails'
   picture look-06-plan-layers 5000
-  swipe UP 'Plan a route'
-  tap Save 'Export GPX'
+  tap Back 'Plan a route'
+  tap Save 'Start walking'
   picture look-07-route
   swipe DOWN 'Distance' # Starts inside the window, not at its title.
   picture look-07-small 5000
@@ -192,13 +195,15 @@ if [ "$test" = look ]; then
   picture look-12-finish
   step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
   picture look-13-finished 3000
-  scroll 'Delete hike'
+  scroll 'Share battery log'
   tap 'Share battery log'
   picture look-13-share 4000
   # A tap beside the list of apps closes it. The second one only hits the map, if the first was enough.
   for i in 1 2; do step "tapOn: { point: '40%,14%' }"; step 'waitForAnimationToEnd: { timeout: 2000 }'; done
   picture look-13-shared
-  step "tapOn: { text: '[0-9]{8}_.*', index: 1, optional: true }" # The first one is the title.
+  tap Edit 'Delete hike'
+  picture look-13-edit
+  for i in 0 1; do step "tapOn: { text: 'Name', index: $i, optional: true }"; done # The word above the field, and the field.
   picture look-13-keyboard 5000
   tap Close
   tap Places 'Been there.*'
@@ -214,9 +219,7 @@ if [ "$test" = look ]; then
   picture look-16-hikes-tall 2000
   swipe DOWN
   picture look-16-hikes-low 2000
-  step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }" # The row, which moves the map. The list stays.
-  picture look-16-on-map 5000
-  step "tapOn: { text: 'Open [0-9]{8}_.*', index: 0, optional: true }"
+  step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }" # Opens the page and moves the map.
   picture look-16-opened 5000
   swipe UP
   picture look-16-tall 2000
@@ -253,13 +256,18 @@ if [ "$test" = look ]; then
   tap 'Save place' Note
   tap Save
   picture look-20-place 5000
+  tap Close
   tap Places 'Been there.*'
-  tap 'Faulhorn.*' # The row, which moves the map. The window stays.
-  picture look-21-place-in-list 5000
+  tap 'Faulhorn.*' Directions # Opens the page and moves the map.
+  picture look-21-place 5000
+  tap Edit Note
+  picture look-21-place-edit
+  tap Back Directions
+  tap Back 'Been there.*'
   tap 'Favourites, [0-9]+' # Folds the list.
   picture look-22-folded 2000
   tap Close
-  picture look-23-name 3000
+  picture look-23-closed 3000
   # A real phone keeps measuring while it lies still. The simulator does not, so it moves by a metre now and then.
   (while true; do for lat in 46.65001 46.65000; do xcrun simctl location "$phone" set "$lat,8.0500"; sleep 8; done; done) > /dev/null 2>&1 &
   still=$!
@@ -290,6 +298,7 @@ if [ "$test" = pins ]; then
     point '50%,30%' "$1-4-third"
     point '50%,25%' "$1-5-its-name"
     point '66%,50%' "$1-6-beside"
+    point '30%,87%' "$1-7-line" # Opens the page.
     tapAll
   }
   again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }

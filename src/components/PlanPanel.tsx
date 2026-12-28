@@ -16,10 +16,13 @@ import { WaySummary } from './WaySummary';
 
 type Plan = NonNullable<MapState['plan']>;
 
-/** Asks before anything is lost. */
+/** Asks before anything is lost. Points of a saved route were changed from its page, so that comes back. */
 export function closePlan() {
   const { plan } = getMap();
-  const close = () => setMap({ plan: null });
+  const close = () => {
+    setMap({ plan: null });
+    if (plan?.routeId) router.push(`/route/${plan.routeId}`);
+  };
   if (!plan?.waypoints.length) return close();
   Alert.alert('Discard this plan?', plan.routeId ? 'The saved route stays as it was.' : undefined, [
     { text: 'Keep planning', style: 'cancel' },

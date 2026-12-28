@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { formatDistance } from '../lib/format';
 import type { Ground, Pt, WayType } from '../lib/types';
 import { wayLengths } from '../lib/ways';
 import { Text } from './Text';
@@ -29,6 +28,25 @@ function Bar({ parts }: { parts: Part[] }) {
   );
 }
 
+/** What the colors of a bar mean, in a row that wraps. */
+function Legend({ parts, total, children }: { parts: Part[]; total: number; children?: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 }}>
+      {parts.map((p) => {
+        const share = (p.metres / total) * 100;
+        return (
+          <View key={p.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 12, height: 12, backgroundColor: p.color }} />
+            <Text style={[styles.small, { color: colors.text }]}>{p.name}</Text>
+            <Text style={styles.small}>{share < 1 ? '< 1 %' : `${Math.round(share)} %`}</Text>
+          </View>
+        );
+      })}
+      {children}
+    </View>
+  );
+}
+
 /** The ground of a route in the colors of its line on the map, and the types of ways. */
 export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?: boolean; routing?: boolean }) {
   const [open, setOpen] = useState(!compact);
@@ -48,23 +66,13 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
       .sort((a, b) => b.metres - a.metres),
     rest,
   ].filter(worth);
-  const percent = (m: number) => {
-    const share = (m / (lengths.known + unknown)) * 100;
-    return share < 1 ? '< 1 %' : `${Math.round(share)} %`;
-  };
+  const total = lengths.known + unknown;
 
   return (
     <View style={{ gap: 8 }}>
       {!compact && <Text style={styles.label}>Ground</Text>}
       <Bar parts={ground} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 }}>
-        {ground.map((p) => (
-          <View key={p.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 12, height: 12, backgroundColor: p.color }} />
-            <Text style={[styles.small, { color: colors.text }]}>{p.name}</Text>
-            <Text style={styles.small}>{percent(p.metres)}</Text>
-          </View>
-        ))}
+      <Legend parts={ground} total={total}>
         {compact && (
           <Pressable
             accessibilityRole="button"
@@ -77,20 +85,12 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
             <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
           </Pressable>
         )}
-      </View>
+      </Legend>
       {!compact && <Text style={[styles.label, { marginTop: 4 }]}>Types of ways</Text>}
       {open && (
         <>
           <Bar parts={types} />
-          <View style={{ gap: 4 }}>
-            {types.map((p) => (
-              <View key={p.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={{ width: 12, height: 12, backgroundColor: p.color }} />
-                <Text style={[styles.small, { flex: 1, color: colors.text }]}>{p.name}</Text>
-                <Text style={styles.small}>{p.metres < 100 ? '< 100 m' : formatDistance(p.metres)}</Text>
-              </View>
-            ))}
-          </View>
+          <Legend parts={types} total={total} />
         </>
       )}
     </View>

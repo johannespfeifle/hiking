@@ -47,26 +47,30 @@ that browser under that address. Safari deletes it after 7 days without a visit 
 screen, so sync or export regularly.
 
 The map always fills the window. At its top right are a north arrow, which turns a rotated map back, and a button that shows and
-follows your location. The menu floats at the bottom left in one line: settings, places, hikes, plan and the search. What you
-choose opens in a window that is only as tall as its content, and a second click closes it again. Maps and layers are in
-Settings. All windows look the same: an x in the top right corner closes them. Swipe the title of a window down, or drag it
-with the mouse, and the map is free: a plan, a route or a hike is then one line above the menu, and a tap on that line opens it again.
-Closing a route or a hike also takes it off the map.
+follows your location. The menu is one line at the bottom left: settings, places, hikes, plan and the search. What you choose opens in a
+window that stands on the menu, and its word is lit. Maps and layers are in Settings.
 
-A tap on a place or a hike in a list zooms the map in on it, while the list stays open. The arrow in the list of hikes opens the page. A chosen place shows its name above its symbol. A tap
-on a place on the map also only shows the name, and leaves all windows as they are. A tap on the name opens the page, a second tap on
-the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
+**There is only one window at a time**, and the way around is always the menu, or a button inside the window:
 
-The page of a hike or a route has its places as the title and the day below, and the whole name in the field. A route of several days shows its totals
-and all days at a glance, and a tap on a day shows more. "Before you go" has what needs the internet: saving the map (on the phone) and
-looking for closed trails.
+- A second click on the lit word closes the window. The x closes it too, and takes a place or a hike off the map.
+- "‹" leads from a page to its list, and from editing back to reading.
+- Swipe the title of a window down, or drag it with the mouse, and the map is free: a place, a route, a hike or the plan is then one line
+  on the menu, and a tap on that line opens it again.
 
-On a computer, a window stands beside the map and takes the height it needs. On a narrow screen it covers at most two thirds at first. There, the button with an arrow on top of every window makes
-it as tall as the screen, and lower again. In the iPhone app, there are only gestures for that: the window follows your finger, wherever in
-it you start. Swipe up to make it tall, then its content scrolls. Swipe down to make it lower again (in the content, pull at its beginning), and
-once more to make it small. Swiping a small window up opens it, and swiping the banner of a recording up shows its numbers.
+A place or a hike in a list opens its page, and the map moves to it. The page is for reading. "Edit" changes the name, the note, the list of a
+place or the points of a route, and deletes it. A place on the map shows its name and one line on the menu, which opens the page. An open
+window stays as it is meanwhile. A second tap on the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
 
-Opening a hike in the list moves the map to it. All planned hikes are on the map, in blue, a bit see-through next to the opened one. "Show all on the map" above the list turns them off, and
+The page of a hike or a route has its places as the title and the day below. A route of several days shows its totals and all days at a
+glance, and a tap on a day shows more. "Before you go" has what needs the internet: saving the map (on the phone) and looking for closed trails.
+
+On a computer, a window stands beside the map and takes the height it needs. On a narrow screen, a page covers at most half of the height at
+first, a list a bit more. There, the button with an arrow on top of every window makes it as tall as the screen, and lower again. In the
+iPhone app, there are only gestures for that: the window follows your finger, wherever in it you start. Swipe up to make it tall, then its
+content scrolls. Swipe down to make it lower again (in the content, pull at its beginning), and once more to make it small. Swiping a small
+window up opens it, and swiping the banner of a recording up shows its numbers.
+
+All planned hikes are on the map, in blue, a bit see-through next to the opened one. "Show all on the map" above the list turns them off, and
 the walked ones on, in orange. A tap on a line opens it.
 
 The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
@@ -79,9 +83,9 @@ the menu shows time, kilometres and metres climbed in red, whatever else is open
 switches between the map and a screen with only numbers: average speed without breaks, ascent, descent, altitude,
 what is left of the route, pause, finish, and the way back.
 
-A route you are planning stays, whatever else you open, even after a reload, until you save or close it. On a narrow screen only one
-window is open at a time, so the plan is small meanwhile. Its line shows the distance and has Undo and Layers, for planning with the
-map in view.
+A route you are planning stays, whatever else you open, even after a reload, until you save or close it. It waits behind the other window
+without growing, and a blue dot at "plan" says so. A tap on "plan" brings it back. Made small, its line shows the distance and has Undo and
+Layers, for planning with the map in view.
 
 New routes and finished hikes are called after their day, start and end, such as `20261224_Grindelwald-Faulhorn`. A round trip has no
 end in its name. You can change the name at any time.

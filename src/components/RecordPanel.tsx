@@ -220,7 +220,8 @@ export function RecordBanner({ open, onPress, ...props }: Props & { open: boolea
   const { basics, note, guide } = useRecording(props);
   const alerts = useAlerts(guide !== null);
   const swipe = useSwipe(() => !open && onPress(), () => open && onPress());
-  const text = guide && !alerts && !open ? 'Notifications are off. Tap here for more.' : note;
+  // Who left the route has to know that first.
+  const text = guide && !guide.warning && !alerts && !open ? 'Notifications are off. Tap here for more.' : note;
   return (
     <View {...swipe} style={{ backgroundColor: colors.raised }}>
       <Pressable

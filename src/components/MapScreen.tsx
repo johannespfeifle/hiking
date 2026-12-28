@@ -17,7 +17,7 @@ import { RecordBanner, RecordScreen } from './RecordPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
-import { attempt, Button, colors, Icon, CONTROL, groundColors, styles, WIDE } from './ui';
+import { attempt, Button, colors, CONTROL, groundColors, styles, WIDE } from './ui';
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
@@ -208,6 +208,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const hint = [articlesHint, stopsHint].filter(Boolean).join('\n');
   /** The layers can be switched in the settings, and here while planning. */
   const [layersOpen, setLayersOpen] = useState(false);
+  /** What is found takes the place of a page, which stays as it is behind it. */
+  const pagesShown = pageOpen && !searchWindow;
+  const layers = layersOpen && !!plan && !pagesShown && !searchWindow && !numbers;
   const closeSearch = () => {
     setSearching(false);
     setQuery('');
@@ -310,7 +313,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     fitted.current = { points, covered: covered.current };
     // Keep clear of what lies over the map: the menu and the sidebar.
     const top = insets.top + 50;
-    const window = covered.current ? bottom + lower.current + 12 + covered.current + 30 : 0;
+    const window = covered.current ? bottom + lower.current + covered.current + 30 : 0;
     const padding = wide
       ? { top, bottom: 70, left: sidebar + 40, right: 60 }
       : { top, bottom: Math.min(height - top - 90, Math.max(getMap().plan ? height * 0.5 : 170, window)), left: 40, right: 60 };
@@ -359,7 +362,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const showMe = useCallback(() => {
     if (lat === undefined || lng === undefined) return;
     // Beside or above what lies over the map.
-    const offset: [number, number] = !covered.current ? [0, 0] : wide ? [(sidebar + 12) / 2, 0] : [0, -(covered.current + lower.current + 24) / 2];
+    const offset: [number, number] = !covered.current ? [0, 0] : wide ? [(sidebar + 12) / 2, 0] : [0, -(covered.current + lower.current + 12) / 2];
     const zoom = zoomIn.current ? Math.max(14, lastView?.zoom ?? 0) : (lastView?.zoom ?? 14);
     if (WEB) camera.current?.jumpTo({ center: [lng, lat], zoom, ...{ offset } });
     else camera.current?.jumpTo({ center: turning ? [lng, lat] : middleFor([lng, lat], zoom, offset), zoom });
@@ -418,12 +421,14 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setMap({ selectedPlace: id });
     return true;
   };
+  /** A plan only grows while it is in front, not behind another window. */
+  const planWaits = !!plan && (pagesShown || searchWindow || !!candidate || !!shown);
   /** Shows the name of a place, or hides it again. All windows stay as they are. While planning, the place also joins the route. */
   const pressPlace = (p: Place) => {
     const at: LngLat = [p.lng, p.lat];
     if (putPlace(at)) return;
     const again = getMap().selectedPlace === p.id;
-    if (getMap().plan) tapPlan(at);
+    if (!planWaits) tapPlan(at);
     setMap(again ? { selectedPlace: null } : {
       selectedPlace: p.id,
       nameSide: lastView ? nameSide(at, lastView, { width, height, top: insets.top }) : 'bottom',
@@ -434,7 +439,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     if (isEcho()) return;
     Keyboard.dismiss();
     if (putPlace([lng, lat])) return;
-    const { plan: current } = getMap();
+    const current = planWaits ? null : getMap().plan;
     // The symbols are smaller than a finger, so a tap right next to one means it too. A plan needs the exact spot.
     const near = !current && places[nearest(places, [lng, lat], zoom)];
     if (near) return pressPlace(near);
@@ -451,7 +456,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       return;
     }
     if (current) return tapPlan([lng, lat]);
-    const line = saved[nearestLine(saved.map((l) => l.parts), [lng, lat], zoom)];
+    const line = !plan && saved[nearestLine(saved.map((l) => l.parts), [lng, lat], zoom)];
     // No window closes by a tap next to it, only the name of a place goes.
     if (!line && getMap().selectedPlace) setMap({ selectedPlace: null });
     if (!line || !leavePage()) return;
@@ -489,10 +494,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     const { own, name, detail, lat, lng } = hit;
     // A search can help to find the new spot of a place.
     if (getMap().moving) return setMap({ focus: [hit] });
-    if (own && own.type !== 'place') return router.push(`/${own.type}/${own.id}`);
+    if (own) return router.push(`/${own.type}/${own.id}`);
     if (pageOpen) closePages();
     // While planning, a search only moves the map.
-    setMap({ selectedPlace: own?.id ?? null, candidate: own || getMap().plan ? null : { lat, lng, name, detail }, focus: [hit] });
+    setMap({ selectedPlace: null, candidate: getMap().plan ? null : { lat, lng, name, detail }, focus: [hit] });
   };
   /** Goes straight to a name that only one place has. Otherwise the person chooses. */
   const search = async (jump: boolean) => {
@@ -525,6 +530,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     if (!getMap().plan) setMap({ plan: { routeId: null, waypoints: [], overnight: [] }, shown: null, selectedPlace: null, candidate: null });
   };
 
+  const openPlan = () => {
+    if (pageOpen) closePages();
+    closeWindows();
+    setMap({ candidate: null, shown: null, mapWhileRecording: true });
+    startPlan();
+    setPlanSmall(false);
+  };
   const addToPlan = () => {
     if (!candidate) return;
     startPlan();
@@ -556,7 +568,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       <ArticlePanel article={candidate.article!} onClose={close}>{button}</ArticlePanel>
     );
   }
-  /** What is chosen on the map, made small. */
+  /** One line for what is chosen on the map, or for the plan. */
   let chosenItem: ReactNode = null;
   const movingPlace = moving && places.find((p) => p.id === moving);
   if (movingPlace) {
@@ -574,10 +586,26 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         <Button title="Save place" kind="primary" onPress={saveCandidate} />
       </SmallWindow>
     );
+  } else if (place && !plan) {
+    chosenItem = (
+      <SmallWindow
+        title={place.name}
+        detail={place.note || lists.find((l) => l.id === place.listId)?.name}
+        onPress={() => router.push(`/place/${place.id}`)}
+        onClose={() => setMap({ selectedPlace: null })}
+      />
+    );
   } else if (shown && shownItem && !(hike && guided === shown.id)) {
     const open = () => router.push(`/${shown.type}/${shown.id}`);
     chosenItem = (
       <SmallWindow title={shownItem.name} detail={shownItem.text} onPress={open} onClose={() => setMap({ shown: null })} />
+    );
+  } else if (plan) {
+    chosenItem = (
+      <SmallWindow title="Plan a route" detail={planText(plan, planned)} onPress={openPlan} onClose={closePlan}>
+        {plan.waypoints.length > 0 && <UndoItem plan={plan} />}
+        <MenuItem label="Layers" icon="layers-outline" onPress={() => setLayersOpen(true)} />
+      </SmallWindow>
     );
   }
 
@@ -712,14 +740,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           lngLat={[place.lng, place.lat]}
           anchor={side}
           offset={[side.endsWith('left') ? -20 : side.endsWith('right') ? 20 : 0, side.startsWith('top') ? 20 : -20]}
-          onPress={() => path !== `/place/${place.id}` && router.push(`/place/${place.id}`)}
         >
-          <View accessibilityRole="button" accessibilityLabel={`Open ${place.name}`} style={[styles.card, local.name]}>
-            <View style={{ flexShrink: 1 }}>
-              <Text style={styles.rowTitle} numberOfLines={2}>{place.name}</Text>
-              {!!place.rough && <Text style={styles.small}>Only roughly here</Text>}
-            </View>
-            <Icon name="chevron-forward" size={16} color={colors.muted} />
+          <View style={[styles.card, local.name]}>
+            <Text style={styles.rowTitle} numberOfLines={2}>{place.name}</Text>
+            {!!place.rough && <Text style={styles.small}>Only roughly here</Text>}
           </View>
         </Marker>
       )}
@@ -745,9 +769,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     </MapView>
   );
 
-  // What is found takes the place of a page, which stays as it is behind it.
-  const pagesShown = pageOpen && !searchWindow;
-  const layers = layersOpen && !!plan && !pagesShown && !searchWindow && !numbers;
   /**
    * The keyboard of a page leaves no room for the menu. A field that is not displayed closes its keyboard, not even for a
    * moment may that happen. So the menu only turns invisible.
@@ -762,17 +783,25 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     closeWindows();
     showRecording(onlyNumbers);
   };
-  const other = searchWindow || pagesShown || layers || !!about;
-  // The plan stays, whatever else is open. A narrow screen only has room for one window, so the plan is small meanwhile.
-  const planWindow = !!plan && !numbers && !planSmall && (wide || !other);
-  const openPlan = () => {
-    if (pageOpen) closePages();
-    closeWindows();
-    setMap({ candidate: null, mapWhileRecording: true });
-    startPlan();
-    setPlanSmall(false);
-  };
-  const details = !searchWindow && !pagesShown && !layers && !numbers && (about || (!plan && chosenItem));
+  // There is only one window. A plan waits behind the others, and becomes small when they close, so that the map is free then.
+  const other = searchWindow || pagesShown || layers || !!about || (!!plan && !!shown);
+  // Only at the moment when another one opens. A tap on "plan" makes it large again while that one still closes.
+  const [behind, setBehind] = useState(other);
+  if (behind !== other) {
+    setBehind(other);
+    if (other && plan) setPlanSmall(true);
+  }
+  const planWindow = !!plan && !numbers && !planSmall && !other;
+  // A page that opens ends a plan without any point. Not one that begins while the page still closes.
+  useEffect(() => {
+    if (pagesShown && getMap().plan?.waypoints.length === 0) setMap({ plan: null });
+  }, [pagesShown]);
+  // A window over the numbers would be a second one, so the map comes back with it.
+  const overNumbers = numbers && (pagesShown || searchWindow);
+  useEffect(() => {
+    if (overNumbers) setMap({ mapWhileRecording: true });
+  }, [overNumbers]);
+  const details = !searchWindow && !pagesShown && !layers && !numbers && !planWindow && (about || chosenItem);
   /** The open window, by name. A swipe or a button makes it taller. */
   const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
   const [tallWindow, setTallWindow] = useState('');
@@ -784,10 +813,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const tall = !!tallWindow && !free;
   const upper = useRef(0);
   const makeTall = (to: boolean) => setTallWindow(to ? openWindow : '');
-  /** Only on a wide screen. They share the whole height. */
-  const two = planWindow && pagesShown;
-  /** How much of the height a window takes at first, so that the map stays in view. */
-  const share = free ? 1 : layers && !wide ? 0.55 : 0.65;
+  /** How much of the height a window takes at first, so that the map stays in view. What it is about is on the map, so lists get more. */
+  const share = free ? 1 : layers || /^\/(route|hike|place)\//.test(path) ? 0.5 : 0.6;
   const full = (WEB ? `calc(100% - ${TALL_BUTTON}px)` : '100%') as '100%';
   const smaller = () => {
     const [, type, id] = path.match(/^\/(route|hike|place)\/([^/]+)$/) ?? [];
@@ -800,6 +827,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     else setMap({ candidate: null });
   };
   const empty = !planWindow && !searchWindow && !pagesShown && !layers && !details;
+  /** The window stands on the menu. While something is typed on a page, the menu is not there. */
+  const joined = !empty && !away;
   useEffect(() => {
     if (empty) covered.current = 0;
     if (follow && visible) showMe();
@@ -830,7 +859,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           {hint && !details && !numbers && <Text style={[styles.small, styles.card, local.hint]}>{hint}</Text>}
           {WEB && !wide && !!openWindow && !keyboard && <TallButton tall={tall} onTall={makeTall} />}
           <Sheet
-            swipes={!!openWindow && !two && !keyboard}
+            swipes={!!openWindow && !keyboard}
             tall={tall}
             onTall={makeTall}
             onSmaller={smaller}
@@ -844,9 +873,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             style={[
               styles.card,
               { width: wide ? sidebar : '100%' },
+              joined && local.window,
               // The phone counts a minHeight in percent from the space with the menu, and pushes the window under the clock.
               WEB ? { minHeight: tall ? full : 0 } : tall && { flexGrow: 1 },
-              { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : tall ? full : two || keyboard ? '100%' : `${share * 100}%` },
+              { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : tall ? full : keyboard ? '100%' : `${share * 100}%` },
               WEB && local.web,
               empty && { display: 'none' },
             ]}
@@ -857,18 +887,18 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </SheetScroll>
             )}
             {/* Stays mounted while closed, because it holds the navigation. */}
-            <View key="pages" id="pages" style={[local.pages, !WEB && { height: pageHeight }, planWindow && local.below, !pagesShown && { display: 'none' }]}>
+            <View key="pages" id="pages" style={[local.pages, !WEB && { height: pageHeight }, !pagesShown && { display: 'none' }]}>
               {/* The pages are not at the edge of the screen. */}
               <SafeAreaInsetsContext.Provider value={NO_INSETS}>{pages}</SafeAreaInsetsContext.Provider>
             </View>
             {searchWindow && (
-              <View key="search" style={[{ flexShrink: 1 }, planWindow && local.below]}>
+              <View key="search" style={{ flexShrink: 1 }}>
                 <SearchPanel {...found} onPick={pick} onMore={() => void search(false)} />
               </View>
             )}
             {layers && (
               <View key="layers" style={[styles.window, { flexShrink: 1 }]}>
-                <WindowTitle title="Layers" onClose={() => setLayersOpen(false)} />
+                <WindowTitle title="Layers" onBack={openPlan} onClose={() => setLayersOpen(false)} />
                 <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}><MapChips /></SheetScroll>
               </View>
             )}
@@ -883,24 +913,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             setRoom(lower.current);
           }}
         >
-          {plan && !planWindow && !numbers && !keyboard && (
-            <View style={[styles.card, { width: wide ? SIDEBAR : '100%' }]}>
-              <SmallWindow title="Plan a route" detail={planText(plan, planned)} onPress={openPlan} onClose={closePlan}>
-                {plan.waypoints.length > 0 && <UndoItem plan={plan} />}
-                <MenuItem
-                  label="Layers"
-                  icon="layers-outline"
-                  active={layers}
-                  onPress={() => {
-                    if (pageOpen) closePages();
-                    closeWindows();
-                    setLayersOpen(!layers);
-                  }}
-                />
-              </SmallWindow>
-            </View>
-          )}
-          <View pointerEvents={away ? 'none' : 'auto'} style={[styles.card, { width: wide ? SIDEBAR : '100%' }, away && local.away]}>
+          <View pointerEvents={away ? 'none' : 'auto'} style={[styles.card, { width: wide ? sidebar : '100%' }, joined && local.menu, away && local.away]}>
           {/* Stays there as long as the hike lasts. Only while something is typed on a page, there is no room for it. */}
           {hike && !away && <RecordBanner hike={hike} points={track} open={onlyNumbers} onPress={pressRecord} />}
           <View role="navigation" style={local.bar}>
@@ -909,7 +922,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
                 <PageItem href="/settings" label="Settings" icon="settings-outline" onOpen={closeWindows} />
                 <PageItem href="/places" label="Places" tight={width < 370} onOpen={closeWindows} />
                 <PageItem href="/hikes" label="Hikes" tight={width < 370} onOpen={closeWindows} />
-                <MenuItem label="Plan" tight={width < 370} active={planWindow} onPress={() => (planWindow ? setPlanSmall(true) : openPlan())} />
+                <MenuItem label="Plan" tight={width < 370} active={planWindow || layers} waiting={plan?.waypoints.length && other && !layers ? 'An unfinished plan is waiting' : undefined} onPress={() => (planWindow ? setPlanSmall(true) : openPlan())} />
                 <MenuItem label="Search" tight={width < 370} onPress={openSearch} />
               </>
             )}
@@ -951,9 +964,15 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
 const local = StyleSheet.create({
   position: { position: 'absolute', right: 12 },
   /** The menu and the sidebar float over the map and are only as tall as their content. */
-  over: { position: 'absolute', left: 12, right: 12, gap: 12, alignItems: 'flex-start' },
+  over: { position: 'absolute', left: 12, right: 12, alignItems: 'flex-start' },
   upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
-  lower: { width: '100%', gap: 12 },
+  lower: { width: '100%' },
+  /** The window and the menu are one card. Each cuts off its shadow where the other begins. */
+  window: { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, ...(WEB && ({ clipPath: 'inset(-20px -20px 0 -20px)' } as object)) },
+  menu: {
+    borderTopLeftRadius: 0, borderTopRightRadius: 0, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+    ...(WEB && ({ clipPath: 'inset(0 -20px -20px -20px)' } as object)),
+  },
   away: { position: 'absolute', opacity: 0 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 4 },
   field: { flex: 1, minWidth: 0, marginHorizontal: 4 },
@@ -966,11 +985,10 @@ const local = StyleSheet.create({
   plan: { flexGrow: 0, flexShrink: 1, minHeight: 60 },
   /** In the web version, useFit sets the height to that of the page. */
   pages: { height: 600, minHeight: 200, flexShrink: 1000, overflow: 'hidden' },
-  below: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
   hint: { alignSelf: 'flex-start', backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
   /** Larger than the icon, so that it is easy to hit. */
-  /** The name of a place, above its symbol. */
-  name: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 260, borderRadius: 14, paddingLeft: 12, paddingRight: 8, paddingVertical: 6 },
+  /** The name of a place, above its symbol. Only says what it is. */
+  name: { maxWidth: 260, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   pin: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   me: { width: 20, height: 20, borderRadius: 10, borderWidth: 3, borderColor: '#fff', backgroundColor: '#1a73e8' },
   night: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#000', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },

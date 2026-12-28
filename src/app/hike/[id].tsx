@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { BackButton } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { ElevationProfile } from '../../components/ElevationProfile';
@@ -12,7 +13,7 @@ import { shareBatteryLog, shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
 import { nameHike } from '../../services/names';
 import { useShowOnMap } from '../../services/useShowOnMap';
-import { useUnsaved } from '../../services/useUnsaved';
+import { stopEditing, useUnsaved } from '../../services/useUnsaved';
 
 export default function HikeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,6 +26,7 @@ export default function HikeScreen() {
   useShowOnMap('hike', id, points);
   useEffect(() => void nameHike(id).catch((e) => console.warn('Name of the hike:', e)), [id]);
   const [note, setNote] = useState(hike?.note ?? '');
+  const [editing, setEditing] = useState(false);
 
   const changed = !!hike && (name.trim() !== hike.name || note.trim() !== hike.note);
   const release = useUnsaved(changed);
@@ -34,9 +36,44 @@ export default function HikeScreen() {
   const battery = formatBattery(hike.batteryStart, hike.batteryEnd, (hike.endedAt ?? hike.startedAt) - hike.startedAt);
   const { title } = nameTitle(hike.name, points);
 
+  const save = () => {
+    if (changed) store.saveHikeText(id, name.trim() || hike.name, note.trim());
+    setEditing(false);
+  };
+  const cancel = () =>
+    stopEditing(changed, () => {
+      setName(null);
+      setNote(hike.note);
+      setEditing(false);
+    });
+  const header = <Stack.Screen options={{ title: `${title}\n${formatDate(hike.startedAt)}`, headerLeft: editing ? () => <BackButton onPress={cancel} /> : undefined }} />;
+  if (editing) {
+    return (
+      <Page automaticallyAdjustKeyboardInsets>
+        {header}
+        <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
+        <Field label="Note" value={note} onChangeText={setNote} multiline />
+        <View style={styles.buttons}>
+          <Button title="Save" kind="primary" onPress={save} />
+          <Button
+            title="Delete hike"
+            onPress={() =>
+              confirmDelete('this hike', () => {
+                if (getMap().shown?.id === id) setMap({ shown: null });
+                release();
+                router.back();
+                store.deleteHike(id);
+              })
+            }
+          />
+        </View>
+      </Page>
+    );
+  }
+
   return (
-    <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={{ title: `${title}\n${formatDate(hike.startedAt)}` }} />
+    <Page>
+      {header}
       <Stats
         items={[
           ['Distance', formatDistance(hike.distance)],
@@ -50,23 +87,11 @@ export default function HikeScreen() {
       />
       <ElevationProfile points={points} />
       {points.length === 0 && <Text style={styles.text}>No usable GPS signal was received during this hike.</Text>}
-      <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
-      <Field label="Note" value={note} onChangeText={setNote} multiline />
+      {!!hike.note && <Text style={styles.text}>{hike.note}</Text>}
       <View style={styles.buttons}>
-        {changed && <Button title="Save changes" kind="primary" onPress={() => store.saveHikeText(id, name.trim() || hike.name, note.trim())} />}
+        <Button title="Edit" onPress={() => setEditing(true)} />
         {points.length > 0 && <Button title="Export GPX" onPress={() => attempt('Export failed', () => shareHike(hike))} />}
         {measured && <Button title="Share battery log" onPress={() => attempt('Export failed', () => shareBatteryLog(hike))} />}
-        <Button
-          title="Delete hike"
-          onPress={() =>
-            confirmDelete('this hike', () => {
-              if (getMap().shown?.id === id) setMap({ shown: null });
-              release();
-              router.back();
-              store.deleteHike(id);
-            })
-          }
-        />
       </View>
     </Page>
   );

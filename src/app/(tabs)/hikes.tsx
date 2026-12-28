@@ -5,16 +5,10 @@ import { attempt, Button, Empty, Row, Stats, styles, Tabs, Toggle } from '../../
 import { store, useStore } from '../../data';
 import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
 import { importGpx } from '../../services/files';
-import { setMap, useMapState } from '../../services/mapState';
+import { useMapState } from '../../services/mapState';
 import { canRecord } from '../../services/recording';
 import { useFit } from '../../services/useFit';
 import { useLineSetting } from '../../services/useSavedLines';
-
-/** The list stays open, to look at one after the other. */
-function showOnMap(type: 'route' | 'hike', id: string) {
-  const points = type === 'route' ? (store.getRoute(id)?.points ?? []) : store.hikePoints(id);
-  setMap({ shown: { type, id }, selectedPlace: null, candidate: null, focus: points });
-}
 
 const TABS = { planned: 'Planned', walked: 'Walked' };
 
@@ -60,8 +54,7 @@ function Planned({ rest }: { rest: number }) {
           detail={routeText(r)}
           last={index === routes.length - 1}
           on={shown?.type === 'route' && shown.id === r.id}
-          onPress={() => showOnMap('route', r.id)}
-          onOpen={() => router.push(`/route/${r.id}`)}
+          onPress={() => router.push(`/route/${r.id}`)}
         />
       )}
     />
@@ -100,8 +93,7 @@ function Walked({ rest }: { rest: number }) {
           detail={hikeText(h)}
           last={index === hikes.length - 1}
           on={shown?.type === 'hike' && shown.id === h.id}
-          onPress={() => showOnMap('hike', h.id)}
-          onOpen={() => router.push(`/hike/${h.id}`)}
+          onPress={() => router.push(`/hike/${h.id}`)}
         />
       )}
     />

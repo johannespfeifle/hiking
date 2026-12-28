@@ -154,33 +154,23 @@ export function Stats({ items }: { items: [label: string, value: string][] }) {
   );
 }
 
-/** The arrow opens a page. A row with `on` is chosen instead, and marked. It has an arrow only with `onOpen`, which opens the page. */
-export function Row({ title, detail, last, on, onPress, onOpen }: {
-  title: string; detail?: string; last?: boolean; on?: boolean; onPress: () => void; onOpen?: () => void;
+/** Opens a page. In lists, where every row does, `on` marks the one on the map and there are no arrows. */
+export function Row({ title, detail, last, on, onPress }: {
+  title: string; detail?: string; last?: boolean; on?: boolean; onPress: () => void;
 }) {
-  const arrow = <Icon name="chevron-forward" size={18} color={colors.muted} />;
-  const row = (
+  return (
     <Pressable
       accessibilityRole="button"
       aria-pressed={on}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, (last || onOpen) && { borderBottomWidth: 0 }, onOpen && { flex: 1, paddingRight: 0 }, on && local.on, pressed && { opacity: 0.6 }]}
+      style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, on && local.on, pressed && { opacity: 0.6 }]}
     >
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
         {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
       </View>
-      {on === undefined && arrow}
+      {on === undefined && <Icon name="chevron-forward" size={18} color={colors.muted} />}
     </Pressable>
-  );
-  if (!onOpen) return row;
-  return (
-    <View style={[local.split, last && { borderBottomWidth: 0 }]}>
-      {row}
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={onOpen} style={({ pressed }) => [local.open, on && local.on, pressed && { opacity: 0.6 }]}>
-        {arrow}
-      </Pressable>
-    </View>
   );
 }
 
@@ -270,8 +260,6 @@ const text = { fontSize: 16, lineHeight: 22, color: colors.text } as const;
 const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
 
 const local = StyleSheet.create({
-  split: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  open: { width: 52, alignItems: 'center', justifyContent: 'center' },
   on: { backgroundColor: colors.fill },
 });
 

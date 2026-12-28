@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Linking, Platform, Pressable, View } from 'react-native';
+import { BackButton } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { attempt, Button, Chip, colors, confirmDelete, Empty, Field, Section, styles } from '../../components/ui';
@@ -8,22 +9,23 @@ import { store, useStore } from '../../data';
 import { deletePhoto, deletePlace, pickPhotos } from '../../services/files';
 import { usePhotoUri } from '../../services/disk';
 import { getMap, setMap } from '../../services/mapState';
-import { useUnsaved } from '../../services/useUnsaved';
+import { stopEditing, useUnsaved } from '../../services/useUnsaved';
 
 function Thumbnail({ file }: { file: string }) {
   const uri = usePhotoUri(file);
   return <Image source={uri ? { uri } : undefined} style={{ width: 104, height: 104, borderRadius: 8, backgroundColor: colors.line }} />;
 }
 
-/** Shows a saved place, or a new one at ?lat&lng when the id is "new". */
+/** Shows a saved place, and changes it after a tap on "Edit". A new one at ?lat&lng, when the id is "new", starts with that. */
 export default function PlaceScreen() {
   const params = useLocalSearchParams<{ id: string; lat?: string; lng?: string; name?: string }>();
   const isNew = params.id === 'new';
-  const [place] = useState(() =>
-    isNew
-      ? { listId: '', name: params.name ?? '', note: '', lat: Number(params.lat), lng: Number(params.lng), rough: null, link: null }
-      : store.getPlace(params.id),
+  const saved = useStore((s) => (isNew ? null : s.getPlace(params.id)), params.id);
+  const [fresh] = useState(() =>
+    isNew ? { listId: '', name: params.name ?? '', note: '', lat: Number(params.lat), lng: Number(params.lng), rough: null, link: null } : null,
   );
+  const place = saved ?? fresh;
+  const [editing, setEditing] = useState(isNew);
   const lists = useStore((s) => s.lists());
   // Shows where it is, but leaves the map to the person during a recording.
   useEffect(() => {
@@ -41,9 +43,13 @@ export default function PlaceScreen() {
   if (!place) return <Empty title="Place not found" text="It may have been deleted." />;
 
   const save = () => {
-    // Its spot may have been found while this page was open.
-    const id = store.savePlace({ ...place, ...(!isNew && store.getPlace(params.id)), listId, name: name.trim() || 'Unnamed place', note: note.trim() });
+    const id = store.savePlace({ ...place, listId, name: name.trim() || 'Unnamed place', note: note.trim() });
     setMap({ selectedPlace: id, candidate: null });
+    if (!isNew) {
+      setName(name.trim() || 'Unnamed place');
+      setNote(note.trim());
+      return setEditing(false);
+    }
     release();
     router.back();
   };
@@ -58,9 +64,66 @@ export default function PlaceScreen() {
     router.dismissTo('/');
   };
 
+  const list = lists.find((l) => l.id === place.listId);
+  const cancel = () =>
+    stopEditing(changed, () => {
+      setName(place.name);
+      setNote(place.note);
+      setListId(place.listId);
+      setEditing(false);
+    });
+  const header = (
+    <Stack.Screen
+      options={{
+        title: isNew ? 'New place' : list ? `${place.name}\n${list.emoji} ${list.name}` : place.name,
+        headerLeft: editing && !isNew ? () => <BackButton onPress={cancel} /> : undefined,
+      }}
+    />
+  );
+  const spot = <Text style={styles.small} selectable>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</Text>;
+  const rough = !!place.rough && (
+    <Text style={styles.text}>
+      This is only roughly the right spot, up to 3 km off, because Google leaves the exact one out of its lists. Look it up in Google Maps, then
+      move it on the map.
+    </Text>
+  );
+  if (!editing) {
+    return (
+      <Page>
+        {header}
+        {!!place.note && <Text style={styles.text}>{place.note}</Text>}
+        {rough}
+        <View style={styles.buttons}>
+          <Button title="Directions" kind="primary" onPress={() => attempt('Could not open maps', directions)} />
+          {!!place.rough && !getMap().plan && <Button title="Move on the map" onPress={move} />}
+          {!!place.link && <Button title="Open in Google Maps" onPress={() => attempt('Could not open the link', () => Linking.openURL(place.link!))} />}
+          <Button title="Add photos" onPress={() => attempt('Could not add photos', () => pickPhotos(params.id))} />
+          <Button title="Edit" onPress={() => setEditing(true)} />
+        </View>
+        {photos.length > 0 && (
+          <Section title="Photos">
+            <View style={styles.buttons}>
+              {photos.map((p) => (
+                <Pressable
+                  key={p.id}
+                  accessibilityLabel="Photo. Press and hold to delete."
+                  onLongPress={() => confirmDelete('this photo', () => deletePhoto(p))}
+                >
+                  <Thumbnail file={p.file} />
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.small}>Press and hold a photo to delete it.</Text>
+          </Section>
+        )}
+        {spot}
+      </Page>
+    );
+  }
+
   return (
     <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={isNew ? { title: 'New place' } : { title: place.name }} />
+      {header}
       <Field label="Name" value={name} onChangeText={setName} autoFocus={isNew && !name} returnKeyType="done" />
       <Section title="List">
         <View style={styles.buttons}>
@@ -70,36 +133,12 @@ export default function PlaceScreen() {
         </View>
       </Section>
       <Field label="Note" value={note} onChangeText={setNote} multiline />
-      {!!place.rough && (
-        <Text style={styles.text}>
-          This is only roughly the right spot, up to 3 km off, because Google leaves the exact one out of its lists. Look it up in Google Maps, then
-          move it on the map.
-        </Text>
-      )}
-      {photos.length > 0 && (
-        <Section title="Photos">
-          <View style={styles.buttons}>
-            {photos.map((p) => (
-              <Pressable
-                key={p.id}
-                accessibilityLabel="Photo. Press and hold to delete."
-                onLongPress={() => confirmDelete('this photo', () => deletePhoto(p))}
-              >
-                <Thumbnail file={p.file} />
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.small}>Press and hold a photo to delete it.</Text>
-        </Section>
-      )}
+      {rough}
       <View style={styles.buttons}>
-        {(isNew || changed) && <Button title="Save" kind="primary" onPress={save} />}
+        <Button title="Save" kind="primary" onPress={save} />
         {!isNew && (
           <>
-            <Button title="Directions" onPress={() => attempt('Could not open maps', directions)} />
-            {!!place.link && <Button title="Open in Google Maps" onPress={() => attempt('Could not open the link', () => Linking.openURL(place.link!))} />}
             {!changed && !getMap().plan && <Button title="Move on the map" onPress={move} />}
-            <Button title="Add photos" onPress={() => attempt('Could not add photos', () => pickPhotos(params.id))} />
             <Button
               title="Delete"
               onPress={() =>
@@ -114,7 +153,7 @@ export default function PlaceScreen() {
           </>
         )}
       </View>
-      <Text style={styles.small} selectable>{place.lat.toFixed(5)}, {place.lng.toFixed(5)}</Text>
+      {spot}
     </Page>
   );
 }

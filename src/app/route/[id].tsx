@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { Alert } from '../../components/alert';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { RouteDays } from '../../components/RouteDays';
+import { BackButton } from '../../components/Menu';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { attempt, Button, confirmDelete, Empty, Field, Section, Stats, styles } from '../../components/ui';
@@ -27,7 +28,7 @@ import { canRecord, startHike, updateGps } from '../../services/recording';
 import { getJson } from '../../services/request';
 import { reuseTrails } from '../../services/usePlannedRoute';
 import { useShowOnMap } from '../../services/useShowOnMap';
-import { useUnsaved } from '../../services/useUnsaved';
+import { stopEditing, useUnsaved } from '../../services/useUnsaved';
 
 /** Records a hike and guides along the route. */
 const walk = (target: Target) =>
@@ -132,13 +133,17 @@ export default function RouteScreen() {
   useEffect(() => void nameRoute(id).catch((e) => console.warn('Name of the route:', e)), [id]);
   const [note, setNote] = useState(route?.note ?? '');
   const [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   const changed = !!route && (name.trim() !== route.name || note.trim() !== route.note);
   const release = useUnsaved(changed);
 
   if (!route) return <Empty title="Route not found" text="It may have been deleted." />;
 
-  const saveText = () => store.saveRoute({ ...route, name: name.trim() || route.name, note: note.trim() });
+  const saveText = () => {
+    if (changed) store.saveRoute({ ...route, name: name.trim() || route.name, note: note.trim() });
+    setEditing(false);
+  };
 
   const loadHeights = async () => {
     setLoading(true);
@@ -169,9 +174,42 @@ export default function RouteScreen() {
     ]);
   };
 
+  const cancel = () =>
+    stopEditing(changed, () => {
+      setName(null);
+      setNote(route.note);
+      setEditing(false);
+    });
+  const header = <Stack.Screen options={{ title: day === null ? title : `${title}\n${formatDate(day)}`, headerLeft: editing ? () => <BackButton onPress={cancel} /> : undefined }} />;
+  if (editing) {
+    return (
+      <Page automaticallyAdjustKeyboardInsets>
+        {header}
+        <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
+        <Field label="Note" value={note} onChangeText={setNote} multiline />
+        <View style={styles.buttons}>
+          <Button title="Save" kind="primary" onPress={saveText} />
+          {route.waypoints && <Button title="Edit points" onPress={edit} />}
+          <Button
+            title="Delete route"
+            onPress={() =>
+              confirmDelete('this route', () => {
+                if (getMap().shown?.id === id) setMap({ shown: null });
+                release();
+                router.back();
+                store.deleteRoute(id);
+                removeMap(id).catch((e) => console.warn('Saved map:', e));
+              })
+            }
+          />
+        </View>
+      </Page>
+    );
+  }
+
   return (
-    <Page automaticallyAdjustKeyboardInsets>
-      <Stack.Screen options={{ title: day === null ? title : `${title}\n${formatDate(day)}` }} />
+    <Page>
+      {header}
       {multiDay ? (
         <>
           <Stats
@@ -206,29 +244,13 @@ export default function RouteScreen() {
           <ElevationProfile points={route.points} />
         </>
       )}
+      {!!route.note && <Text style={styles.text}>{route.note}</Text>}
       <BeforeYouGo route={route} />
       <WaySummary days={dayPoints(route.points, route.days)} />
       <View style={styles.buttons}>
         {route.ascent === null && <Button title={loading ? 'Loading heights…' : 'Load heights'} disabled={loading} onPress={loadHeights} />}
-        {route.waypoints && <Button title="Edit points" onPress={edit} />}
+        <Button title="Edit" onPress={() => setEditing(true)} />
         <Button title="Export GPX" onPress={() => attempt('Export failed', () => shareRoute(route))} />
-      </View>
-      <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
-      <Field label="Note" value={note} onChangeText={setNote} multiline />
-      <View style={styles.buttons}>
-        {changed && <Button title="Save changes" kind="primary" onPress={saveText} />}
-        <Button
-          title="Delete route"
-          onPress={() =>
-            confirmDelete('this route', () => {
-              if (getMap().shown?.id === id) setMap({ shown: null });
-              release();
-              router.back();
-              store.deleteRoute(id);
-              removeMap(id).catch((e) => console.warn('Saved map:', e));
-            })
-          }
-        />
       </View>
     </Page>
   );

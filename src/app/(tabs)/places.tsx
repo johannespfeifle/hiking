@@ -4,7 +4,7 @@ import { Pressable, SectionList, View } from 'react-native';
 import { Text } from '../../components/Text';
 import { Button, colors, Empty, Field, Icon, Row, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
-import { setMap, useMapState } from '../../services/mapState';
+import { useMapState } from '../../services/mapState';
 import { useFit } from '../../services/useFit';
 
 /** With fewer places, looking is quicker than searching. */
@@ -71,8 +71,7 @@ export default function Places() {
           title={item.name}
           detail={[item.rough ? 'Rough spot' : '', item.note].filter(Boolean).join(' · ')}
           on={item.id === selectedPlace}
-          // The list stays open, to look at one after the other. The name on the map opens the page.
-          onPress={() => setMap({ selectedPlace: item.id, focus: [item] })}
+          onPress={() => router.push(`/place/${item.id}`)}
         />
       )}
       ListEmptyComponent={<Empty title="No matches" text="No saved place has this text in its name or note." />}
