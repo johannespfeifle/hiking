@@ -66,7 +66,7 @@ function useClosures(route: Route | null) {
         {found.length === 0 && <Text style={styles.text}>No closure is reported on this route. Not every closure is reported, so follow the signs.</Text>}
         {found.map((c) => (
           <View key={c.title + c.duration + c.text} style={{ gap: 2 }}>
-            <Text style={styles.rowTitle}>{[c.type, c.title].filter(Boolean).join(': ')}</Text>
+            <Text style={styles.strong}>{[c.type, c.title].filter(Boolean).join(': ')}</Text>
             <Text style={styles.rowDetail}>{[c.reason, c.duration].filter(Boolean).join(', ')}</Text>
             {!!c.text && <Text style={styles.text}>{c.text}</Text>}
           </View>

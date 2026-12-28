@@ -233,7 +233,7 @@ export function RecordBanner({ open, onPress, ...props }: Props & { open: boolea
       >
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', columnGap: 8 }}>
           {basics.map((value, i) => (
-            <Text key={i} style={[styles.heading, local.red]}>{value}</Text>
+            <Text key={i} style={[styles.value, local.red]}>{value}</Text>
           ))}
         </View>
         {text && (
@@ -270,7 +270,7 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
           </View>
         )}
         {guide && <Stats items={guide.items} />}
-        <Stats items={perHour === null ? more : [...more, ['Battery', `${perHour.toFixed(0)} % per hour`]]} />
+        <Stats items={perHour === null ? more : [...more, ['Battery per hour', `${perHour.toFixed(0)} %`]]} />
       </View>
       <View style={{ gap: 12 }}>
         {guide && !alerts && <AlertsOff />}

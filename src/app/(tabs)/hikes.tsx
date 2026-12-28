@@ -25,7 +25,7 @@ export default function Hikes() {
   const [tabsHeight, setTabsHeight] = useState(0);
   return (
     <View style={styles.screen}>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 6, gap: 6 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
+      <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 12 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
         <Tabs titles={TABS} open={tab} onOpen={setTab}>
           {tab === 'planned' && <Button title="Import GPX" onPress={importFile} />}
         </Tabs>

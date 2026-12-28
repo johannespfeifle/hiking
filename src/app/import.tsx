@@ -70,7 +70,7 @@ export default function ImportScreen() {
 
       {found && (
         <>
-          <Text style={styles.heading}>{count(found.places.length)} in {lists.length} {lists.length === 1 ? 'list' : 'lists'}</Text>
+          <Text style={styles.strong}>{count(found.places.length)} in {lists.length} {lists.length === 1 ? 'list' : 'lists'}</Text>
           <Text style={styles.small}>
             {lists.map((l) => `${l}: ${found.places.filter((p) => p.list === l).length}`).join('\n')}
           </Text>
@@ -81,7 +81,7 @@ export default function ImportScreen() {
           )}
           {!found.places.some((p) => p.inList) && found.unread.length === 0 && (
             <View style={{ gap: 6, padding: 14, borderRadius: 16, backgroundColor: colors.fill }}>
-              <Text style={styles.heading}>Your lists are not in this file</Text>
+              <Text style={styles.strong}>Your lists are not in this file</Text>
               <Text style={styles.text}>
                 It only has starred places. Google exports the lists separately: create a new export, and select &quot;Saved&quot; there as well as &quot;Maps
                 (your places)&quot;.
@@ -116,7 +116,7 @@ export default function ImportScreen() {
 
       {(waiting.length > 0 || missed.length > 0 || progress) && (
         <>
-          <Text style={styles.heading}>{count(waiting.length + missed.length)} only roughly placed</Text>
+          <Text style={styles.strong}>{count(waiting.length + missed.length)} only roughly placed</Text>
           {progress ? (
             <>
               <Text style={styles.text}>
@@ -157,7 +157,7 @@ export default function ImportScreen() {
 
       {found && found.lost.length > 0 && (
         <>
-          <Text style={styles.heading}>{count(found.lost.length)} without a location</Text>
+          <Text style={styles.strong}>{count(found.lost.length)} without a location</Text>
           <Text style={styles.text}>
             The file does not say where these are, so they are not saved. Tap one to see it in Google Maps. Then press and hold the spot on the map here to save it.
           </Text>

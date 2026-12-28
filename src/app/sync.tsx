@@ -183,7 +183,7 @@ export default function Sync() {
       )}
       {step.name === 'show' && (
         <>
-          <Text style={styles.heading}>Scan this with the other device</Text>
+          <Text style={styles.strong}>Scan this with the other device</Text>
           <QrCode text={step.code} />
           {step.sent && (
             <>
@@ -200,7 +200,7 @@ export default function Sync() {
       )}
       {step.name === 'scan-answer' && (
         <>
-          <Text style={styles.heading}>Scan the code the other device shows</Text>
+          <Text style={styles.strong}>Scan the code the other device shows</Text>
           <QrScanner onCode={takeCode} />
           <Field label="Or paste it" value={typed} onChangeText={setTyped} autoCapitalize="none" autoCorrect={false} />
           <View style={styles.buttons}>
@@ -210,7 +210,7 @@ export default function Sync() {
       )}
       {step.name === 'enter' && (
         <>
-          <Text style={styles.heading}>Scan the code of the other device</Text>
+          <Text style={styles.strong}>Scan the code of the other device</Text>
           <QrScanner onCode={takeCode} />
           <Field
             label="Or type it"
@@ -227,7 +227,7 @@ export default function Sync() {
       )}
       {step.name === 'joining' && (
         <>
-          <Text style={styles.heading}>{step.late ? 'Show this to the other device' : 'Connecting…'}</Text>
+          <Text style={styles.strong}>{step.late ? 'Show this to the other device' : 'Connecting…'}</Text>
           {step.late && (
             <>
               <Text style={styles.text}>It still needs the code of this one. Tap &quot;Scan its code&quot; there.</Text>
@@ -239,22 +239,22 @@ export default function Sync() {
           )}
         </>
       )}
-      {step.name === 'busy' && <Text style={styles.heading}>Connecting…</Text>}
+      {step.name === 'busy' && <Text style={styles.strong}>Connecting…</Text>}
       {step.name === 'syncing' && (
         <>
-          <Text style={styles.heading}>Syncing…</Text>
+          <Text style={styles.strong}>Syncing…</Text>
           <Text style={styles.text}>{step.sent} sent, {step.received} received. Keep both screens open.</Text>
         </>
       )}
       {step.name === 'done' && (
         <>
-          <Text style={styles.heading}>Both devices are up to date</Text>
+          <Text style={styles.strong}>Both devices are up to date</Text>
           <Text style={styles.text}>{step.sent} sent, {step.received} received.</Text>
         </>
       )}
       {step.name === 'failed' && (
         <>
-          <Text style={styles.heading}>Sync did not work</Text>
+          <Text style={styles.strong}>Sync did not work</Text>
           <Text style={styles.text}>{step.reason}</Text>
         </>
       )}

@@ -96,8 +96,8 @@ export function Tabs<K extends string>({ titles, open, onOpen, children }: {
 /** A part of a page. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" style={styles.label}>{title}</Text>
+    <View style={{ gap: 6, marginTop: 6 }}>
+      <Text accessibilityRole="header" style={styles.strong}>{title}</Text>
       {children}
     </View>
   );
@@ -114,7 +114,7 @@ export function More({ title, children }: { title: string; children: ReactNode }
         onPress={() => setOpen(!open)}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: CONTROL }}
       >
-        <Text style={styles.text}>{title}</Text>
+        <Text style={styles.strong}>{title}</Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
       </Pressable>
       {open && children}
@@ -126,7 +126,7 @@ export function More({ title, children }: { title: string; children: ReactNode }
 export function Field({ label, plain, ...props }: TextInputProps & { label: string; plain?: boolean }) {
   return (
     <View style={{ gap: 6 }}>
-      {!plain && <Text style={styles.label}>{label}</Text>}
+      {!plain && <Text style={styles.strong}>{label}</Text>}
       <TextInput
         accessibilityLabel={label}
         placeholder={plain ? label : undefined}
@@ -141,11 +141,11 @@ export function Field({ label, plain, ...props }: TextInputProps & { label: stri
 
 /** Numbers in even columns, so that up to four fit in one row. */
 export function Stats({ items }: { items: [label: string, value: string][] }) {
-  const width = items.length <= 4 ? '25%' : '33%';
+  const width = items.length === 4 ? '25%' : '33%';
   return (
     <View style={styles.stats}>
       {items.map(([label, value]) => (
-        <View key={label} style={{ width, paddingRight: 8 }}>
+        <View key={label} style={{ width, paddingRight: 4 }}>
           <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
           <Text style={styles.statLabel}>{label}</Text>
         </View>
@@ -166,7 +166,7 @@ export function Row({ title, detail, last, on, onPress }: {
       style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, on && local.on, pressed && { opacity: 0.6 }]}
     >
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
+        <Text style={styles.text} numberOfLines={1}>{title}</Text>
         {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
       </View>
       {on === undefined && <Icon name="chevron-forward" size={18} color={colors.muted} />}
@@ -177,7 +177,7 @@ export function Row({ title, detail, last, on, onPress }: {
 export function Empty({ title, text }: { title: string; text: string }) {
   return (
     <View style={{ padding: 24, gap: 4 }}>
-      <Text style={[styles.rowTitle, { textAlign: 'center' }]}>{title}</Text>
+      <Text style={[styles.strong, { textAlign: 'center' }]}>{title}</Text>
       <Text style={[styles.rowDetail, { textAlign: 'center' }]}>{text}</Text>
     </View>
   );
@@ -253,10 +253,13 @@ export const CONTROL = WEB ? 33 : 44;
 const BUTTON = WEB ? 28 : 34;
 const REACH = WEB ? undefined : { top: 4, bottom: 4 };
 
-/** There are only these three kinds of text, and no other font sizes. Small text is muted. */
-const strong = WEB ? '500' : '700';
-const title = { fontSize: WEB ? 16 : 20, fontWeight: strong, color: colors.text } as const;
+/**
+ * There are only these kinds of text, and no other font sizes: the title of a window, bold headings and numbers, what one reads, and
+ * small gray details. So what is bold leads through a window, and what is gray can be skipped.
+ */
+const title = { fontSize: 20, lineHeight: 26, fontWeight: '700', color: colors.text } as const;
 const text = { fontSize: 16, lineHeight: 22, color: colors.text } as const;
+const strong = { ...text, fontWeight: '700' } as const;
 const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
 
 const local = StyleSheet.create({
@@ -285,19 +288,18 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10, borderRadius: 99, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.fill,
   },
   buttonText: { ...small, color: colors.text },
-  label: small,
+  strong,
   input: {
     minHeight: CONTROL, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
     paddingHorizontal: 12, paddingVertical: WEB ? 5 : 10, fontSize: text.fontSize, color: colors.text,
   },
   stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
-  value: { ...title, fontVariant: ['tabular-nums'] },
+  value: { ...(WEB ? strong : title), fontVariant: ['tabular-nums'] },
   statLabel: small,
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: WEB ? 48 : 56, paddingHorizontal: 16, paddingVertical: 7,
     backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
-  rowTitle: { ...text, fontWeight: strong },
   rowDetail: small,
   text,
   small,

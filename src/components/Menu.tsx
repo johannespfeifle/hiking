@@ -146,7 +146,7 @@ export function SmallWindow({ title, detail, onPress, onClose, children }: {
   return (
     <View role="toolbar" aria-label={title} {...swipe} style={[local.small, WEB && ({ touchAction: 'none' } as object)]}>
       <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [local.summary, pressed && { opacity: 0.6 }]}>
-        <Text style={styles.rowTitle} numberOfLines={2}>{title}</Text>
+        <Text style={styles.strong} numberOfLines={2}>{title}</Text>
         {!!detail && <Text style={styles.small} numberOfLines={1}>{detail}</Text>}
       </Pressable>
       <View style={local.symbols}>{children}</View>
@@ -175,7 +175,7 @@ export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerC
       ]}
     >
       {icon && <Icon name={icon} size={20} color={colors.text} />}
-      {text !== undefined && <Text style={[styles.text, local.bold]}>{text}</Text>}
+      {text !== undefined && <Text style={styles.strong}>{text}</Text>}
       {waiting && <View testID="waiting" style={local.dot} />}
     </Pressable>
   );
@@ -231,7 +231,6 @@ export function RecordButton({ recording, open, busy, onPress }: { recording: bo
 
 const local = StyleSheet.create({
   word: { height: CONTROL, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16 },
-  bold: { fontWeight: '700' },
   dot: { position: 'absolute', top: 5, right: 3, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.route },
   record: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgb(255, 0, 0)' },
   /** The symbols end where the text below does. */

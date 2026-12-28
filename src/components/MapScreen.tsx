@@ -750,7 +750,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           offset={[side.endsWith('left') ? -20 : side.endsWith('right') ? 20 : 0, side.startsWith('top') ? 20 : -20]}
         >
           <View style={[styles.card, local.name]}>
-            <Text style={styles.rowTitle} numberOfLines={2}>{place.name}</Text>
+            <Text style={styles.strong} numberOfLines={2}>{place.name}</Text>
             {!!place.rough && <Text style={styles.small}>Only roughly here</Text>}
           </View>
         </Marker>
