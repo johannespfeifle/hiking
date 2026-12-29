@@ -1,7 +1,7 @@
 import { router, usePathname, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderHandlers } from 'react-native';
-import { Text } from './Text';
+import { GEORGIA, Text } from './Text';
 import { setMap } from '../services/mapState';
 import { colors, CONTROL, Icon, styles, type IconName } from './ui';
 
@@ -175,7 +175,7 @@ export function MenuItem({ label, icon, text = icon ? undefined : label.toLowerC
       ]}
     >
       {icon && <Icon name={icon} size={20} color={colors.text} />}
-      {text !== undefined && <Text style={styles.strong}>{text}</Text>}
+      {text !== undefined && <Text style={[styles.strong, local.serif]}>{text}</Text>}
       {waiting && <View testID="waiting" style={local.dot} />}
     </Pressable>
   );
@@ -231,6 +231,7 @@ export function RecordButton({ recording, open, busy, onPress }: { recording: bo
 
 const local = StyleSheet.create({
   word: { height: CONTROL, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16 },
+  serif: { fontFamily: GEORGIA },
   dot: { position: 'absolute', top: 5, right: 3, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.route },
   record: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgb(255, 0, 0)' },
   /** The symbols end where the text below does. */

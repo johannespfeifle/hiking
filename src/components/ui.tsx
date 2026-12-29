@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
 import { Alert } from './alert';
-import { Text, TextInput } from './Text';
+import { LIGHT, Text, TextInput } from './Text';
 
 const WEB = Platform.OS === 'web';
 /** The web version takes the colors from index.html, where they follow the bright or dark mode. */
@@ -254,7 +254,7 @@ const BUTTON = WEB ? 28 : 34;
 const REACH = WEB ? undefined : { top: 4, bottom: 4 };
 
 /** Of titles, headings and numbers. Nothing is bold for now: with '700' here they all are again. */
-export const STRONG = '400';
+export const STRONG = LIGHT;
 /**
  * There are only these kinds of text, and no other font sizes: the title of a window, headings and numbers, what one reads, and
  * small gray details, which can be skipped.
