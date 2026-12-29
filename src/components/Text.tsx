@@ -4,7 +4,7 @@ import { Platform, Text as NativeText, TextInput as NativeInput, type TextProps 
 const WEB = Platform.OS === 'web';
 /** Both fonts are part of iOS, macOS and Windows, so nothing has to be loaded. Android uses its own ones instead. */
 const HELVETICA = WEB ? 'Helvetica, Arial, sans-serif' : 'Helvetica';
-/** Only for the words of the menu. It has no thinner kind. */
+/** For titles and the words of the menu. It has no thinner kind. */
 export const GEORGIA = WEB ? 'Georgia, serif' : 'Georgia';
 /** A bit thinner than normal, where the device has such a Helvetica, like everything of Apple. */
 export const LIGHT = '300';

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
 import { Alert } from './alert';
-import { LIGHT, Text, TextInput } from './Text';
+import { GEORGIA, LIGHT, Text, TextInput } from './Text';
 
 const WEB = Platform.OS === 'web';
 /** The web version takes the colors from index.html, where they follow the bright or dark mode. */
@@ -97,7 +97,7 @@ export function Tabs<K extends string>({ titles, open, onOpen, children }: {
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={{ gap: 6, marginTop: 6 }}>
-      <Text accessibilityRole="header" style={styles.strong}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
       {children}
     </View>
   );
@@ -114,7 +114,7 @@ export function More({ title, children }: { title: string; children: ReactNode }
         onPress={() => setOpen(!open)}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: CONTROL }}
       >
-        <Text style={styles.strong}>{title}</Text>
+        <Text style={styles.heading}>{title}</Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
       </Pressable>
       {open && children}
@@ -126,7 +126,7 @@ export function More({ title, children }: { title: string; children: ReactNode }
 export function Field({ label, plain, ...props }: TextInputProps & { label: string; plain?: boolean }) {
   return (
     <View style={{ gap: 6 }}>
-      {!plain && <Text style={styles.strong}>{label}</Text>}
+      {!plain && <Text style={styles.heading}>{label}</Text>}
       <TextInput
         accessibilityLabel={label}
         placeholder={plain ? label : undefined}
@@ -177,7 +177,7 @@ export function Row({ title, detail, last, on, onPress }: {
 export function Empty({ title, text }: { title: string; text: string }) {
   return (
     <View style={{ padding: 24, gap: 4 }}>
-      <Text style={[styles.strong, { textAlign: 'center' }]}>{title}</Text>
+      <Text style={[styles.title, { textAlign: 'center' }]}>{title}</Text>
       <Text style={[styles.rowDetail, { textAlign: 'center' }]}>{text}</Text>
     </View>
   );
@@ -253,16 +253,18 @@ export const CONTROL = WEB ? 33 : 44;
 const BUTTON = WEB ? 28 : 34;
 const REACH = WEB ? undefined : { top: 4, bottom: 4 };
 
-/** Of titles, headings and numbers. Nothing is bold for now: with '700' here they all are again. */
+/** Of titles and numbers. Nothing is bold for now: with '700' here they all are again. */
 export const STRONG = LIGHT;
 /**
- * There are only these kinds of text, and no other font sizes: the title of a window, headings and numbers, what one reads, and
- * small gray details, which can be skipped.
+ * There are only these kinds of text, and no other font sizes: titles of windows, titles of their parts, numbers during a hike, what one
+ * reads, and small gray details, which can be skipped. Titles are in the font of the menu.
  */
-const title = { fontSize: 20, lineHeight: 26, fontWeight: STRONG, color: colors.text } as const;
+const big = { fontSize: 20, lineHeight: 26, fontWeight: STRONG, color: colors.text } as const;
 const text = { fontSize: 16, lineHeight: 22, color: colors.text } as const;
 const strong = { ...text, fontWeight: STRONG } as const;
 const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
+const title = { ...strong, fontFamily: GEORGIA } as const;
+const heading = { ...small, fontFamily: GEORGIA, fontWeight: STRONG, color: colors.text } as const;
 
 const local = StyleSheet.create({
   on: { backgroundColor: colors.fill },
@@ -296,7 +298,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: WEB ? 5 : 10, fontSize: text.fontSize, color: colors.text,
   },
   stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
-  value: { ...(WEB ? strong : title), fontVariant: ['tabular-nums'] },
+  value: { ...(WEB ? strong : big), fontVariant: ['tabular-nums'] },
   statLabel: small,
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: WEB ? 48 : 56, paddingHorizontal: 16, paddingVertical: 7,
@@ -305,5 +307,7 @@ export const styles = StyleSheet.create({
   rowDetail: small,
   text,
   small,
-  heading: title,
+  big,
+  title,
+  heading,
 });

@@ -70,7 +70,7 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
 
   return (
     <View style={{ gap: 8 }}>
-      {!compact && <Text style={styles.strong}>Ground</Text>}
+      {!compact && <Text style={styles.heading}>Ground</Text>}
       <Bar parts={ground} />
       <Legend parts={ground} total={total}>
         {compact && (
@@ -86,7 +86,7 @@ export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?:
           </Pressable>
         )}
       </Legend>
-      {!compact && <Text style={[styles.strong, { marginTop: 8 }]}>Types of ways</Text>}
+      {!compact && <Text style={[styles.heading, { marginTop: 8 }]}>Types of ways</Text>}
       {open && (
         <>
           <Bar parts={types} />

@@ -54,7 +54,7 @@ export default function Places() {
             style={({ pressed }) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34 }, pressed && { opacity: 0.6 }]}
           >
             <Icon name={open ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.muted} />
-            <Text style={[styles.strong, { flexShrink: 1 }]} numberOfLines={1}>{list.emoji} {list.name} <Text style={[styles.small, { fontWeight: LIGHT }]}>({count})</Text></Text>
+            <Text style={[styles.title, { flexShrink: 1 }]} numberOfLines={1}>{list.emoji} {list.name} <Text style={[styles.small, { fontWeight: LIGHT }]}>({count})</Text></Text>
           </Pressable>
           <Text
             accessibilityRole="button"

@@ -93,7 +93,7 @@ end in its name. You can change the name at any time.
 A page with unsaved text asks before it closes.
 
 It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font is
-Helvetica in a thin weight, and Georgia for the words of the menu. Both come with the device, so nothing is loaded for them.
+Helvetica in a thin weight, and Georgia for titles and the words of the menu. Both come with the device, so nothing is loaded for them.
 
 ## Ground
 
