@@ -92,8 +92,9 @@ end in its name. You can change the name at any time.
 
 A page with unsaved text asks before it closes.
 
-It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font is
-[Host Grotesk](https://github.com/Element-Type/HostGrotesk), under the SIL Open Font License (`public/fonts/LICENSE.txt`).
+It follows the bright or dark mode of the device, unless Settings > Appearance says otherwise. The font of
+the website is [EB Garamond](https://github.com/octaviopardo/EBGaramond12), under the SIL Open Font License (`public/fonts/LICENSE.txt`).
+`--font` in `public/index.html` changes it. The app on the phone uses Helvetica.
 
 ## Ground
 
@@ -251,7 +252,7 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | Service | Used for | Receives |
 | --- | --- | --- |
 | OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles, trails) | Maps, finding the way | The map area you look at |
-| swisstopo, basemap.at, Province of Bolzano, IGN, EOX | Satellite map, one of them at a time | The map area you look at |
+| swisstopo, basemap.at, Province of Bolzano, IGN, AGEA, VersaTiles | Satellite map, one or two of them at a time | The map area you look at |
 | Terrain Tiles on AWS | Heights, shading of our own map | The map area of a route, or the one you look at |
 | brouter.de | Routes along trails, only where we have no trail files | The points you tap there while "Follow trails" is on |
 | OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
@@ -261,12 +262,15 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | ntfy.sh | Connecting two devices for a sync | Two short encrypted messages |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
-Only our own map, swisstopo, basemap.at, basemap.de, Plan IGN and the sharp part of the satellite map can be saved for offline use, because of
-their open licences.
+Only our own map, swisstopo, basemap.at, basemap.de, Plan IGN and the satellite map of Switzerland, Austria, Italy and France can be saved for offline
+use, because of their open licences.
 
-The satellite map shows the photos of the country in the middle of the map: Switzerland, Austria, South Tyrol and France. Outside of
-that country they are white. Everywhere else, and from far away, it shows Sentinel-2 images with 10 m per pixel.
-`assets/photo-areas.json` holds the borders, from Natural Earth and from the photos of South Tyrol.
+The satellite map shows the photos of the country in the middle of the map. Switzerland, Austria, South Tyrol, Italy and France come from
+their own services. Everything else comes from [VersaTiles](https://versatiles.org/sources/): sharp photos of Germany and many other
+countries of Europe, and Sentinel-2 images with 10 m per pixel of the rest of the world. That is a free service of one person, who
+[asks](https://versatiles.org/terms/) not to load large areas in advance and to be told about apps that use it. If you publish your own copy
+for many people, run your own server instead. `assets/photo-areas.json` holds the borders, from Natural Earth, from AGEA and from the photos
+of South Tyrol. `scripts/map/photo_areas.py` writes the ones of Italy and of VersaTiles.
 
 ## Development
 

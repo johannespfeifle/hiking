@@ -1,5 +1,5 @@
 import { distance } from './geo';
-import { isInside } from './photos';
+import { isInside } from './areas';
 import { worldX, worldY } from './tiles';
 import type { Spot } from './osmSearch';
 

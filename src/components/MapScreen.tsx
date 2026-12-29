@@ -24,7 +24,7 @@ import { hikeText, routeText } from '../lib/format';
 import { bounds, nearest, nearestLine, segments, splitTrack } from '../lib/geo';
 import { NAMES } from '../lib/hikingMap';
 import { nextServices } from '../lib/mapAreas';
-import { photoArea } from '../lib/photos';
+import { nextPhotos } from '../lib/photos';
 import { MANY_PINS, middleFor, nameSide, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
 import type { Place, Pt } from '../lib/types';
@@ -218,8 +218,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const [planSmall, setPlanSmall] = useState(false);
   if (planSmall && !plan) setPlanSmall(false);
   const [icon, setIcon] = useState(iconSize(lastView?.zoom ?? 6));
-  /** The country in the middle of the map, whose photos the satellite map shows. */
-  const [photos, setPhotos] = useState(() => photoArea(lastView?.center ?? START.center));
+  /** Whose photos the satellite map shows. */
+  const [photos, setPhotos] = useState(() => nextPhotos('', lastView?.center ?? START.center, null, 0));
   /** The services of single countries that our own map asks. */
   const [services, setServices] = useState(() => store.getSetting(SERVICES));
   /** What the map shows. Only known if there are too many places to draw all of them. */
@@ -688,7 +688,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         const { center, zoom, bounds: box } = e.nativeEvent;
         lastView = { center, zoom };
         setIcon(iconSize(zoom));
-        setPhotos(photoArea(center));
+        setPhotos((now) => nextPhotos(now, center, box, zoom));
         if (isDrawn(basemap)) {
           const next = nextServices(services, box, zoom);
           if (next !== null && next !== services) {
