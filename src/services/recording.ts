@@ -6,7 +6,7 @@ import { store } from '../data';
 import { acceptFix, startTime, type Fix } from '../lib/geo';
 import { unnamed } from '../lib/routeNames';
 import { drain } from '../lib/batteryLog';
-import { isOnTime, isTooFast, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
+import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
 import { startSession, stopSession } from './backgroundSession';
 import { countWake, logPower, powerLog } from './batteryLog';
 import { GPS_MODES, toGpsMode, type GpsMode } from './gpsModes';
@@ -18,10 +18,8 @@ const TASK = 'record-hike';
 /** Android does not allow another GPS request while the app is in the background. */
 const CAN_ADAPT = Platform.OS === 'ios';
 
-/** The battery is low, or the phone is in Low Power Mode. */
+/** The battery is low. */
 let saving = false;
-/** The battery falls faster than it should on a hike. Then the phone looks less closely while it is locked. */
-let tooFast = false;
 /** While the person rests, the phone only looks for its rough position. */
 let rest: Rest | null = null;
 let restTimer: ReturnType<typeof setTimeout> | undefined;
@@ -49,17 +47,14 @@ const log = (event?: string) =>
 // Between the two, the app is only covered for a moment, for example by a message.
 AppState.addEventListener('change', async (state) => {
   if (state === 'inactive') return;
-  if (tooFast && isRecording()) await requestUpdates().catch((e) => console.warn('Could not adapt the GPS:', e));
   await log();
 });
 
 const isRecording = () => store.activeHike()?.status === 'recording';
-/** Whoever looks at the map wants to know exactly where they are. The screen needs far more than GPS then. */
-const gpsMode = (): GpsMode =>
-  saving || (tooFast && AppState.currentState === 'background') ? 'saver' : toGpsMode(store.getSetting('gps'));
+const gpsMode = (): GpsMode => (saving ? 'saver' : toGpsMode(store.getSetting('gps')));
 
-/** How much the battery loses in an hour, or null if that is not known yet. `saver`: GPS is only exact while the app is open. */
-export const batteryUse = (hikeId: string) => ({ perHour: drain(powerLog(hikeId))?.perHour ?? null, saver: tooFast });
+/** How much the battery loses in an hour, or null if that is not known yet. */
+export const batteryUse = (hikeId: string) => drain(powerLog(hikeId))?.perHour ?? null;
 
 async function toFixes(locations: Location.LocationObject[], single = false): Promise<Fix[]> {
   const heights = await toSeaLevel(locations.map((l) => l.coords), single);
@@ -91,14 +86,7 @@ async function adapt(fixes: Fix[]) {
 }
 
 async function checkBattery() {
-  if (!CAN_ADAPT || store.getSetting('autoSaver') === 'off') {
-    saving = tooFast = false;
-    return;
-  }
-  const lowPowerMode = await Battery.isLowPowerModeEnabledAsync().catch(() => false);
-  saving = needsSaver(saving, await batteryLevel(), lowPowerMode);
-  const hike = store.activeHike();
-  tooFast = !!hike && isTooFast(powerLog(hike.id), Date.now());
+  saving = CAN_ADAPT && store.getSetting('autoSaver') !== 'off' && needsSaver(saving, await batteryLevel());
 }
 
 /** While the person moves, points keep coming and start this again each time. */

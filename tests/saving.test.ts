@@ -1,31 +1,13 @@
 import { expect, test } from 'vitest';
-import type { PowerEntry } from '../src/lib/batteryLog';
-import { isOnTime, isTooFast, needsSaver, quietTime, walksOn, type Rest } from '../src/lib/saving';
+import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../src/lib/saving';
 
-test('the saver starts with a low battery or in Low Power Mode, and does not switch back and forth', () => {
-  expect(needsSaver(false, 0.5, false)).toBe(false);
-  expect(needsSaver(false, 0.5, true)).toBe(true);
-  expect(needsSaver(false, 0.2, false)).toBe(true);
-  expect(needsSaver(false, 0.22, false)).toBe(false);
-  expect(needsSaver(true, 0.22, false)).toBe(true);
-  expect(needsSaver(true, 0.4, false)).toBe(false);
-  expect(needsSaver(false, null, false)).toBe(false);
-});
-
-test('half of the battery has to be enough for 8 hours', () => {
-  const at = (minutes: number, level: number | null, charging = false) => ({ t: minutes * 60_000, level, charging }) as PowerEntry;
-  // The first step says nothing, because nobody knows how long ago the one before was.
-  expect(isTooFast([], 0)).toBe(false);
-  expect(isTooFast([at(0, 0.95), at(5, 0.9)], 6 * 60_000)).toBe(false);
-  // 5 % may take 48 minutes.
-  const log = [at(0, 0.95), at(5, 0.9), at(45, 0.85), at(46, null)];
-  expect(isTooFast(log, 50 * 60_000)).toBe(true);
-  expect(isTooFast(log, 54 * 60_000)).toBe(false);
-  expect(isTooFast([...log, at(85, 0.8)], 90 * 60_000)).toBe(true);
-  expect(isTooFast([at(0, 0.95), at(5, 0.9), at(55, 0.85), at(105, 0.8)], 106 * 60_000)).toBe(false);
-  // Charging on the way starts it anew.
-  expect(isTooFast([...log, at(47, 0.85, true), at(49, 0.9)], 50 * 60_000)).toBe(false);
-  expect(isTooFast([...log, at(49, 0.9), at(50, 0.85)], 51 * 60_000)).toBe(false);
+test('the saver starts with a low battery and does not switch back and forth', () => {
+  expect(needsSaver(false, 0.5)).toBe(false);
+  expect(needsSaver(false, 0.2)).toBe(true);
+  expect(needsSaver(false, 0.22)).toBe(false);
+  expect(needsSaver(true, 0.22)).toBe(true);
+  expect(needsSaver(true, 0.4)).toBe(false);
+  expect(needsSaver(false, null)).toBe(false);
 });
 
 const fix = (metres: number, t: number, accuracy: number | null = 10) => ({ lat: 47 + metres / 111195, lng: 11, ele: null, accuracy, t });
