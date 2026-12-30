@@ -247,6 +247,18 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       change(() => put('lists', { ...input, id, createdAt: old?.createdAt ?? Date.now() }));
       return id;
     },
+    /** Swaps a list with the one before or behind it. The order is the one in which they were made, so that it is synced as well. */
+    moveList(id: string, by: -1 | 1) {
+      const lists = this.lists();
+      const at = lists.findIndex((l) => l.id === id);
+      const other = lists[at + by];
+      if (at < 0 || !other) return;
+      [lists[at], lists[at + by]] = [other, lists[at]];
+      // Two that were made in the same millisecond need different times now.
+      let time = -Infinity;
+      const times = lists.map((l) => l.createdAt).sort((a, b) => a - b).map((t) => (time = Math.max(t, time + 1)));
+      change(() => lists.forEach((l, i) => l.createdAt !== times[i] && put('lists', { ...l, createdAt: times[i] })));
+    },
     /** Deletes a list with its places. The last list always stays, then it returns false. */
     deleteList(id: string): boolean {
       if (db.getAllSync('SELECT id FROM lists', []).length <= 1) return false;
@@ -262,6 +274,14 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       const id = input.id ?? newId();
       change(() => put('places', { ...input, id, createdAt: input.createdAt ?? Date.now() }));
       return id;
+    },
+    movePlaces(ids: string[], listId: string) {
+      change(() => {
+        for (const id of ids) {
+          const place = this.getPlace(id);
+          if (place && place.listId !== listId) put('places', { ...place, listId });
+        }
+      });
     },
     /** Saves many places at once, each into the list with its name. Missing lists are added. */
     addPlaces(places: ({ list: string } & Omit<Place, 'id' | 'listId' | 'createdAt' | 'updatedAt'>)[]) {
@@ -406,13 +426,13 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       void db.runSync('INSERT INTO powerLog (hikeId, data) VALUES (?, ?)', [hikeId, JSON.stringify(entry)]),
     powerLog: (hikeId: string): PowerEntry[] =>
       db.getAllSync<{ data: string }>('SELECT data FROM powerLog WHERE hikeId = ? ORDER BY id', [hikeId]).map((r) => JSON.parse(r.data)),
-    /** Stores GPS fixes that pass `accept`. Each batch is on disk before this returns. */
+    /** Stores GPS fixes that pass `accept`, and returns how many. Each batch is on disk before this returns. */
     addFixes(
       fixes: Fix[],
       accept: (fix: Fix, segmentStartedAt: number, previous: TrackPoint | null) => boolean,
-    ) {
+    ): number {
       const h = activeHike();
-      if (h?.status !== 'recording') return;
+      if (h?.status !== 'recording') return 0;
       let previous = db.getFirstSync<TrackPoint>(
         `SELECT ${POINT} FROM trackPoints WHERE hikeId = ? AND segment = ? ORDER BY id DESC LIMIT 1`,
         [h.id, h.segment],
@@ -424,6 +444,7 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
         good.push(previous);
       }
       if (good.length) change(() => good.forEach((p) => insertPoint(h.id, p)), true);
+      return good.length;
     },
 
     // Settings

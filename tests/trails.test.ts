@@ -10,7 +10,7 @@ type Edge = [from: string, to: string, kind: number, between?: LngLat[]];
 const KINDS: [cost: number, tags: string][] = [[1, 'highway=path'], [5, 'highway=secondary surface=asphalt']];
 
 /** Writes a square like scripts/trails/TrailTiles.java does. */
-function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string, number> = {}): Uint8Array {
+function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string, number> = {}, climbs: [up: number, down: number][] = []): Uint8Array {
   const out: number[] = [];
   const number = (v: number) => {
     for (; v > 127; v >>>= 7) out.push((v & 127) | 128);
@@ -63,6 +63,8 @@ function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string
       }
     }
   }
+  // In the order in which the edges were written, like scripts/trails/climbs.mjs.
+  if (climbs.length > 0) for (const e of written) for (const m of climbs[edges.indexOf(e)]) number(m);
   return deflateSync(Uint8Array.from(out));
 }
 
@@ -92,8 +94,9 @@ test('reads a square', () => {
   const s = readSquare(pack(nodes, edges), X, Y);
   expect([s.nodes, s.edges, s.tags, s.factors]).toEqual([3, 3, KINDS.map((k) => k[1]), [1, 5]]);
   // About 3.06 km, five times as unpleasant.
-  expect(s.cost[0] / 5).toBeGreaterThan(3000);
-  expect(s.cost[0] / 5).toBeLessThan(3100);
+  expect(s.forth[0] / 5).toBeGreaterThan(3000);
+  expect(s.forth[0] / 5).toBeLessThan(3100);
+  expect(s.back).toEqual(s.forth);
   expect(Array.from(s.first)).toEqual([0, 3, 5, 6]);
 });
 
@@ -200,4 +203,29 @@ test('a long way goes around a place without trails, a short one asks somebody e
   await expect(findTrail(hole.middle(3, 0), hole.middle(4, 1), hole.load)).rejects.toThrow(OutsideError);
   const wall = wideNet((x) => x === 4);
   await expect(findTrail(wall.middle(0, 0), wall.middle(8, 0), wall.load)).rejects.toThrow(/inside|detour/);
+});
+
+test('goes around a mountain, but not for a small hill, and knows up from down', async () => {
+  // Both are paths: straight over the top with 3 km, or a bend with about 4.2 km.
+  const both: Edge[] = [['a', 'b', 0], ['a', 'b', 0, [at(0, 1.3)]]];
+  const ends = { a: at(-2, 0), b: at(2, 0) };
+  const way = async (climbs: [number, number][], from = ends.a, to = ends.b) =>
+    (await findTrail(from, to, load({ '0/0': pack(ends, both, {}, climbs) }))).length === 2 ? 'over' : 'around';
+  expect(await way([[0, 0], [0, 0]])).toBe('over');
+  expect(await way([[20, 20], [0, 0]])).toBe('over');
+  expect(await way([[300, 300], [0, 0]])).toBe('around');
+  // 100 m up are worth a detour of 1300 m, and 100 m down one of 400 m.
+  expect(await way([[100, 0], [0, 0]])).toBe('around');
+  expect(await way([[100, 0], [0, 0]], ends.b, ends.a)).toBe('over');
+});
+
+test('a spot in the middle of a way only has its part of the climb', async () => {
+  const s = readSquare(pack(nodes, edges, {}, [[100, 0], [0, 30], [7, 200]]), X, Y);
+  expect(s.hasClimbs).toBe(true);
+  expect(readSquare(pack(nodes, edges), X, Y).hasClimbs).toBe(false);
+  expect(s.forth[0] - s.back[0]).toBeCloseTo(100 * (13 - 4), 6);
+  expect(s.back[1] - s.forth[1]).toBeCloseTo(30 * (13 - 4), 6);
+  const net = load({ '0/0': pack(nodes, edges, {}, [[0, 0], [100, 0], [0, 0]]) });
+  expect((await findTrail(at(1, 0.55), at(-1, 0.55), net)).map(short)).toHaveLength(3);
+  expect((await findTrail(at(-1, 0.55), at(2, 0), net)).map(short)).toEqual([[-1, 0.5], [0, 1], [2, 0]]);
 });

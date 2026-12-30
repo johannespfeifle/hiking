@@ -4,7 +4,7 @@ import { GOAL } from './saving';
 /** What the phone does from `t` on during a recording. It holds no positions. */
 export interface PowerEntry {
   t: number;
-  /** "start", "pause", "resume", "restart" or "end". Empty if only something below changed. */
+  /** "start", "pause", "resume", "restart", "end", or "missed": GPS found out that a rest was over, not the motion sensor. Empty if only something below changed. */
   event: string;
   /** From 0 to 1, or null if unknown. Since iOS 17, iPhones mostly tell apps only steps of 5 %. */
   level: number | null;
@@ -12,13 +12,22 @@ export interface PowerEntry {
   lowPower: boolean;
   /** Off means that the phone is locked or shows another app. Which of both is only known when GPS wakes the app the next time. */
   screen: 'map' | 'numbers' | 'locked' | 'other' | 'off';
-  gps: 'saver' | 'normal' | 'detail' | 'rest' | 'off';
+  /** Live means that the app is open and gets every position. */
+  gps: 'live' | 'saver' | 'normal' | 'detail' | 'rest' | 'off';
   /** The chosen map, and how many layers are on top of it. */
   map: string;
   /** Since the entry before: how often GPS woke the app, and how many positions came. */
   wakes: number;
   fixes: number;
+  /** How many of these became points of the track. Missing in logs from before 31 December 2026, like the next one. */
+  kept?: number;
+  /** How exact the phone said they are, in metres. The middle one, or null without any. */
+  accuracy?: number | null;
 }
+
+/** The middle one of some numbers, rounded. */
+export const middle = (values: number[]): number | null =>
+  values.length === 0 ? null : Math.round([...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]);
 
 /** Without any change, one entry in this time shows that the app is still there. */
 const QUIET = 5 * 60_000;
@@ -54,7 +63,9 @@ function times<K extends 'screen' | 'gps'>(log: PowerEntry[], key: K): [PowerEnt
 const SCREEN = {
   map: 'Map in view', numbers: 'Only numbers in view', locked: 'Phone locked', other: 'Another app in front', off: 'Phone locked or another app',
 };
-const GPS = { saver: 'Saver', normal: 'Normal', detail: 'Detailed', rest: 'Little, during a rest', off: 'Off, paused' };
+const GPS = {
+  live: 'Every position, while the app was open', saver: 'Saver', normal: 'Normal', detail: 'Detailed', rest: 'Off while you stood still, with a look every minute', off: 'Off, paused',
+};
 const percent = (level: number | null) => (level === null ? 'unknown' : `${Math.round(level * 100)} %`);
 const seconds = (t: number) => {
   const d = new Date(t);
@@ -68,6 +79,7 @@ export function batteryText(name: string, about: string, log: PowerEntry[]): str
   const rate = drain(log);
   const wakes = log.reduce((sum, e) => sum + e.wakes, 0);
   const fixes = log.reduce((sum, e) => sum + e.fixes, 0);
+  const kept = log.every((e) => e.kept !== undefined) ? `, ${log.reduce((sum, e) => sum + e.kept!, 0)} of them good enough for the track` : '';
   return [
     `Battery log: ${name}`,
     about,
@@ -83,13 +95,13 @@ export function batteryText(name: string, about: string, log: PowerEntry[]): str
     ...times(log, 'screen').map(([key, ms]) => `  ${SCREEN[key]}: ${formatDuration(ms)}`),
     'GPS',
     ...times(log, 'gps').map(([key, ms]) => `  ${GPS[key]}: ${formatDuration(ms)}`),
-    `  It woke the app ${wakes} times and brought ${fixes} positions`,
+    `  It woke the app ${wakes} times and brought ${fixes} positions${kept}`,
     '',
-    'time,battery,charging,low power,screen,gps,map,wakes,positions,event',
+    'time,battery,charging,low power,screen,gps,map,wakes,positions,in the track,exact to metres,event',
     ...log.map((e) =>
       [
         seconds(e.t), e.level === null ? '' : Math.round(e.level * 100), e.charging ? 'yes' : '', e.lowPower ? 'yes' : '',
-        e.screen, e.gps, e.map, e.wakes, e.fixes, e.event,
+        e.screen, e.gps, e.map, e.wakes, e.fixes, e.kept ?? '', e.accuracy ?? '', e.event,
       ].join(','),
     ),
     '',

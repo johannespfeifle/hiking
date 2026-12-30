@@ -184,7 +184,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   );
   /** The next position after a tap on "follow" also zooms in. */
   const zoomIn = useRef(false);
-  const { plan, shown, selectedPlace, nameSide: side, moving, movingPoint, candidate, follow, focus, mapWhileRecording, pageHeight } = useMapState();
+  const { plan, shown, selectedPlace, nameSide: side, moving, movingPoint, candidate, follow, here, focus, mapWhileRecording, pageHeight } = useMapState();
   useDraft(plan);
   const keyboard = useKeyboard();
   const [mapReady, setMapReady] = useState(false);
@@ -264,7 +264,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   // The points of a hike that is being recorded never change, there are only more of them.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const trackLine = useMemo(() => walked(segments(done)), [hikeId, done.length]);
-  const trackEnd = useMemo(() => walked(segments(end)), [end]);
+  const trackEnd = useMemo(() => {
+    // It leads up to the person, who can be a few metres ahead of the last point.
+    const last = end.at(-1);
+    return walked(segments(here && last && last.segment === hike?.segment ? [...end, { ...last, ...here }] : end));
+  }, [end, here, hike?.segment]);
   const shownLine = useMemo(
     () => (shown?.type === 'hike' ? walked : routeLines)(shownItem?.parts ?? []),
     [shownItem, shown?.type],
@@ -378,8 +382,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     }, 120);
   };
 
-  // GPS only runs while the map is on screen and follows the location. During a recording, the
-  // recorded points are used instead of a second GPS request.
+  // GPS only runs while the map is on screen and follows the location. During a recording, its
+  // positions are used instead of a second GPS request.
   const watch = permission && visible && follow && !recording && !numbers;
   useEffect(() => {
     if (!watch) return;
@@ -388,7 +392,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       Alert.alert('No location', e.message);
     });
   }, [watch]);
-  const me = (recording ? track.at(-1) : undefined) ?? watched;
+  const me = (recording ? (here ?? track.at(-1)) : undefined) ?? watched;
 
   const turning = turn && follow && visible && !numbers;
   const lat = me?.lat;

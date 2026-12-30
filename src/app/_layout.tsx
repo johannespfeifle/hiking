@@ -25,7 +25,6 @@ export default function RootLayout() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="place/[id]" options={{ title: 'Place' }} />
-      <Stack.Screen name="list/[id]" options={{ title: 'List' }} />
       <Stack.Screen name="route/[id]" options={{ title: 'Route' }} />
       <Stack.Screen name="hike/[id]" options={{ title: 'Hike' }} />
       <Stack.Screen name="import" options={{ title: 'Import from Google Maps' }} />

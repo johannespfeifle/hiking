@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { backupLines, createBackupReader, createLineSplitter } from '../src/lib/backup';
 import { formatBattery } from '../src/lib/format';
-import { acceptFix } from '../src/lib/geo';
+import { trackFilter } from '../src/lib/geo';
 import { createStore, migrate } from '../src/data/store';
 import { openTestDb, testStore } from './helpers';
 
@@ -22,7 +22,7 @@ function fill(s: ReturnType<typeof testStore>) {
     distance: 5, ascent: null, descent: null,
   });
   const hike = s.startHike('H', 1000);
-  s.addFixes([fix(47, 1000), fix(47.0001, 9000)], acceptFix);
+  s.addFixes([fix(47, 1000), fix(47.0001, 9000)], trackFilter());
   s.finishHike(hike, 10_000);
   return { place, hike };
 }
@@ -31,11 +31,11 @@ test('recording: pause, resume and finish', () => {
   const s = testStore();
   const id = s.startHike('H', 1000);
   expect(() => s.startHike('second', 1000)).toThrow('already');
-  s.addFixes([fix(47.0002, 21_000), fix(47, 1000), fix(47.0001, 11_000), fix(50, 12_000)], acceptFix);
+  s.addFixes([fix(47.0002, 21_000), fix(47, 1000), fix(47.0001, 11_000), fix(50, 12_000)], trackFilter());
   s.pauseHike(id, 31_000);
-  s.addFixes([fix(47.0003, 32_000)], acceptFix); // ignored while paused
+  s.addFixes([fix(47.0003, 32_000)], trackFilter()); // ignored while paused
   s.resumeHike(id, 100_000);
-  s.addFixes([fix(47.0003, 90_000), fix(47.001, 101_000), fix(47.0011, 111_000)], acceptFix);
+  s.addFixes([fix(47.0003, 90_000), fix(47.001, 101_000), fix(47.0011, 111_000)], trackFilter());
   s.finishHike(id, 120_000);
   const h = s.getHike(id)!;
   expect(h).toMatchObject({ status: 'finished', activeMs: 50_000, endedAt: 120_000 });
@@ -49,7 +49,7 @@ test('recording: pause, resume and finish', () => {
 test('a finished hike gets the heights of the ground, once', () => {
   const s = testStore();
   const id = s.startHike('H', 0);
-  s.addFixes([0, 1, 2, 3].map((i) => ({ ...fix(47 + i / 1000, i * 60_000 + 1000), ele: i % 2 ? 900 : 500 })), acceptFix);
+  s.addFixes([0, 1, 2, 3].map((i) => ({ ...fix(47 + i / 1000, i * 60_000 + 1000), ele: i % 2 ? 900 : 500 })), trackFilter());
   s.setGround(id, [100, 110, 120, 130]);
   expect(s.hikePoints(id)[0].ele).toBe(500); // still recording
   s.finishHike(id, 300_000);
@@ -163,13 +163,13 @@ test('a new GPS point does not read the whole track or anything else again', () 
   const id = s.startHike('H', 0);
   expect(s.track(id)).toEqual([]);
   const at = (i: number) => fix(47 + i / 10_000, i * 10_000);
-  s.addFixes(Array.from({ length: 50 }, (_, i) => at(i)), acceptFix);
+  s.addFixes(Array.from({ length: 50 }, (_, i) => at(i)), trackFilter());
   const before = s.track(id);
   expect(before).toHaveLength(50);
   expect(s.track(id)).toBe(before); // nothing new, so nothing to draw
 
   read = 0;
-  s.addFixes([at(50)], acceptFix);
+  s.addFixes([at(50)], trackFilter());
   expect(s.track(id)).toHaveLength(51);
   expect(read).toBe(1);
   expect(before).toHaveLength(50);
@@ -199,7 +199,7 @@ test('the positions stay as GPS measured them, and its heights stay beside the b
   const s = createStore(db, () => `id${++n}`);
   const id = s.startHike('H', 0);
   const point = (i: number) => ({ ...fix(47 + i / 10_000, i * 10_000 + 1000), lng: 11 + (i % 2) / 10_000, ele: 500 + i, baro: 400 + i });
-  s.addFixes(Array.from({ length: 60 }, (_, i) => point(i)), acceptFix);
+  s.addFixes(Array.from({ length: 60 }, (_, i) => point(i)), trackFilter());
   expect(s.hikePoints(id)[7]).toMatchObject({ accuracy: 5, baro: 407 });
   s.finishHike(id, 700_000);
   expect(s.getHike(id)!.ascent).toBe(59);
@@ -222,4 +222,33 @@ test('routes with old heights are found, but not a GPX file with its own', () =>
   expect(s.getRoute(good)!.heights).toBe(1);
   expect(s.routeTime(good)).toBe(s.getRoute(good)!.updatedAt);
   expect(s.routeTime('nothing')).toBeNull();
+});
+
+test('lists change their place, also those made in the same moment, and the order survives a sync', () => {
+  const s = testStore();
+  const names = () => s.lists().map((l) => l.name).join(' ');
+  s.lists().slice(1).forEach((l) => s.deleteList(l.id));
+  const a = s.lists()[0].id;
+  s.saveList({ id: a, name: 'A', emoji: '1', color: 'c' });
+  const at = (name: string) => ({ list: name, name: 'P', note: '', lat: 47, lng: 8, link: null, rough: null });
+  s.addPlaces([at('B'), at('C')]);
+  expect(names()).toBe('A B C');
+  const [, b, c] = s.lists().map((l) => l.id);
+  s.moveList(c, -1);
+  expect(names()).toBe('A C B');
+  s.moveList(b, 1); // Already the last one.
+  s.moveList(a, 1);
+  expect(names()).toBe('C A B');
+  expect(new Set(s.lists().map((l) => l.createdAt)).size).toBe(3);
+  expect(s.places()).toHaveLength(2);
+});
+
+test('several places move to another list at once', () => {
+  const s = testStore();
+  const [from, to] = s.lists().map((l) => l.id);
+  const ids = [1, 2, 3].map((n) => s.savePlace({ listId: from, name: `P${n}`, note: '', lat: 47, lng: 8, link: null, rough: null }));
+  const before = s.getPlace(ids[2])!;
+  s.movePlaces([ids[0], ids[1], 'gone'], to);
+  expect(s.places().filter((p) => p.listId === to).map((p) => p.name).sort()).toEqual(['P1', 'P2']);
+  expect(s.getPlace(ids[2])).toEqual(before);
 });

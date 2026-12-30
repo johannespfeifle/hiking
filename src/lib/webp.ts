@@ -33,7 +33,10 @@ class Bits {
   private at = 0;
   private held = 0;
   private count = 0;
-  constructor(private data: Uint8Array) {}
+  private data: Uint8Array;
+  constructor(data: Uint8Array) {
+    this.data = data;
+  }
 
   /** The next bits without taking them, at most 15. Behind the end there are only zeros. */
   peek(n: number): number {

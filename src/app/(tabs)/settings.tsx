@@ -81,13 +81,13 @@ export default function Settings() {
             <>
               <Toggle
                 label="Saver at 20 % battery"
-                detail="The recording lasts longer then, but the track is rougher."
+                detail="The recording may last longer then, but the track is rough, with gaps of some minutes."
                 value={autoSaver}
                 onChange={setOnOff('autoSaver')}
               />
               <Toggle
-                label="Less GPS during rests"
-                detail="After a few minutes without moving, until you walk on. The first 100 m after a rest can be less exact."
+                label="GPS off while you stand still"
+                detail='Saves battery. A few steps turn it on again, so the track stays exact. Needs the permission "Motion & Fitness", otherwise GPS stays on.'
                 value={restSaver}
                 onChange={setOnOff('restSaver')}
               />
@@ -134,7 +134,7 @@ export default function Settings() {
             ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Satellite: © swisstopo, © basemap.at (CC BY 4.0), ©
             Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, © AGEA (CC BY 4.0), VersaTiles with the photos of many
             European countries and modified Copernicus Sentinel data (versatiles.org/sources). Trails: © Waymarked Trails (CC-BY-SA). Railway network: © OpenStreetMap contributors, Overture Maps. Routing: BRouter, with data of OpenStreetMap contributors (ODbL). Heights: © Mapterhorn (mapterhorn.com/attribution).
-            Shading: Terrain Tiles on AWS Open Data, from Mapzen and others.            Italian contour lines and rocks: TINITALY 1.1 by S. Tarquini and others, INGV (CC BY 4.0). French rocks: RGE ALTI © IGN.
+            Shading: Terrain Tiles on AWS Open Data, from Mapzen and others. Italian contour lines and rocks: TINITALY 1.1 by S. Tarquini and others, INGV (CC BY 4.0). French rocks: RGE ALTI © IGN.
           </Text>
         </More>
       </View>

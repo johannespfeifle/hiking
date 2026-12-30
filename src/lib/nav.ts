@@ -12,6 +12,8 @@ export interface NavLine {
   up: number[] | null;
   down: number[] | null;
   bends: { at: number; angle: number }[];
+  /** For each point: nobody knows the way that leads to it. The plan only has a straight line there. */
+  guessed: boolean[];
 }
 
 export interface NavPosition {
@@ -30,18 +32,21 @@ export interface NavState {
   /** False until the line was reached once, so that walking up to the start raises no alarm. */
   joined: boolean;
   off: boolean;
-  /** How many positions in a row were away from the line. */
+  /** How many positions were away from the line, and where that began. */
   strikes: number;
+  left: { lat: number; lng: number } | null;
   arrived: boolean;
 }
 
-export type NavEvent = 'off' | 'back' | 'arrived';
+export type NavEvent = 'off' | 'back';
 
 const M_PER_DEG = 111195;
 const rad = Math.PI / 180;
 const OFF = 50; // m
 const ON = 30; // m
 const STRIKES = 3;
+/** Someone who only looks for a view or a table away from the route does not walk on this far. */
+const WALKED = 60; // m
 
 /** Metres east and north of `from`. Exact enough for the short distances used here. */
 function delta(from: { lat: number; lng: number }, to: { lat: number; lng: number }): [number, number] {
@@ -50,7 +55,8 @@ function delta(from: { lat: number; lng: number }, to: { lat: number; lng: numbe
 
 const bearing = ([x, y]: [number, number]) => (Math.atan2(x, y) / rad + 360) % 360;
 
-export function prepareLine(input: Pt[]): NavLine {
+/** `planned`: the points come from a plan, where a part without a known way is only a straight line. */
+export function prepareLine(input: Pt[], planned = false): NavLine {
   // Repeated points have no direction.
   const points = input.filter((p, i) => i === 0 || p.lat !== input[i - 1].lat || p.lng !== input[i - 1].lng);
   const at = [0];
@@ -58,7 +64,8 @@ export function prepareLine(input: Pt[]): NavLine {
 
   // The same rules as for the numbers of the route itself.
   const { up, down } = climbsAlong(points) ?? { up: null, down: null };
-  const line = { points, at, up, down, bends: [] as NavLine['bends'] };
+  const guessed = points.map((p) => planned && !p.way);
+  const line = { points, at, up, down, bends: [] as NavLine['bends'], guessed };
   const REACH = 25;
   let best: { at: number; angle: number } | null = null;
   for (let i = 1; i < points.length - 1; i++) {
@@ -111,7 +118,7 @@ function pointAt(line: NavLine, d: number): { lat: number; lng: number } {
  * if the line comes by again later, that only counts if it is more than 10 m closer.
  */
 function closest(line: NavLine, p: NavPosition, from: number, to: number, next = false) {
-  let result = { progress: 0, offset: Infinity, back: 0 };
+  let result = { progress: 0, offset: Infinity, back: 0, guessed: false };
   for (let i = indexAt(line, Math.max(0, from)); i < line.points.length - 1 && line.at[i] <= to; i++) {
     const a = delta(p, line.points[i]);
     const b = delta(p, line.points[i + 1]);
@@ -122,7 +129,7 @@ function closest(line: NavLine, p: NavPosition, from: number, to: number, next =
     const offset = Math.hypot(...spot);
     const again = next && line.at[i] - result.progress > 100;
     if (offset < result.offset - (again ? 10 : 0)) {
-      result = { progress: line.at[i] + (line.at[i + 1] - line.at[i]) * t, offset, back: bearing(spot) };
+      result = { progress: line.at[i] + (line.at[i + 1] - line.at[i]) * t, offset, back: bearing(spot), guessed: line.guessed[i + 1] };
     }
   }
   return result;
@@ -132,27 +139,33 @@ export const offsetFrom = (line: NavLine, p: { lat: number; lng: number }) =>
   closest(line, { ...p, accuracy: null }, 0, Infinity).offset;
 
 export const START: NavState = {
-  progress: 0, offset: 0, back: 0, joined: false, off: false, strikes: 0, arrived: false,
+  progress: 0, offset: 0, back: 0, joined: false, off: false, strikes: 0, left: null, arrived: false,
 };
 
 export function advance(line: NavLine, state: NavState, p: NavPosition): { state: NavState; event: NavEvent | null } {
   if (line.points.length < 2) return { state, event: null };
-  // A poor signal must not look like a wrong turn.
-  const limit = Math.max(OFF, (p.accuracy ?? 0) * 1.5);
+  const accuracy = p.accuracy ?? 0;
+  const limit = Math.max(OFF, accuracy * 1.5);
   // Look near the last position first. Otherwise a way out and back would jump between its two halves.
   let spot = closest(line, p, state.progress - 200, state.progress + 500);
   if (spot.offset > ON) {
     const anywhere = closest(line, p, 0, Infinity);
     if (anywhere.offset < Math.min(limit, spot.offset - ON)) spot = anywhere;
   }
-  const strikes = spot.offset > limit ? state.strikes + 1 : 0;
+  const near = spot.offset <= Math.max(ON, accuracy);
+  // About every third time, the phone is wrong by more than its accuracy. That must not look like a wrong turn.
+  const away = spot.offset > Math.max(OFF, accuracy * 3) && !spot.guessed;
+  // In between, a position says neither the one nor the other.
+  const strikes = away ? state.strikes + 1 : near || spot.guessed ? 0 : state.strikes;
+  const left = strikes === 0 ? null : (state.left ?? { lat: p.lat, lng: p.lng });
   const joined = state.joined || spot.offset <= limit;
-  const off = joined && (state.off ? spot.offset > Math.max(ON, (p.accuracy ?? 0) * 1.5) : strikes >= STRIKES);
+  const walked = left ? Math.hypot(...delta(left, p)) : 0;
+  const off = joined && strikes > 0 && (state.off || (away && strikes >= STRIKES && walked >= WALKED));
   const total = line.at[line.at.length - 1];
-  const progress = joined && strikes === 0 ? spot.progress : state.progress;
-  const arrived = state.arrived || (joined && !off && strikes === 0 && total - progress < 40);
-  const event = arrived && !state.arrived ? 'arrived' : off && !state.off ? 'off' : !off && state.off ? 'back' : null;
-  return { state: { progress, offset: spot.offset, back: spot.back, joined, off, strikes, arrived }, event };
+  const progress = joined && spot.offset <= limit ? spot.progress : state.progress;
+  const arrived = state.arrived || (joined && !off && spot.offset <= limit && total - progress < 40);
+  const event = off && !state.off ? 'off' : !off && state.off ? 'back' : null;
+  return { state: { progress, offset: spot.offset, back: spot.back, joined, off, strikes, left, arrived }, event };
 }
 
 /** After a restart of the app: where the points recorded so far led to. */
@@ -234,6 +247,15 @@ export function placesAhead<T extends { lat: number; lng: number }>(line: NavLin
     .filter((p) => p.offset <= NEAR && p.progress > progress + 20)
     .map((p) => ({ place: p.place, distance: p.progress - progress }))
     .sort((a, b) => a.distance - b.distance);
+}
+
+/** Where the line is for someone who walked on from where they left it. That needs no compass. */
+export function sideOf(state: NavState, p: { lat: number; lng: number }): string {
+  if (!state.left) return `to the ${compass(state.back)}`;
+  const turn = ((state.back - bearing(delta(state.left, p)) + 540) % 360) - 180;
+  if (Math.abs(turn) > 135) return 'behind you';
+  if (Math.abs(turn) < 45) return 'ahead of you';
+  return turn < 0 ? 'to your left' : 'to your right';
 }
 
 export const compass = (degrees: number) =>

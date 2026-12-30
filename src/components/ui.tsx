@@ -154,22 +154,25 @@ export function Stats({ items }: { items: [label: string, value: string][] }) {
   );
 }
 
-/** Opens a page. In lists, where every row does, `on` marks the one on the map and there are no arrows. */
-export function Row({ title, detail, last, on, onPress }: {
-  title: string; detail?: string; last?: boolean; on?: boolean; onPress: () => void;
+/** Opens a page. In lists, where every row does, `on` marks the one on the map and there are no arrows. With `chosen`, a tap ticks it instead. */
+export function Row({ title, detail, last, on, chosen, onPress }: {
+  title: string; detail?: string; last?: boolean; on?: boolean; chosen?: boolean; onPress: () => void;
 }) {
+  const ticks = chosen !== undefined;
   return (
     <Pressable
-      accessibilityRole="button"
-      aria-pressed={on}
+      accessibilityRole={ticks ? 'checkbox' : 'button'}
+      aria-pressed={ticks ? undefined : on}
+      aria-checked={chosen}
       onPress={onPress}
       style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, on && local.on, pressed && { opacity: 0.6 }]}
     >
+      {ticks && <Icon name={chosen ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={chosen ? colors.text : colors.muted} />}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.text} numberOfLines={1}>{title}</Text>
         {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
       </View>
-      {on === undefined && <Icon name="chevron-forward" size={18} color={colors.muted} />}
+      {on === undefined && !ticks && <Icon name="chevron-forward" size={18} color={colors.muted} />}
     </Pressable>
   );
 }

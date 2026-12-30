@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, planFromHere, prepareLine, START, timeLeft, type NavEvent } from '../src/lib/nav';
+import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, planFromHere, prepareLine, sideOf, START, timeLeft, type NavEvent } from '../src/lib/nav';
 import { sunset } from '../src/lib/sun';
 
 const m = 1 / 111195; // one metre in degrees of latitude
@@ -30,13 +30,43 @@ test('measures what is left', () => {
 
 test('one bad position raises no alarm, a real detour does, once', () => {
   expect(walk(straight, [[100, 0], [120, 90], [140, 0]]).events).toEqual([]);
-  const { state, events } = walk(straight, [[100, 0], [100, 70], [100, 80], [100, 90], [100, 100], [100, 110]]);
+  const { state, events } = walk(straight, [[100, 0], [100, 55], [100, 80], [100, 105], [100, 130], [100, 155]]);
   expect(events).toEqual(['off']);
+  expect(state.offset).toBeCloseTo(155, 0);
   expect(compass(state.back)).toBe('west');
   expect(state.progress).toBeCloseTo(100, 0);
-  expect(walk(straight, [[100, 0], [100, 70], [100, 80], [100, 90], [110, 40], [120, 10]]).events).toEqual(['off', 'back']);
-  // With a poor signal, 90 m away can still mean on the path.
-  expect(walk(straight, [[100, 0], [100, 90], [100, 90], [100, 90], [100, 90]], 80).events).toEqual([]);
+  expect(walk(straight, [[100, 0], [100, 60], [100, 90], [100, 130], [110, 40], [120, 10]]).events).toEqual(['off', 'back']);
+});
+
+test('a table 80 m beside the route is no wrong turn', () => {
+  expect(walk(straight, [[100, 0], [100, 40], [100, 60], [100, 80], [105, 82], [98, 79], [100, 81], [102, 60], [100, 20]]).events).toEqual([]);
+});
+
+test('rough positions raise no alarm, and do not end one', () => {
+  // What a phone without GPS says while the person is on the path the whole time.
+  const rough: [number, number][] = [[100, 0], [150, 180], [220, 210], [260, 160], [330, 240], [400, 190], [470, 0]];
+  expect(walk(straight, rough, 90).events).toEqual([]);
+  expect(walk(straight, rough.map(([n, e]) => [n, e * 2]), 90).events).toEqual(['off', 'back']);
+  let { state } = walk(straight, [[100, 0], [100, 60], [100, 100], [100, 140]]);
+  state = advance(straight, state, { ...at(100, 130), accuracy: 100 }).state;
+  expect(state.off).toBe(true);
+});
+
+test('says on which side the route is', () => {
+  const side = (spots: [number, number][]) => sideOf(walk(straight, spots).state, at(...spots.at(-1)!));
+  expect(side([[100, 0], [100, 60], [100, 100], [100, 140]])).toBe('behind you'); // Straight away from it.
+  expect(side([[100, 0], [130, 60], [200, 70], [300, 80]])).toBe('to your left'); // To the north, east of it.
+  expect(side([[100, 0], [130, -60], [200, -70], [300, -80]])).toBe('to your right');
+  expect(sideOf(START, at(0, 0))).toBe('to the north');
+});
+
+test('no alarm where a plan only has a straight line', () => {
+  const way = { ground: 'path', type: 'trail' } as const;
+  const points = [at(0, 0), { ...at(500, 0), way }, at(1500, 0), { ...at(2000, 0), way }];
+  const spots: [number, number][] = [[400, 0], [600, 90], [800, 200], [1000, 250], [1200, 200], [1400, 90], [1600, 0]];
+  expect(walk(prepareLine(points, true), spots).events).toEqual([]);
+  expect(walk(prepareLine(points), spots).events).toEqual(['off', 'back']); // A file from elsewhere: every line is meant.
+  expect(walk(prepareLine(points, true), [[100, 0], [200, 60], [230, 100], [260, 160]]).events).toEqual(['off']);
 });
 
 test('no alarm on the way to the start', () => {
@@ -50,7 +80,7 @@ test('out and back on the same path keeps its direction, and arrives only at the
   expect(half.state.progress).toBeCloseTo(1000, -1);
   expect(half.events).toEqual([]);
   const all = walk(line, [...out, [700, 1], [400, 1], [200, 1], [10, 1]]);
-  expect(all.events).toEqual(['arrived']);
+  expect(all).toMatchObject({ events: [], state: { arrived: true } });
 });
 
 test('a loop does not arrive at the start, and a shortcut is noticed', () => {
@@ -70,8 +100,9 @@ test('bends', () => {
 
 test('time left adapts to the person', () => {
   const line = prepareLine([at(0, 0), at(10_000, 0)]);
-  expect(timeLeft(line, 0, 1)).toBeCloseTo(2.5 * 3600000, -4);
-  expect(timeLeft(line, 5000, paceOf({ distance: 5000, ascent: 0, descent: 0, movingMs: 1.5 * 3600000 }))).toBeCloseTo(1.5 * 3600000, -4); // 20 % slower than expected
+  expect(timeLeft(line, 0, 1)).toBeCloseTo(130 * 60_000, -4);
+  // Slower than expected, so the second half takes as long as the first.
+  expect(timeLeft(line, 5000, paceOf({ distance: 5000, ascent: 0, descent: 0, movingMs: 1.5 * 3600000 }))).toBeCloseTo(1.5 * 3600000, -4);
 });
 
 test('places on the way', () => {

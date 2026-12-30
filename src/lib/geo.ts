@@ -133,6 +133,8 @@ export interface Fix {
   lng: number;
   ele: number | null;
   accuracy: number | null;
+  /** Metres per second, as the phone measures it. Negative on the iPhone if it does not know. */
+  speed?: number | null;
   t: number;
   /** Height by the barometer. Only its changes are right. */
   baro?: number | null;
@@ -149,22 +151,37 @@ export function knownHeight(altitude?: number | null, accuracy?: number | null):
 }
 
 const MAX_ACCURACY = 35; // m
-const MAX_SPEED = 60; // m/s, so trains and cable cars still pass
+/** Nobody walks faster. Whoever rides is about as fast as the phone itself says. */
+const WALKING = 3; // m/s
+const MAX_SPEED = 60; // m/s, for phones that do not say how fast they are
 
-/** Decides whether a raw GPS fix is good enough to store. */
-export function acceptFix(
-  fix: Fix,
-  segmentStartedAt: number,
-  previous: { lat: number; lng: number; t: number } | null,
-  maxAccuracy = MAX_ACCURACY,
-): boolean {
-  if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > maxAccuracy) return false;
-  // iOS first delivers a cached position from before the start.
-  if (fix.t < segmentStartedAt) return false;
-  if (!previous) return true;
-  const seconds = (fix.t - previous.t) / 1000;
-  if (seconds <= 0) return false;
-  return distance(previous, fix) / seconds <= MAX_SPEED;
+function isPossible(from: Spot & { t: number }, to: Fix): boolean {
+  const limit = to.speed == null ? MAX_SPEED : Math.max(WALKING, 2 * to.speed);
+  return distance(from, to) / ((to.t - from.t) / 1000) <= limit;
+}
+
+/** Decides for one raw GPS fix after the other whether it is good enough to store. */
+export function trackFilter() {
+  /** One that jumped away. If the next one agrees with it, the person really is there, for example after a ride without signal. */
+  let doubt: Fix | null = null;
+  return (fix: Fix, segmentStartedAt: number, previous: (Spot & { t: number }) | null, maxAccuracy = MAX_ACCURACY): boolean => {
+    if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > maxAccuracy) return false;
+    // iOS first delivers a cached position from before the start.
+    if (fix.t < segmentStartedAt || (previous && fix.t <= previous.t)) return false;
+    const good = !previous || isPossible(previous, fix) || (doubt !== null && fix.t > doubt.t && isPossible(doubt, fix));
+    doubt = good ? null : fix;
+    return good;
+  };
+}
+
+/** Leaves out what is not this far from the one before. While the app is closed, iOS does that itself, but measures a little differently. */
+export function apart<T extends Spot>(spots: T[], from: Spot | null, metres: number): T[] {
+  let last = from;
+  return spots.filter((s) => {
+    if (last && distance(last, s) < metres * 0.9) return false;
+    last = s;
+    return true;
+  });
 }
 
 /**
@@ -173,11 +190,13 @@ export function acceptFix(
  */
 export const startTime = (t: number, startedAt: number) => (t < startedAt && startedAt - t <= 10_000 ? startedAt : t);
 
-/** Walking time after DIN 33466: 4 km/h, 300 m/h up, 500 m/h down. */
+/**
+ * Walking time without breaks, like on the yellow signs in Switzerland: 13 minutes for a kilometre, 10 for 100 m up and 3 for 100 m down.
+ * The signs count each slope on its own, see hikingTime in https://github.com/geoadmin/web-mapviewer. This comes close to it: on 17 stages of
+ * SwitzerlandMobility it is 4 % too short to 5 % too long. DIN 33466 (4 km/h, 300 m/h up, 500 m/h down) was 17 to 43 % too long there.
+ */
 export function walkingTimeMs(dist: number, ascent: number | null, descent: number | null): number {
-  const flat = dist / 4000;
-  const vertical = (ascent ?? 0) / 300 + (descent ?? 0) / 500;
-  return (Math.max(flat, vertical) + Math.min(flat, vertical) / 2) * 3600000;
+  return ((dist / 1000) * 13 + ((ascent ?? 0) / 100) * 10 + ((descent ?? 0) / 100) * 3) * 60_000;
 }
 
 export function bounds(points: { lat: number; lng: number }[]): [number, number, number, number] | null {

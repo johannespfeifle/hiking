@@ -1,7 +1,7 @@
 import * as Battery from 'expo-battery';
 import { AppState } from 'react-native';
 import { store } from '../data';
-import { isNews, type PowerEntry } from '../lib/batteryLog';
+import { isNews, middle, type PowerEntry } from '../lib/batteryLog';
 import { isLocked } from './backgroundSession';
 import { getMap } from './mapState';
 import { OVERLAYS, overlaySetting, toBasemap, type Overlay } from './mapStyles';
@@ -10,15 +10,20 @@ import { OVERLAYS, overlaySetting, toBasemap, type Overlay } from './mapStyles';
 let known: { hikeId: string; log: PowerEntry[] } | null = null;
 let wakes = 0;
 let fixes = 0;
+let kept = 0;
+let accuracies: number[] = [];
 
 export function powerLog(hikeId: string): PowerEntry[] {
   if (known?.hikeId !== hikeId) known = { hikeId, log: store.powerLog(hikeId) };
   return known.log;
 }
 
-export function countWake(positions: number) {
+/** `stored`: how many of the positions became points of the track. */
+export function countWake(positions: { accuracy: number | null }[], stored: number) {
   wakes++;
-  fixes += positions;
+  fixes += positions.length;
+  kept += stored;
+  for (const { accuracy } of positions) if (accuracy !== null && accuracy >= 0) accuracies.push(accuracy);
 }
 
 function mapName() {
@@ -42,7 +47,8 @@ export async function logPower(gps: PowerEntry['gps'], event = '', justLeft = fa
   const screen = await screenNow(justLeft);
   const level = power && power.batteryLevel >= 0 ? Math.round(power.batteryLevel * 100) / 100 : null;
   const charging = power?.batteryState === Battery.BatteryState.CHARGING || power?.batteryState === Battery.BatteryState.FULL;
-  const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes };
+  const accuracy = middle(accuracies);
+  const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes, kept, accuracy };
   const log = powerLog(hikeId);
   const last = log.at(-1);
   if (last && !isNews(last, entry)) return;
@@ -50,4 +56,6 @@ export async function logPower(gps: PowerEntry['gps'], event = '', justLeft = fa
   known = { hikeId, log: [...log, entry] };
   wakes = 0;
   fixes = 0;
+  kept = 0;
+  accuracies = [];
 }

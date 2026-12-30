@@ -44,7 +44,7 @@
           "locationWhenInUsePermission": "Your location is used to show you on the map and to record your hikes. It stays on this phone.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
-          "motionUsagePermission": "The barometer of your phone measures how far you go up and down. It stays on this phone.",
+          "motionUsagePermission": "During a hike, the barometer measures how far you go up and down, and GPS can be off while you stand still. All of it stays on this phone.",
           "locationFullAccuracyPermission": false,
           "isIosBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true

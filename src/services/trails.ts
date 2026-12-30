@@ -33,7 +33,7 @@ async function open(x: number, y: number): Promise<Square | null> {
   if (kept) {
     try {
       const square = readSquare(kept.data, x, y);
-      if (kept.old) download(name, path).catch(() => {});
+      if (kept.old || !square.hasClimbs) download(name, path).catch(() => {});
       return square;
     } catch {
       // The app was closed while it wrote the file.

@@ -10,7 +10,7 @@ import { hikeStats, type HikeStats } from '../lib/track';
 import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
 import type { Hike, TrackPoint } from '../lib/types';
-import { setMap, showRecording } from '../services/mapState';
+import { getMap, setMap, showRecording } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
 import { changeable, changeRoute } from '../services/walk';
 import { allowNotifications, canNotify } from '../services/notify';
@@ -115,8 +115,9 @@ function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
   else if (state.off) headline = `Off the route: ${formatDistance(state.offset)} to the ${compass(state.back)}`;
 
   const notes: string[] = [];
-  if (!state.arrived && dark !== null && arrival > dark - 30 * 60000 && now < dark) {
-    notes.push(`Sunset is at ${formatTime(dark)}. Expect to arrive in the dark or shortly before.`);
+  // The arrival has no breaks in it, but most people take some.
+  if (!state.arrived && dark !== null && arrival + left / 4 > dark - 30 * 60000 && now < dark) {
+    notes.push(`Sunset is at ${formatTime(dark)}. With breaks, you may arrive in the dark.`);
   }
   if (!state.arrived && rest.distance > 1000 && soon.up !== null && soon.down !== null) {
     notes.push(`Next km: ${formatHeight(soon.up)} up, ${formatHeight(soon.down)} down`);
@@ -199,10 +200,13 @@ function GuideButtons({ hike, points, following }: Props & { following: boolean 
       await allowNotifications();
       await updateGps();
     });
-  const last = points.at(-1);
+  const change = () => {
+    const from = getMap().here ?? points.at(-1);
+    changeRoute(from ? [from.lng, from.lat] : null);
+  };
   return (
     <>
-      <Button title={changeable() ? 'Change route' : 'Plan a route'} onPress={() => changeRoute(last ? [last.lng, last.lat] : null)} />
+      <Button title={changeable() ? 'Change route' : 'Plan a route'} onPress={change} />
       {following ? <Button title="End route" onPress={endRoute} /> : <Button title="Guide me back" onPress={goBack} />}
     </>
   );
@@ -281,7 +285,9 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
       <View style={{ gap: 12 }}>
         {guide && !alerts && <AlertsOff />}
         <Text style={styles.small}>
-          {guide && alerts ? 'You can lock your phone. It alerts you if you leave the route.' : 'You can lock your phone. Recording continues.'}
+          {guide && alerts && guide.nav.line.guessed.slice(1).includes(false)
+            ? 'You can lock your phone. It alerts you if you leave the route.'
+            : 'You can lock your phone. Recording continues.'}
           {' '}Airplane mode saves the most battery. GPS still works, but calls to you do not arrive.
         </Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>

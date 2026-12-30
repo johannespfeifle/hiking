@@ -3,14 +3,16 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { AppState, Platform } from 'react-native';
 import { store } from '../data';
-import { acceptFix, startTime, type Fix } from '../lib/geo';
+import { apart, distance, startTime, trackFilter, type Fix } from '../lib/geo';
 import { unnamed } from '../lib/routeNames';
 import { drain } from '../lib/batteryLog';
-import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
-import { startSession, stopSession } from './backgroundSession';
+import { isExact, watchRests } from '../lib/rest';
+import { needsSaver } from '../lib/saving';
+import { onMotion, startSession, stopSession } from './backgroundSession';
 import { barometerAt } from './barometer';
 import { countWake, logPower, powerLog } from './batteryLog';
 import { GPS_MODES, toGpsMode, type GpsMode } from './gpsModes';
+import { getMap, setMap } from './mapState';
 import { followFixes, getNavigation, setNavigation } from './navigation';
 import { toSeaLevel } from './seaLevel';
 
@@ -21,37 +23,83 @@ const CAN_ADAPT = Platform.OS === 'ios';
 
 /** The battery is low. */
 let saving = false;
-/** While the person rests, the phone only looks for its rough position. */
-let rest: Rest | null = null;
-let restTimer: ReturnType<typeof setTimeout> | undefined;
 /** What was asked for last. Unknown after iOS restarted the app, since it goes on with what it had. */
-let asked: { request: string; mode: GpsMode } | null = null;
+let asked: { request: string; saver: boolean; resting: boolean } | null = null;
 /** Points from before the saver ended are handed over later. They may still be rough. */
 let saverEnd = 0;
+/** When GPS was off during a rest. Positions from then can be some 100 m off, and the first ones after it as well. */
+let dark = { from: Infinity, to: Infinity };
+const GPS_START = 10_000; // ms
+const isDark = (f: Fix) => f.t > dark.from && (f.t <= dark.to || (f.t <= dark.to + GPS_START && !isExact(f)));
+/** The last position that was far enough from the one before to count as walking. */
+let passed: Fix | null = null;
+const accept = trackFilter();
 
 TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ data, error }) => {
   if (error) {
     console.warn('Location updates failed:', error.message);
     return;
   }
-  const fixes = await toFixes(data.locations);
-  save(fixes);
-  countWake(fixes.length);
-  await adapt(fixes).catch((e) => console.warn('Could not adapt the GPS:', e));
-  await log();
+  const all = (await toFixes(data.locations)).filter((f) => !isDark(f));
+  showPosition(all.at(-1));
+  if (all.length === 0) rests.doubt();
+  const walked = rests.walked(all);
+  const fixes = apart(inView() ? all : walked, passed, step());
+  passed = fixes.at(-1) ?? passed;
+  const kept = save(fixes);
+  if (fixes.length > 0) countWake(fixes, kept);
+  await adapt().catch(noAdapt);
+  if (fixes.length > 0) await log();
 });
 
 /** For measuring what a hike costs. The app is awake for something else each time. */
 const log = (event?: string, justLeft?: boolean) =>
-  logPower(!isRecording() ? 'off' : rest ? 'rest' : gpsMode(), event, justLeft).catch((e) => console.warn('Battery log:', e));
+  logPower(!isRecording() ? 'off' : inView() ? 'live' : rests.isResting() ? 'rest' : gpsMode(), event, justLeft).catch((e) => console.warn('Battery log:', e));
+const noAdapt = (e: unknown) => console.warn('Could not adapt the GPS:', e);
 
 // Between the two, the app is only covered for a moment, for example by a message.
 AppState.addEventListener('change', async (state) => {
-  if (state !== 'inactive') await log(undefined, state === 'background');
+  if (state === 'inactive') return;
+  if (CAN_ADAPT) await adjust().catch(noAdapt);
+  // Next time, the track is newer than this.
+  if (state === 'background' && getMap().here) setMap({ here: null });
+  await log(undefined, state === 'background');
 });
 
 const isRecording = () => store.activeHike()?.status === 'recording';
 const gpsMode = (): GpsMode => (saving ? 'saver' : toGpsMode(store.getSetting('gps')));
+
+/** In Saver, GPS is mostly off anyway. */
+const canRest = () => CAN_ADAPT && isRecording() && gpsMode() !== 'saver' && store.getSetting('restSaver') !== 'off';
+/** Until there is a first point, GPS is still searching. */
+const hasPoint = () => {
+  const hike = store.activeHike();
+  return !!hike && store.hikePoints(hike.id).at(-1)?.segment === hike.segment;
+};
+const rests = watchRests({
+  isReady: () => canRest() && hasPoint(),
+  adjust: () => void adjust().catch(noAdapt),
+  note: (event) => void log(event),
+});
+onMotion(rests.feel);
+
+/**
+ * Whoever opens the app wants to know where they are, and most stand still for that. iOS keeps back the points since the last batch until the
+ * next one comes, which takes some metres of walking. So it is asked for every position then. The screen needs far more than GPS.
+ */
+const inView = () => CAN_ADAPT && AppState.currentState !== 'background';
+/** Then positions can be rough. */
+const isSaver = () => gpsMode() === 'saver' && !inView();
+/** How far apart the points of the track are, in metres. */
+const step = () => (inView() ? Math.min(GPS_MODES.normal.distance, GPS_MODES[gpsMode()].distance) : GPS_MODES[gpsMode()].distance);
+
+const SEEN = 5; // m
+/** The map shows this instead of the end of the track. Smaller steps are not worth drawing the map again. */
+function showPosition(fix?: Fix) {
+  if (!fix || !inView() || !isRecording() || fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > GPS_MODES.normal.maxAccuracy) return;
+  const { here } = getMap();
+  if (!here || distance(here, fix) >= SEEN) setMap({ here: { lat: fix.lat, lng: fix.lng } });
+}
 
 /** How much the battery loses in an hour, or null if that is not known yet. */
 export const batteryUse = (hikeId: string) => drain(powerLog(hikeId))?.perHour ?? null;
@@ -64,49 +112,31 @@ async function toFixes(locations: Location.LocationObject[], single = false): Pr
     lng: coords.longitude,
     ele: heights[i],
     accuracy: coords.accuracy,
+    speed: coords.speed,
     t: timestamp,
     baro: baro[i],
   }));
 }
 
-/** `exact`: GPS was asked for this position, whatever the mode is. */
-function save(news: Fix[], exact = false) {
-  // A rough position during a rest does not mean that the person walked there, or left the route. It only shows when the walk goes on.
-  const since = exact ? Infinity : (rest?.since ?? Infinity);
-  const fixes = news.filter((f) => f.t <= since);
-  if (isRecording()) followFixes(fixes);
-  const isRough = (f: Fix) => gpsMode() === 'saver' || f.t < saverEnd;
+/** Returns how many of them became points of the track. `exact`: GPS was asked for this position, whatever the mode is. */
+function save(news: Fix[], exact = false): number {
+  if (isRecording()) followFixes(news);
+  const isRough = (f: Fix) => isSaver() || f.t < saverEnd;
   const limit = (f: Fix) => GPS_MODES[isRough(f) ? 'saver' : 'normal'].maxAccuracy;
   // Whatever the phone says about them, heights without GPS can be more than 100 m off.
-  const known = fixes.map((f) => (isRough(f) && !exact ? { ...f, ele: null } : f));
-  store.addFixes(known, (fix, start, previous) => acceptFix(fix, start, previous, limit(fix)));
+  const known = news.map((f) => (isRough(f) && !exact ? { ...f, ele: null } : f));
+  return store.addFixes(known, (fix, start, previous) => accept(fix, start, previous, limit(fix)));
 }
 
 /** Asks for as little GPS as is needed right now. Runs when points arrive, so it wakes nothing extra. */
-async function adapt(fixes: Fix[]) {
+async function adapt() {
   if (!CAN_ADAPT || !isRecording()) return;
   await checkBattery();
-  if (rest && walksOn(rest, fixes)) rest = null;
-  await requestUpdates();
-  waitForRest(fixes.at(-1) ?? null);
+  await adjust();
 }
 
 async function checkBattery() {
   saving = CAN_ADAPT && store.getSetting('autoSaver') !== 'off' && needsSaver(saving, await batteryLevel());
-}
-
-/** While the person moves, points keep coming and start this again each time. */
-function waitForRest(last: Fix | null) {
-  clearTimeout(restTimer);
-  if (!CAN_ADAPT || rest || saving || store.getSetting('restSaver') === 'off') return;
-  const time = quietTime(batchTime());
-  const due = Date.now() + time;
-  restTimer = setTimeout(() => {
-    if (!isRecording()) return;
-    if (!isOnTime(due, Date.now())) return waitForRest(last);
-    rest = { since: Date.now(), at: last };
-    requestUpdates().then(() => log(), (e) => console.warn('Could not adapt the GPS:', e));
-  }, time);
 }
 
 const batteryLevel = async () => {
@@ -129,8 +159,8 @@ async function saveCurrentPosition(limit?: number) {
 const saveLastPoint = () => saveCurrentPosition(4000);
 
 /**
- * Someone who stands still gets no new position, because the next one only comes after some metres of walking. The first
- * answer is often late or too rough, above all near buildings. So the phone is asked until one is good enough, but not for
+ * Someone who locks the phone and stands still gets no new position, because the next one only comes after some metres of walking. The
+ * first answer is often late or too rough, above all near buildings. So the phone is asked until one is good enough, but not for
  * long. GPS is on anyway at that time.
  */
 async function saveFirstPoint() {
@@ -144,6 +174,7 @@ async function saveFirstPoint() {
     await saveCurrentPosition();
     if (isMissing()) await wait(3000);
   }
+  rests.wait();
 }
 const findFirstPoint = () => void saveFirstPoint().catch((e) => console.warn('No first point:', e));
 
@@ -158,21 +189,36 @@ async function startUpdates() {
   if (permission.ios?.accuracy === 'reduced') {
     throw new Error('Recording needs "Precise Location". Turn it on for this app in the iPhone settings.');
   }
-  await requestUpdates();
+  await inTurn(request);
 }
 
 /** How long points are collected with the screen off. With a route less, so that a wrong turn is noticed in time. */
 const batchTime = () => (getNavigation() ? 60_000 : GPS_MODES[gpsMode()].batch);
 
+/** As much GPS as is needed right now. */
+function need(): Pick<Location.LocationTaskOptions, 'accuracy' | 'distanceInterval' | 'deferredUpdatesInterval'> {
+  const mode = GPS_MODES[gpsMode()];
+  // Without a distance, positions also come from someone who stands still.
+  if (inView() || rests.gps() === 'look') return { accuracy: Math.max(mode.accuracy, GPS_MODES.normal.accuracy), deferredUpdatesInterval: 0 };
+  // For 100 m, iOS mostly needs no GPS. Asking for nothing at all would end the recording, because iOS stops the app then.
+  if (rests.gps() === 'off') return { accuracy: Location.Accuracy.Balanced, distanceInterval: 30, deferredUpdatesInterval: 0 };
+  return { accuracy: mode.accuracy, distanceInterval: mode.distance, deferredUpdatesInterval: batchTime() };
+}
+
+let turn: Promise<unknown> = Promise.resolve();
+/** One change after the other, so that the last one is for what is needed last. */
+function inTurn(work: () => Promise<void>) {
+  const run = turn.then(work);
+  turn = run.catch(() => {});
+  return run;
+}
+const adjust = () => inTurn(async () => void (isRecording() && (await request())));
+
 /** Does nothing if the phone already does what is needed. */
-async function requestUpdates() {
-  const name = gpsMode();
-  const mode = GPS_MODES[name];
+async function request() {
+  if (!canRest()) rests.stop();
   const options: Location.LocationTaskOptions = {
-    // During a rest, 100 m are enough. For that iOS mostly needs no GPS, but it still notices when the person walks on.
-    ...(rest
-      ? { accuracy: Location.Accuracy.Balanced, distanceInterval: 30, deferredUpdatesInterval: 0 }
-      : { accuracy: mode.accuracy, distanceInterval: mode.distance, deferredUpdatesInterval: batchTime() }),
+    ...need(),
     activityType: Location.ActivityType.Fitness,
     // iOS can pause GPS by itself, but does not reliably start it again after a rest.
     pausesUpdatesAutomatically: false,
@@ -183,13 +229,18 @@ async function requestUpdates() {
       notificationBody: 'Your location is being recorded on this phone.',
     },
   };
-  const request = JSON.stringify(options);
-  if (request === asked?.request) return;
-  // Also starts the barometer.
-  await startSession();
-  await Location.startLocationUpdatesAsync(TASK, options);
-  if (asked?.mode === 'saver' && name !== 'saver') saverEnd = Date.now();
-  asked = { request, mode: name };
+  const before = asked;
+  const now = { request: JSON.stringify(options), saver: isSaver(), resting: rests.isResting() };
+  const isOff = rests.gps() === 'off' && !inView();
+  // Also starts the barometer and the motion sensor.
+  if (now.resting !== before?.resting) await startSession(now.resting);
+  if (now.request !== before?.request) {
+    if (before?.saver && !now.saver) saverEnd = Date.now();
+    if (isOff) dark = { from: Date.now(), to: Infinity };
+    await Location.startLocationUpdatesAsync(TASK, options);
+    if (!isOff) dark.to = Math.min(dark.to, Date.now());
+  }
+  asked = now;
 }
 
 /** Applies a changed GPS mode or a new route to the running recording. */
@@ -197,23 +248,25 @@ export async function updateGps() {
   if (!isRecording()) return;
   if (!CAN_ADAPT && AppState.currentState !== 'active') return;
   await checkBattery();
-  await requestUpdates();
+  await adjust();
   await log();
 }
 
-async function stopUpdates() {
-  clearTimeout(restTimer);
-  rest = null;
-  asked = null;
-  if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
-  await stopSession();
-}
+const stopUpdates = () =>
+  inTurn(async () => {
+    rests.stop();
+    asked = null;
+    setMap({ here: null });
+    if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);
+    await stopSession();
+  });
 
 export async function startHike() {
   await checkBattery();
   await startUpdates();
   const now = Date.now();
   store.startHike(unnamed(now, 'Hike'), now, await batteryLevel());
+  passed = null;
   await log('start');
   findFirstPoint();
 }
@@ -228,6 +281,7 @@ export async function pauseHike(id: string) {
 export async function resumeHike(id: string) {
   await startUpdates();
   store.resumeHike(id, Date.now());
+  passed = null;
   await log('resume');
   findFirstPoint();
 }
@@ -249,5 +303,7 @@ export async function recoverHike() {
     await log('restart');
   } else if (hike?.status !== 'recording') {
     await stopUpdates();
+  } else if (CAN_ADAPT) {
+    await adjust();
   }
 }

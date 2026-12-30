@@ -2,7 +2,10 @@
 
 `TrailTiles.java` turns the data of [BRouter](https://github.com/abrensch/brouter) (OpenStreetMap, ODbL) into small squares, with which the app finds a
 way by itself. `src/lib/trails.ts` reads them. Every way already has its cost from the profile `hiking-mountain` with `path_preference=3`, the same
-that the app asks brouter.de for, so nearly all routes are the same. Another preference needs new files.
+that the app asks brouter.de for. Another preference needs new files.
+
+`climbs.mjs` then adds how many metres each way goes up and down, with heights from [Mapterhorn](https://mapterhorn.com/attribution). What a metre up costs is decided
+in `src/lib/trails.ts` (`UP`, `DOWN`), so changing that needs no new files. brouter.de does not count climbs with this profile.
 
 Needs Java 17 or later, 13 GB of memory and about 3 minutes for two of the large squares below.
 
@@ -14,9 +17,11 @@ javac -nowarn -cp classes -d classes scripts/trails/TrailTiles.java
 # 5 by 5 degrees each: Switzerland and around it, Austria up to 15 degrees east and north-eastern Italy
 for square in E5_N45 E10_N45; do curl -fo data/$square.rd5 https://brouter.de/brouter/segments4/$square.rd5; done
 java -Xmx13g -cp classes TrailTiles data brouter/misc/profiles2 out
+# Node 22.18 or later. Loads one height tile per square the first time, about 250 MB, and takes about 15 minutes. It goes on where it stopped.
+node scripts/trails/climbs.mjs out heights result
 ```
 
-- The result is 180 MB for these two, in 2,296 files `11/x/y.bin`. Half of them are smaller than 69 KB. They belong on a website that lets others read
+- The result is 200 MB for these two, in 2,296 files `11/x/y.bin`. Half of them are smaller than 69 KB. They belong on a website that lets others read
   its files, such as GitHub Pages, but in a repository of their own. The app looks at `hiking-trail-planning` of the same owner, or at `TRAIL_FILES=https://…`
   (`app.config.js`).
 - Where there is no file, the app asks brouter.de. An area without any way still has a file, so that the app does not ask in vain.

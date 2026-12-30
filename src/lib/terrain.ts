@@ -10,7 +10,7 @@ export async function decodeTile(file: Uint8Array): Promise<HeightTile> {
   return tile;
 }
 
-function heightAt(tile: HeightTile, px: number, py: number): number {
+export function heightAt(tile: HeightTile, px: number, py: number): number {
   const max = tile.width - 1;
   // Terrarium: red and green are whole metres, blue is what comes after the point.
   const read = (x: number, y: number) =>
@@ -27,7 +27,7 @@ function heightAt(tile: HeightTile, px: number, py: number): number {
   );
 }
 
-function locate(p: { lat: number; lng: number }, zoom: number) {
+export function locate(p: { lat: number; lng: number }, zoom: number) {
   const n = 2 ** zoom;
   const lat = (Math.max(-85, Math.min(85, p.lat)) * Math.PI) / 180;
   const x = ((((p.lng + 180) / 360) % 1) + 1) % 1 * n;

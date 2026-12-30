@@ -19,6 +19,8 @@ export interface MapState {
   candidate: { lat: number; lng: number; name: string; /** What it is. */ detail?: string; article?: Article; stop?: MapStop } | null;
   /** Keep the map centred on the current location. This is what turns GPS on. */
   follow: boolean;
+  /** Where the person is right now during a recording, a little ahead of the track. Null while the app is closed, and in the browser. */
+  here: { lat: number; lng: number } | null;
   /** During a recording, a black screen with numbers can replace the map to save battery. */
   mapWhileRecording: boolean;
   /** Points the camera should move to, once. */
@@ -36,6 +38,7 @@ let state: MapState = {
   movingPoint: null,
   candidate: null,
   follow: false,
+  here: null,
   mapWhileRecording: true,
   focus: null,
   pageHeight: 600,
@@ -53,7 +56,7 @@ export function setMap(patch: Partial<MapState>) {
 
 export const getMap = () => state;
 
-/** Switches between the map and the numbers. Following uses the recorded points, so it needs no GPS of its own. */
+/** Switches between the map and the numbers. Following uses the positions of the recording, so it needs no GPS of its own. */
 export const showRecording = (map = true) => setMap({ mapWhileRecording: map, follow: map });
 
 export const useMapState = () =>

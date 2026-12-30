@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { batteryText, drain, isNews, type PowerEntry } from '../src/lib/batteryLog';
+import { batteryText, drain, isNews, middle, type PowerEntry } from '../src/lib/batteryLog';
 
 const START = new Date(2026, 11, 25, 9, 0).getTime();
 const at = (minutes: number, level: number | null, more: Partial<PowerEntry> = {}): PowerEntry => ({
@@ -34,9 +34,20 @@ test('the file says how long the screen was on, and lists every entry', () => {
   expect(text).toContain('App 1.0.0, ios 26.5');
   expect(text).toContain('Battery: 95 % to 85 %');
   expect(text).toContain('Use: 3.0 % per hour');
-  expect(text).toContain('  Phone locked or another app: 3 h 05\n  Map in view: 10 min\n  Only numbers in view: 5 min\nGPS\n  Normal: 3 h 05\n  Little, during a rest: 15 min\n  It woke the app 12 times and brought 120 positions');
-  expect(text).toContain('\n09:00:00,95,,,map,normal,hiking,0,0,start\n');
-  expect(text).toContain('\n11:40:00,85,,yes,off,normal,hiking,2,20,\n');
+  expect(text).toContain('  Phone locked or another app: 3 h 05\n  Map in view: 10 min\n  Only numbers in view: 5 min\nGPS\n  Normal: 3 h 05\n  Off while you stood still, with a look every minute: 15 min\n  It woke the app 12 times and brought 120 positions');
+  expect(text).toContain('\n09:00:00,95,,,map,normal,hiking,0,0,,,start\n');
+  expect(text).toContain('\n11:40:00,85,,yes,off,normal,hiking,2,20,,,\n');
+});
+
+test('the file says how many positions were good enough, and how exact they were', () => {
+  const text = batteryText('Walk', '', [
+    at(0, 0.9, { event: 'start', gps: 'live', wakes: 0, fixes: 0, kept: 0, accuracy: null }), at(5, 0.9, { kept: 19, accuracy: 6 }),
+    at(11, 0.9, { fixes: 80, kept: 0, accuracy: 310, event: 'end' }),
+  ]);
+  expect(text).toContain('  Normal: 6 min\n  Every position, while the app was open: 5 min\n  It woke the app 4 times and brought 100 positions, 19 of them good enough for the track\n');
+  expect(text).toContain('\n09:05:00,90,,,off,normal,hiking,2,20,19,6,\n09:11:00,90,,,off,normal,hiking,2,80,0,310,end\n');
+  expect(middle([12, 5.4, 300])).toBe(12);
+  expect(middle([])).toBeNull();
 });
 
 test('the file tells a locked phone from another app', () => {

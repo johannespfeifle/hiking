@@ -63,6 +63,7 @@ window that stands on the menu, and its word is lit. Maps and layers are in Sett
 A place or a hike in a list opens its page, and the map moves to it. The page is for reading. "Edit" changes the name, the note, the list of a
 place or the points of a route, and deletes it. A place on the map shows its name and one line on the menu, which opens the page. An open
 window stays as it is meanwhile. A second tap on the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
+"Edit" beside it changes the list right there: its name, icon, color and place in the order. Tick some of its places to move them to another list or delete them. There is nothing to save.
 
 The page of a hike or a route has its places as the title and the day below. A route of several days shows its totals and all days at a
 glance, and a tap on a day shows more. "Before you go" has what needs the internet: saving the map (on the phone) and looking for closed trails.
@@ -119,6 +120,24 @@ saving again. Imported routes do not show it.
 - Where only a very long detour leads on, for example across a glacier, the section stays a straight line, and the plan says so.
 - **Moving a point:** hold it until it grows, then tap its new spot. In the browser it can also be dragged, at once with the mouse. Only the sections
   next to it are looked for again, a night there stays, and "Undo" puts it back.
+
+### Walking time
+
+Without breaks, like the official times in Switzerland: 13 minutes for a kilometre, 10 for 100 m up and 3 for 100 m down. The official formula counts each slope on its
+own (`hikingTime` in the [map viewer of swisstopo](https://github.com/geoadmin/web-mapviewer)). This comes close to it: on 17 stages of SwitzerlandMobility it is 4 % too short
+to 5 % too long. DIN 33466, which the app used before, was 17 to 43 % too long there. During a hike, the app adapts the time to your own pace. The sunset warning adds a quarter for breaks.
+
+### Compared with other planners
+
+Stage 11 of the Via Alpina from Grindelwald to Lauterbrunnen, with the same four points in each of them (30 December 2026):
+
+| | Length | Up | Down | Time |
+| --- | --- | --- | --- | --- |
+| Official | 20 km | 1150 m | 1400 m | 6:40 |
+| This app | 19.8 km | 1161 m | 1398 m | 6:55 |
+| GraphHopper | 20 km | 1150 m | 1386 m | 6:23 |
+| OsmAnd | 19.9 km | 1150 m | 1385 m | 7:23 |
+| Mapy.com | 19.9 km | 1155 m | 1396 m | 8:05 |
 
 ## Import from Google Maps
 
@@ -208,9 +227,9 @@ the second device shows a code too, and the first scans it.
 
 - "Start walking" on a route, or on one day of it, records the hike and guides along the line. No connection is needed.
 - It shows distance and climb left, arrival at your own pace, the next km, bends, saved places ahead, and a sunset warning.
-- Three positions in a row more than 50 m off the line (more with poor signal) raise an alert, also with the screen locked.
-  With the screen locked this takes up to a minute or two. It needs notifications to be allowed. If they are not, the
-  recording screen says so.
+- **One notification only: "You left the route. It is 120 m to your left."** It comes once you walked on for 60 m, more than 50 m off the line (more with poor signal), and only
+  while the phone is locked or shows another app. With the screen locked this takes up to a minute or two. It goes away by itself when you are back, and there is at most one in
+  ten minutes. Parts of a plan that are only straight lines never raise it. If notifications are not allowed, the recording screen says so.
 - "Guide me back" leads back along the walked track.
 - **The route can be changed on the way:** "Change route" opens it as a plan, with a point where you are. "Follow" goes on along the new line. What
   you walked still counts. Without a route, "Plan a route" starts where you are.
@@ -225,10 +244,15 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 
 - One GPS request for everything. Watching the route happens when iOS hands over points anyway, so it wakes nothing extra.
 - With the screen off, points arrive in batches: every minute with a route, every 2 minutes without, every 5 in Saver.
-- **Rests:** when no new point has come for a few minutes, the app only asks for a position to 100 m, for which iOS can leave
-  GPS off. After at most 100 m of walking it asks for exact points again. This can be turned off in Settings (iPhone).
+- **While the app is open** (iPhone), every position arrives at once, also from someone who stands still, and with it the points that iOS had kept back.
+  The screen needs far more than GPS then.
 - Three GPS modes. At 20 % battery the app switches to Saver by itself, and back after charging (iPhone). "Saver at 20 % battery" in Settings turns that off.
-  Nothing else makes the track rougher: an exact track matters more, and no log shows yet that Saver saves much.
+- **GPS is off while you stand still** (iPhone): half a minute after the last step it goes off, and it is on again after a few steps. The motion sensor of
+  the phone notices both, which runs all the time anyway. But GPS has the last word. It has to confirm that you stand still before it goes off, so a cable car is no rest. And
+  once a minute it looks if you are still there. If the sensor misses that you walk on, less than 100 m are missing from the track, and after the second time GPS stays on.
+  Replayed with the exact first hour of a real hike, the track was as exact as with GPS always on, and GPS was off 17 % of the time. On an imitated day with breaks it was 29 %.
+  This needs the permission "Motion & Fitness". Without it, or if it is turned off in Settings, GPS stays on.
+- Nothing else makes the track rougher: an exact track matters more, and no log shows yet that Saver saves much.
 - The numbers of a recording show the use per hour as soon as it is known.
 - During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
@@ -241,6 +265,14 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - On the phone, the interface is true black, without shadows, and the only animation is a window that grows after a swipe (0.2 seconds), the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
   more than 60 times a second, the map 30 times.
 - Every hike shows roughly how much battery the phone used. Since iOS 17, iPhones mostly tell apps only steps of 5 %.
+
+### The track
+
+On a real hike, half of the points in Normal were within 1.3 m of the trail on the map, and 9 of 10 within 3.4 m. So they are stored as they are, without smoothing:
+
+- Only positions exact to 35 m count, in Saver to 120 m.
+- One that jumps away is left out until the next one agrees with it: when nobody could have walked that fast, and the phone itself does not say that it is on a ride.
+- The map shows the current position, which can be a few metres ahead of the last point.
 
 ### Heights
 
@@ -264,6 +296,7 @@ While recording, the app notes whenever something changes: the battery level, th
 numbers, another app or nothing was on the screen. Without a change it adds a line every 5 minutes. It never wakes the phone for that, and the log holds no positions.
 "Share battery log" on the page of a finished hike sends it as a text file, with the use per hour at the top. That
 is measured between the moments when the level reached a new step, so it is more exact than the two levels of the hike.
+It also says how many positions were good enough for the track, and how exact the phone said they were.
 
 Install the finished version for that (step 5 above, with `Release`), since the one from the Run button of Xcode uses more. Walk for a few
 hours, so that the battery falls by at least two steps. The share of each app is in the iPhone settings under Battery, and
