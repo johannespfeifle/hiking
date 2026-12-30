@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { joinLegs, NoPathError, parseRoute, routeUrl, splitLegs } from '../lib/brouter';
 import { measure, splitDays, type Measured } from '../lib/days';
+import { distance } from '../lib/geo';
 import { findTrail } from '../lib/trails';
 import type { LngLat, Pt, Route } from '../lib/types';
 import { measureWithHeights } from './heights';
@@ -9,6 +10,8 @@ import { loadSquare, prepareTrails } from './trails';
 type Leg = Pt[] | 'no-path';
 const legs = new Map<string, Leg>();
 const legKey = (a: LngLat, b: LngLat) => `${a}|${b}`;
+const spot = ([lng, lat]: LngLat) => ({ lng, lat });
+const LONG = 50_000; // metres
 
 /** Before editing a saved route: keeps its trails, so that they are not loaded again. That would fail offline. */
 export function reuseTrails({ waypoints, points }: Route) {
@@ -151,7 +154,11 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
   const current = heights?.for === paths ? heights : null;
   let problem: string | null = null;
   if (!routing && followTrails && routed?.offline) {
-    problem = 'The trail service could not be reached. Missing sections are straight lines.';
+    // Outside of our own trails, the server gives up on long sections.
+    const long = waypoints.slice(1).some((b, i) => !legs.has(legKey(waypoints[i], b)) && distance(spot(waypoints[i]), spot(b)) > LONG);
+    problem = long
+      ? 'No way was found for such a long section, so it is a straight line. Undo it, and tap points that are at most 50 km apart.'
+      : 'The trail service could not be reached. Missing sections are straight lines.';
   } else if (!routing && noPath > 0) {
     problem = 'No suitable trail was found for part of the route. That part is a straight line.';
   } else if (current?.measured === null) {

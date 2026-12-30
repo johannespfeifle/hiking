@@ -214,7 +214,13 @@ const REACH = [250, 1000, 5000];
  * nobody means it. The first is cost, about two to three for each metre on trails.
  */
 const maxCost = (metres: number) => 50_000 + 10 * metres;
-const maxSquares = (metres: number) => 24 + metres / 700;
+const maxSquares = (metres: number) => Math.min(250, 24 + metres / 700);
+/**
+ * How much the search aims at the goal. With 1 it finds the best way for sure, but looks in all directions. For 200 km that were 350 squares, 370 MB
+ * of memory, and then no way. With 2.5 it is about 100 squares, and the way is at most 1 % worse.
+ */
+const aim = (metres: number) => (metres < 80_000 ? Math.max(1, 1 + (metres - 20_000) / 40_000) : Math.min(3.5, 2.5 + (metres - 80_000) / 500_000));
+const AHEAD = 4;
 /** Milliseconds of work, after which the app may draw and react. */
 const TURN = 24;
 
@@ -288,10 +294,19 @@ class Queue {
  * points. Throws NoPathError if there is no such way, OutsideError if there are no squares, or whatever `load` throws.
  */
 export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Promise<Pt[]> {
-  const used = new Set<string>();
+  /** Each one is only loaded once, also if `load` forgets it meanwhile. The number of them is what the search is allowed to use. */
+  const loaded = new Map<string, Promise<Square | null>>();
+  const fetch = (x: number, y: number) => {
+    const key = `${x}/${y}`;
+    let square = loaded.get(key);
+    if (!square) {
+      loaded.set(key, (square = load(x, y)));
+      square.catch(() => loaded.delete(key));
+    }
+    return square;
+  };
   const get = async (x: number, y: number) => {
-    used.add(`${x}/${y}`);
-    const square = await load(x, y);
+    const square = await fetch(x, y);
     if (!square) throw new OutsideError('No trails here');
     return square;
   };
@@ -362,11 +377,13 @@ export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Pro
   // No way costs less than its length, so the straight line is the least that is left.
   const east = Math.cos((((from[1] + to[1]) / 2) * Math.PI) / 180) * METRES * 0.999;
   const left = (x: number, y: number) => Math.hypot((x - last.x) * east, (y - last.y) * METRES * 0.999);
+  const straight = left(first.x, first.y);
+  const strength = aim(straight);
   const reach = (s: Seen, node: number, cost: number, edge: number) => {
     if (cost >= s.cost[node]) return;
     s.cost[node] = cost;
     s.edge[node] = edge;
-    queue.add(cost + left(s.square.x[node], s.square.y[node]), [s, node]);
+    queue.add(cost + strength * left(s.square.x[node], s.square.y[node]), [s, node]);
   };
 
   const ends: [number, number, number][] = [
@@ -378,15 +395,26 @@ export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Pro
   reach(about(first.square), first.square.from[first.edge], first.before, -1);
   reach(about(first.square), first.square.to[first.edge], first.after, -1);
 
-  const straight = left(first.x, first.y);
   const [costLimit, squareLimit] = [maxCost(straight), maxSquares(straight)];
+  /** Loads the next squares on the way to the goal meanwhile. One after the other, a long way would mostly wait. */
+  const goal = [worldX(last.x / UNIT) * SIZE, worldY(last.y / UNIT) * SIZE];
+  const prepare = (x: number, y: number) => {
+    if (strength === 1) return;
+    const [dx, dy] = [goal[0] - x - 0.5, goal[1] - y - 0.5];
+    const far = Math.hypot(dx, dy);
+    for (let i = 1; i <= Math.min(AHEAD, far); i++) {
+      fetch(Math.floor(x + 0.5 + (dx * i) / far), Math.floor(y + 0.5 + (dy * i) / far)).catch(() => {});
+    }
+  };
+  prepare(Math.floor(worldX(first.x / UNIT) * SIZE), Math.floor(worldY(first.y / UNIT) * SIZE));
+  let outside = false;
   let turn = Date.now();
   for (let count = 0; queue.size > 0 && queue.lowest < best; count++) {
     if ((count & 255) === 0 && Date.now() - turn > TURN) {
       await new Promise((ok) => setTimeout(ok, 0));
       turn = Date.now();
     }
-    if (queue.lowest > costLimit || used.size > squareLimit) throw new NoPathError('Only with a very long detour');
+    if (queue.lowest > costLimit || loaded.size > squareLimit) throw new NoPathError('Only with a very long detour');
     const [s, node] = queue.take();
     if (s.done[node]) continue;
     s.done[node] = 1;
@@ -403,14 +431,21 @@ export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Pro
     if (x < w || x >= e || y <= south || y > north) {
       // The next square knows all ways from here.
       const [nx, ny] = [Math.floor(worldX(x / UNIT) * SIZE), Math.floor(worldY(y / UNIT) * SIZE)];
-      const ready = await get(nx, ny);
+      const ready = await fetch(nx, ny);
+      if (!ready) {
+        // On a long way, there is most likely another one that stays inside.
+        if (strength === 1) throw new OutsideError('No trails there');
+        outside = true;
+        continue;
+      }
+      prepare(nx, ny);
       if (!ready.index) {
         ready.index = new Map();
         for (let i = 0; i < ready.nodes; i++) ready.index.set(keyOf(ready.x[i], ready.y[i]), i);
       }
       const there = ready.index.get(keyOf(x, y));
       const next = about(ready);
-      if (there === undefined || next === s || cost >= next.cost[there]) continue;
+      if (there === undefined || next === s || next.done[there] || cost >= next.cost[there]) continue;
       next.other.set(there, [s, node]);
       reach(next, there, cost, -2);
       continue;
@@ -422,7 +457,7 @@ export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Pro
     }
   }
 
-  if (best === Infinity) throw new NoPathError('No way between the points');
+  if (best === Infinity) throw outside ? new OutsideError('No way inside') : new NoPathError('No way between the points');
   if (best > costLimit) throw new NoPathError('Only with a very long detour');
   if (!arrived) {
     if (first.point < last.point) add(line, first.square, first.edge, first.point + 1, last.point);

@@ -40,7 +40,8 @@ async function open(x: number, y: number): Promise<Square | null> {
       dropSquare(name);
     }
   }
-  const data = await download(name, path);
+  // A long way needs a hundred of them, and one that fails would stop it all.
+  const data = await download(name, path).catch(() => download(name, path));
   return data && readSquare(data, x, y);
 }
 

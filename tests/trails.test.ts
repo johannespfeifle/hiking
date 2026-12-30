@@ -158,3 +158,46 @@ test('knows which squares lie around a spot', () => {
   expect(squaresAround(mid, 100)).toEqual([[X, Y]]);
   expect(squaresAround([east, north], 100)).toHaveLength(4);
 });
+
+/** A net as wide as the world: the middle of each square is a crossing, with roads to those of its four neighbours. */
+function wideNet(missing: (x: number, y: number) => boolean = () => false) {
+  const middle = (x: number, y: number): LngLat => {
+    const [w, s, e, n] = squareBox(`${X + x}/${Y + y}`, TRAIL_ZOOM);
+    return [(w + e) / 2, (s + n) / 2];
+  };
+  const asked: string[] = [];
+  let open = 0;
+  let most = 0;
+  return {
+    middle, asked, most: () => most,
+    async load(tx: number, ty: number) {
+      const [x, y] = [tx - X, ty - Y];
+      asked.push(`${x}/${y}`);
+      most = Math.max(most, ++open);
+      await new Promise((ok) => setTimeout(ok, 1));
+      open--;
+      if (missing(x, y)) return null;
+      const around = { m: middle(x, y), e: middle(x + 1, y), w: middle(x - 1, y), n: middle(x, y - 1), s: middle(x, y + 1) };
+      return readSquare(pack(around, [['m', 'e', 1], ['w', 'm', 1], ['m', 'n', 1], ['s', 'm', 1]]), tx, ty);
+    },
+  };
+}
+
+test('a very long way aims at the goal, and loads what comes next meanwhile', async () => {
+  const net = wideNet();
+  const line = await findTrail(net.middle(0, 0), net.middle(16, 0), net.load); // 215 km
+  expect(line).toHaveLength(17);
+  expect(new Set(net.asked).size).toBe(net.asked.length); // Each square only once.
+  // Looking in all directions, it would need more than it may use. These roads are worse than most real ways, so real ones need fewer.
+  expect(net.asked.length).toBeLessThan(200);
+  expect(net.most()).toBeGreaterThan(3);
+});
+
+test('a long way goes around a place without trails, a short one asks somebody else', async () => {
+  const hole = wideNet((x, y) => x === 4 && y === 0);
+  const line = await findTrail(hole.middle(0, 0), hole.middle(8, 0), hole.load);
+  expect(line).toHaveLength(11);
+  await expect(findTrail(hole.middle(3, 0), hole.middle(4, 1), hole.load)).rejects.toThrow(OutsideError);
+  const wall = wideNet((x) => x === 4);
+  await expect(findTrail(wall.middle(0, 0), wall.middle(8, 0), wall.load)).rejects.toThrow(/inside|detour/);
+});
