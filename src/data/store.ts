@@ -81,6 +81,11 @@ const MIGRATIONS = [
   ALTER TABLE places ADD COLUMN link TEXT;
   ALTER TABLE places ADD COLUMN rough INTEGER;
   `,
+  // Heights of the ground for finished hikes. What GPS had measured stays on this device.
+  `
+  ALTER TABLE hikes ADD COLUMN ground INTEGER;
+  ALTER TABLE trackPoints ADD COLUMN gpsEle REAL;
+  `,
 ];
 
 /** For new lists of an import: icon and color. */
@@ -106,7 +111,7 @@ const COLUMNS = {
   routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'createdAt', 'updatedAt'],
   hikes: [
     'id', 'name', 'note', 'status', 'startedAt', 'endedAt', 'activeMs', 'segment', 'segmentStartedAt',
-    'distance', 'ascent', 'descent', 'movingMs', 'batteryStart', 'batteryEnd', 'updatedAt',
+    'distance', 'ascent', 'descent', 'movingMs', 'ground', 'batteryStart', 'batteryEnd', 'updatedAt',
   ],
 } as const;
 
@@ -330,6 +335,17 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     activeHike,
     saveHikeText: (id: string, name: string, note: string) =>
       change(() => db.runSync('UPDATE hikes SET name = ?, note = ?, updatedAt = ? WHERE id = ?', [name, note, nextTime('hikes', id), id])),
+    /** Replaces the heights of a finished hike by those of the ground, one for each point. */
+    setGround(id: string, heights: number[]) {
+      const h = getHike(id);
+      const points = hikePoints(id);
+      if (h?.status !== 'finished' || h.ground || points.length !== heights.length) return;
+      change(() => {
+        points.forEach((p, i) => db.runSync('UPDATE trackPoints SET gpsEle = ele, ele = ? WHERE id = ?', [heights[i], p.id]));
+        const { ascent, descent } = hikeStats(hikePoints(id), true);
+        put('hikes', { ...h, ascent, descent, ground: 1 });
+      });
+    },
     deleteHike: (id: string) => change(() => remove('hikes', id)),
     startHike(name: string, now: number, battery: number | null = null): string {
       if (activeHike()) throw new Error('A hike is already being recorded.');

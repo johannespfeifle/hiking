@@ -19,6 +19,14 @@ test('climb ignores noise but counts real climbs', () => {
   expect(climb([null, 5])).toBeNull();
 });
 
+test('a height that jumps is not a climb', () => {
+  const steady = Array.from({ length: 60 }, (_, i) => 1000 + i * 2);
+  const jumps = steady.map((h, i) => (i % 15 === 7 ? h + 80 : h));
+  const options = { threshold: 5, radius: 3 };
+  expect(climb(jumps, options)!.ascent).toBeCloseTo(climb(steady, options)!.ascent, -1);
+  expect(climb(jumps, options)!.descent).toBe(0);
+});
+
 const pt = (segment: number, lat: number, t: number, ele: number | null = null): TrackPoint => ({
   id: 0, segment, lat, lng: 11, ele, t,
 });
@@ -60,6 +68,7 @@ test('a height is only known with an accuracy', () => {
   expect(knownHeight(1240, 6)).toBe(1240);
   expect(knownHeight(0, 6)).toBe(0);
   expect(knownHeight(0, -1)).toBeNull(); // iPhone, position from Wi-Fi
+  expect(knownHeight(1240, 40)).toBeNull(); // too rough
   expect(knownHeight(0, 0)).toBeNull(); // Android, position from the network
   expect(knownHeight(1240, null)).toBe(1240);
   expect(knownHeight(0, undefined)).toBeNull();

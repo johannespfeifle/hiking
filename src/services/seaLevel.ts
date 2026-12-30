@@ -13,7 +13,8 @@ async function difference(): Promise<number | null> {
   if (known && Date.now() - known.at < FRESH) return known.below;
   // Without waiting, this gives the last known position and does not turn GPS on.
   const position = await Location.getPosition({ timeout: 0 }).catch(() => null);
-  if (position && position.altitude !== null) {
+  // A position without GPS can say 0 for the sea level. That would put everything about 50 m off for a while.
+  if (position && position.altitude !== null && position.mslAltitude !== 0) {
     // Older Android phones do not know the sea level.
     known = { below: position.mslAltitude === null ? 0 : position.altitude - position.mslAltitude, at: Date.now() };
   }

@@ -98,6 +98,8 @@ export interface Hike {
   ascent: number;
   descent: number;
   movingMs: number;
+  /** 1 if the heights are those of the ground, no longer those of GPS. */
+  ground?: number | null;
   /** Battery level from 0 to 1, or null if unknown. */
   batteryStart: number | null;
   batteryEnd: number | null;

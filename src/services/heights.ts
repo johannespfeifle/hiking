@@ -30,6 +30,9 @@ async function fetchTile(key: string): Promise<HeightTile> {
   }
 }
 
+/** The heights of the ground at these points. Throws when height data cannot be loaded, for example offline. */
+export const groundHeights = async (points: Pt[]) => (await addHeights(points, loadTile)).map((p) => p.ele!);
+
 /** Throws when height data cannot be loaded, for example offline. */
 export async function measureWithHeights(days: Pt[][]): Promise<Measured> {
   const withHeights: Pt[][] = [];

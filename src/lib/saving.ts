@@ -5,8 +5,8 @@ import { distance, type Fix } from './geo';
 const LOW_BATTERY = 0.2;
 
 /**
- * A little more charge is needed to leave the saver again, so that it does not switch back and forth. Nothing else starts it: in a test of
- * 5 hours, it made the track rough and saved nothing that could be seen.
+ * A little more charge is needed to leave the saver again, so that it does not switch back and forth. Nothing else starts it: an exact
+ * track matters more, and no log shows yet that the saver saves much.
  */
 export const needsSaver = (saving: boolean, level: number | null) =>
   level !== null && level <= (saving ? LOW_BATTERY + 0.05 : LOW_BATTERY);

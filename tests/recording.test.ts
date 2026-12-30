@@ -6,7 +6,7 @@ const phone = vi.hoisted(() => {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
   return {
-    answers: [] as Answer[], asked: 0, app, level: 0.8, exactness: 0, moved: null as ((points: unknown) => Promise<void>) | null,
+    answers: [] as Answer[], asked: 0, app, level: 0.8, exactness: 0, locked: true, moved: null as ((points: unknown) => Promise<void>) | null,
     /** Locks the phone, or opens the app again. */
     goes: (state: string) => {
       app.currentState = state;
@@ -39,7 +39,7 @@ vi.mock('expo-location', () => ({
     );
   },
 }));
-vi.mock('../src/services/backgroundSession', () => ({ startSession: async () => {}, stopSession: async () => {} }));
+vi.mock('../src/services/backgroundSession', () => ({ startSession: async () => {}, stopSession: async () => {}, isLocked: async () => phone.locked }));
 vi.mock('../src/services/seaLevel', () => ({ toSeaLevel: async (at: unknown[]) => at.map(() => 500) }));
 vi.mock('../src/services/mapStyles', () => ({ OVERLAYS: { trails: {} }, overlaySetting: (key: string) => key, toBasemap: () => 'hiking' }));
 vi.mock('../src/services/navigation', () => ({ getNavigation: () => null, setNavigation: () => {}, followFixes: () => {} }));
@@ -134,10 +134,11 @@ test('the battery log notes what changes, and little else', async () => {
   const log = store.powerLog(id);
   expect(log.map((e) => [e.event, e.level, e.screen, e.gps, e.wakes])).toEqual([
     ['start', 0.8, 'map', 'normal', 0],
-    ['', 0.8, 'off', 'normal', 0],
-    ['', 0.75, 'off', 'normal', 5],
-    ['', 0.75, 'off', 'normal', 5],
-    ['', 0.75, 'off', 'normal', 5],
+    ['', 0.8, 'off', 'normal', 0], // It was only just locked, which the phone does not know yet.
+    ['', 0.8, 'locked', 'normal', 1],
+    ['', 0.75, 'locked', 'normal', 4],
+    ['', 0.75, 'locked', 'normal', 5],
+    ['', 0.75, 'locked', 'normal', 5],
     ['', 0.75, 'map', 'normal', 2],
     ['end', 0.75, 'map', 'normal', 0],
   ]);

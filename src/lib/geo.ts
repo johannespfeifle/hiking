@@ -106,6 +106,10 @@ export function densify(pts: Pt[], maxSamples = 500, minStep = 30): Pt[] {
   return out;
 }
 
+/** The middle one of five heights in a row. Unlike an average, a single wrong height changes nothing. */
+const withoutJumps = (values: number[]): number[] =>
+  values.map((v, i) => (i < 2 || i > values.length - 3 ? v : values.slice(i - 2, i + 3).sort((a, b) => a - b)[2]));
+
 function smooth(values: number[], radius: number): number[] {
   return values.map((_, i) => {
     // The window shrinks evenly near the ends, so start and end heights stay exact.
@@ -126,7 +130,7 @@ export function climb(
 ): { ascent: number; descent: number } | null {
   const known = heights.filter((h): h is number => h !== null);
   if (known.length < 2) return null;
-  const values = smooth(known, radius);
+  const values = radius ? smooth(withoutJumps(known), radius) : known;
   let ascent = 0;
   let descent = 0;
   let ref = values[0];
@@ -151,7 +155,8 @@ export interface HikeStats {
 
 const MIN_MOVING_SPEED = 0.3; // m/s
 
-export function hikeStats(points: TrackPoint[]): HikeStats {
+/** `ground`: the heights are those of the ground, which need no smoothing. Then climbs count the same as those of a planned route. */
+export function hikeStats(points: TrackPoint[], ground = false): HikeStats {
   const stats: HikeStats = { distance: 0, ascent: 0, descent: 0, movingMs: 0 };
   // Pauses split a hike into segments. The gap between two segments is not walked distance.
   for (const segment of segments(points)) {
@@ -163,7 +168,7 @@ export function hikeStats(points: TrackPoint[]): HikeStats {
     }
     const c = climb(
       segment.map((p) => p.ele),
-      { threshold: 5, radius: 3 },
+      ground ? {} : { threshold: 5, radius: 3 },
     );
     if (c) {
       stats.ascent += c.ascent;
@@ -199,11 +204,14 @@ export interface Fix {
   t: number;
 }
 
+/** Heights that can be further off than this only add climbs that were never walked. */
+const MAX_HEIGHT_ERROR = 15; // m
+
 /** A phone without a height for a position reports 0 m, with an accuracy of 0 or less. */
 export function knownHeight(altitude?: number | null, accuracy?: number | null): number | null {
   if (altitude == null) return null;
   // Before version 8, Android gives no accuracy at all.
-  return (accuracy == null ? altitude !== 0 : accuracy > 0) ? altitude : null;
+  return (accuracy == null ? altitude !== 0 : accuracy > 0 && accuracy <= MAX_HEIGHT_ERROR) ? altitude : null;
 }
 
 const MAX_ACCURACY = 35; // m

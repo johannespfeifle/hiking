@@ -10,8 +10,8 @@ export interface PowerEntry {
   level: number | null;
   charging: boolean;
   lowPower: boolean;
-  /** Off means that the phone is locked or shows another app. */
-  screen: 'map' | 'numbers' | 'off';
+  /** Off means that the phone is locked or shows another app. Which of both is only known when GPS wakes the app the next time. */
+  screen: 'map' | 'numbers' | 'locked' | 'other' | 'off';
   gps: 'saver' | 'normal' | 'detail' | 'rest' | 'off';
   /** The chosen map, and how many layers are on top of it. */
   map: string;
@@ -44,11 +44,16 @@ export function drain(log: PowerEntry[]): { perHour: number; from: number; to: n
 /** How long each value lasted, the longest first. Every entry counts until the next one. */
 function times<K extends 'screen' | 'gps'>(log: PowerEntry[], key: K): [PowerEntry[K], number][] {
   const sums = new Map<PowerEntry[K], number>();
-  log.slice(1).forEach((e, i) => sums.set(log[i][key], (sums.get(log[i][key]) ?? 0) + e.t - log[i].t));
+  log.slice(1).forEach((e, i) => {
+    const value = log[i][key] === 'off' && (e[key] === 'locked' || e[key] === 'other') ? e[key] : log[i][key];
+    sums.set(value, (sums.get(value) ?? 0) + e.t - log[i].t);
+  });
   return [...sums].sort((a, b) => b[1] - a[1]);
 }
 
-const SCREEN = { map: 'Map in view', numbers: 'Only numbers in view', off: 'Phone locked or another app' };
+const SCREEN = {
+  map: 'Map in view', numbers: 'Only numbers in view', locked: 'Phone locked', other: 'Another app in front', off: 'Phone locked or another app',
+};
 const GPS = { saver: 'Saver', normal: 'Normal', detail: 'Detailed', rest: 'Little, during a rest', off: 'Off, paused' };
 const percent = (level: number | null) => (level === null ? 'unknown' : `${Math.round(level * 100)} %`);
 const seconds = (t: number) => {

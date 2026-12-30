@@ -38,3 +38,11 @@ test('the file says how long the screen was on, and lists every entry', () => {
   expect(text).toContain('\n09:00:00,95,,,map,normal,hiking,0,0,start\n');
   expect(text).toContain('\n11:40:00,85,,yes,off,normal,hiking,2,20,\n');
 });
+
+test('the file tells a locked phone from another app', () => {
+  const text = batteryText('Walk', '', [
+    at(0, 0.9, { event: 'start', screen: 'map' }), at(1, 0.9), at(3, 0.9, { screen: 'locked' }), at(33, 0.9, { screen: 'map' }), at(34, 0.9),
+    at(36, 0.9, { screen: 'other' }), at(50, 0.9, { screen: 'map' }), at(51, 0.9), at(52, 0.9, { screen: 'map', event: 'end' }),
+  ]);
+  expect(text).toContain('  Phone locked: 32 min\n  Another app in front: 16 min\n  Map in view: 3 min\n  Phone locked or another app: 1 min\n');
+});

@@ -219,7 +219,7 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - **Rests:** when no new point has come for a few minutes, the app only asks for a position to 100 m, for which iOS can leave
   GPS off. After at most 100 m of walking it asks for exact points again. This can be turned off in Settings (iPhone).
 - Three GPS modes. At 20 % battery the app switches to Saver by itself, and back after charging (iPhone). "Saver at 20 % battery" in Settings turns that off.
-  Nothing else makes the track rougher: in a test of 5 hours, Saver saved nothing that could be seen.
+  Nothing else makes the track rougher: an exact track matters more, and no log shows yet that Saver saves much.
 - The numbers of a recording show the use per hour as soon as it is known.
 - During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
@@ -233,10 +233,16 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
   more than 60 times a second, the map 30 times.
 - Every hike shows roughly how much battery the phone used. Since iOS 17, iPhones mostly tell apps only steps of 5 %.
 
+### Heights
+
+GPS is far worse at heights than at positions. While recording, only heights exact to 15 m count, and a single one that jumps is left out. A finished
+hike gets the heights of the ground from the same model as planned routes, as soon as its page or the list of walked hikes is open with a connection.
+Then ascent, descent, the profile and the GPX file come from that. This also repairs older hikes. What GPS had measured stays in the database of the phone.
+
 ### Measuring it
 
 While recording, the app notes whenever something changes: the battery level, the GPS mode, rests, and whether the map, only the
-numbers or nothing was on the screen. Without a change it adds a line every 5 minutes. It never wakes the phone for that, and the log holds no positions.
+numbers, another app or nothing was on the screen. Without a change it adds a line every 5 minutes. It never wakes the phone for that, and the log holds no positions.
 "Share battery log" on the page of a finished hike sends it as a text file, with the use per hour at the top. That
 is measured between the moments when the level reached a new step, so it is more exact than the two levels of the hike.
 
@@ -250,7 +256,7 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | --- | --- | --- |
 | OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles, trails) | Maps, finding the way | The map area you look at |
 | swisstopo, basemap.at, Province of Bolzano, IGN, AGEA, VersaTiles | Satellite map, one or two of them at a time | The map area you look at |
-| Terrain Tiles on AWS | Heights, shading of our own map | The map area of a route, or the one you look at |
+| Terrain Tiles on AWS | Heights, shading of our own map | The map area of a route or a finished hike, or the one you look at |
 | brouter.de | Routes along trails, only where we have no trail files | The points you tap there while "Follow trails" is on |
 | OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing | The search text |

@@ -46,6 +46,25 @@ test('recording: pause, resume and finish', () => {
   expect(s.activeHike()).toBeNull();
 });
 
+test('a finished hike gets the heights of the ground, once', () => {
+  const s = testStore();
+  const id = s.startHike('H', 0);
+  s.addFixes([0, 1, 2, 3].map((i) => ({ ...fix(47 + i / 1000, i * 60_000 + 1000), ele: i % 2 ? 900 : 500 })), acceptFix);
+  s.setGround(id, [100, 110, 120, 130]);
+  expect(s.hikePoints(id)[0].ele).toBe(500); // still recording
+  s.finishHike(id, 300_000);
+  expect(s.getHike(id)!.ascent).toBeGreaterThan(300);
+  const { updatedAt } = s.getHike(id)!;
+  s.setGround(id, [100, 110, 120]); // not these points
+  expect(s.getHike(id)!.ground).toBeNull();
+  s.setGround(id, [100, 110, 120, 130]);
+  expect(s.hikePoints(id).map((p) => p.ele)).toEqual([100, 110, 120, 130]);
+  expect(s.getHike(id)).toMatchObject({ ascent: 30, descent: 0, ground: 1, endedAt: 300_000 });
+  expect(s.getHike(id)!.updatedAt).toBeGreaterThan(updatedAt!);
+  s.setGround(id, [1, 2, 3, 4]);
+  expect(s.hikePoints(id)[0].ele).toBe(100);
+});
+
 test('battery drain is shown as a rate, unless it is unknown', () => {
   const h = 3600000;
   expect(formatBattery(0.9, 0.78, 4 * h)).toBe('about 12 % (3 %/h)');

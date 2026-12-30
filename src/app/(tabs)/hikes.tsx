@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { attempt, Button, Empty, Row, Stats, styles, Tabs, Toggle } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
 import { importGpx } from '../../services/files';
+import { levelHikes } from '../../services/hikeHeights';
 import { useMapState } from '../../services/mapState';
 import { canRecord } from '../../services/recording';
 import { useFit } from '../../services/useFit';
@@ -63,6 +64,7 @@ function Planned({ rest }: { rest: number }) {
 
 function Walked({ rest }: { rest: number }) {
   const hikes = useStore((s) => s.hikes());
+  useEffect(() => void levelHikes().catch((e) => console.warn('Heights of the hikes:', e)), []);
   const { shown } = useMapState();
   const fit = useFit(rest);
   const total = (key: 'distance' | 'ascent') => hikes.reduce((sum, h) => sum + h[key], 0);

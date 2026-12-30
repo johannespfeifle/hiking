@@ -2,6 +2,7 @@ import * as Battery from 'expo-battery';
 import { AppState } from 'react-native';
 import { store } from '../data';
 import { isNews, type PowerEntry } from '../lib/batteryLog';
+import { isLocked } from './backgroundSession';
 import { getMap } from './mapState';
 import { OVERLAYS, overlaySetting, toBasemap, type Overlay } from './mapStyles';
 
@@ -25,13 +26,20 @@ function mapName() {
   return toBasemap(store.getSetting('basemap')) + (layers ? `+${layers}` : '');
 }
 
+/** The phone only knows that it is locked some seconds after the app has left the screen. */
+async function screenNow(justLeft: boolean): Promise<PowerEntry['screen']> {
+  if (AppState.currentState !== 'background') return getMap().mapWhileRecording ? 'map' : 'numbers';
+  const locked = justLeft ? null : await isLocked().catch(() => null);
+  return locked === null ? 'off' : locked ? 'locked' : 'other';
+}
+
 /** Writes down what the phone does during a recording. Only call it when the app is awake anyway: it must not cost what it measures. */
-export async function logPower(gps: PowerEntry['gps'], event = '') {
+export async function logPower(gps: PowerEntry['gps'], event = '', justLeft = false) {
   const hikeId = store.activeHike()?.id;
   if (!hikeId) return;
   const t = Date.now();
-  const screen = AppState.currentState === 'background' ? 'off' : getMap().mapWhileRecording ? 'map' : 'numbers';
   const power = await Battery.getPowerStateAsync().catch(() => null);
+  const screen = await screenNow(justLeft);
   const level = power && power.batteryLevel >= 0 ? Math.round(power.batteryLevel * 100) / 100 : null;
   const charging = power?.batteryState === Battery.BatteryState.CHARGING || power?.batteryState === Battery.BatteryState.FULL;
   const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes };

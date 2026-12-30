@@ -41,13 +41,12 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
 });
 
 /** For measuring what a hike costs. The app is awake for something else each time. */
-const log = (event?: string) =>
-  logPower(!isRecording() ? 'off' : rest ? 'rest' : gpsMode(), event).catch((e) => console.warn('Battery log:', e));
+const log = (event?: string, justLeft?: boolean) =>
+  logPower(!isRecording() ? 'off' : rest ? 'rest' : gpsMode(), event, justLeft).catch((e) => console.warn('Battery log:', e));
 
 // Between the two, the app is only covered for a moment, for example by a message.
 AppState.addEventListener('change', async (state) => {
-  if (state === 'inactive') return;
-  await log();
+  if (state !== 'inactive') await log(undefined, state === 'background');
 });
 
 const isRecording = () => store.activeHike()?.status === 'recording';

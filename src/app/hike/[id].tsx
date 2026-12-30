@@ -11,6 +11,7 @@ import { nameTitle } from '../../lib/routeNames';
 import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight, formatSpeed } from '../../lib/format';
 import { shareBatteryLog, shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
+import { levelHike } from '../../services/hikeHeights';
 import { nameHike } from '../../services/names';
 import { useShowOnMap } from '../../services/useShowOnMap';
 import { stopEditing, useUnsaved } from '../../services/useUnsaved';
@@ -25,6 +26,7 @@ export default function HikeScreen() {
   const name = typed ?? hike?.name ?? '';
   useShowOnMap('hike', id, points);
   useEffect(() => void nameHike(id).catch((e) => console.warn('Name of the hike:', e)), [id]);
+  useEffect(() => void levelHike(id).catch((e) => console.warn('Heights of the hike:', e)), [id]);
   const [note, setNote] = useState(hike?.note ?? '');
   const [editing, setEditing] = useState(false);
 
