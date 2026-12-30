@@ -1,5 +1,6 @@
 import type { PowerEntry } from '../lib/batteryLog';
-import { hikeStats, type Fix } from '../lib/geo';
+import type { Fix } from '../lib/geo';
+import { bestHeights, hikeStats } from '../lib/track';
 import type { Day, Hike, LngLat, Photo, Place, PlaceList, Pt, Route, TrackPoint } from '../lib/types';
 
 type Param = string | number | null;
@@ -86,7 +87,14 @@ const MIGRATIONS = [
   ALTER TABLE hikes ADD COLUMN ground INTEGER;
   ALTER TABLE trackPoints ADD COLUMN gpsEle REAL;
   `,
+  // Where the heights of a route are from. How exact each point is, and its height by the barometer.
+  `
+  ALTER TABLE routes ADD COLUMN heights INTEGER;
+  ALTER TABLE trackPoints ADD COLUMN accuracy REAL;
+  ALTER TABLE trackPoints ADD COLUMN baro REAL;
+  `,
 ];
+const POINT = 'id, segment, lat, lng, ele, t, accuracy, baro';
 
 /** For new lists of an import: icon and color. */
 export const PINS = [
@@ -108,7 +116,7 @@ const COLUMNS = {
   lists: ['id', 'name', 'emoji', 'color', 'createdAt', 'updatedAt'],
   places: ['id', 'listId', 'name', 'note', 'lat', 'lng', 'link', 'rough', 'createdAt', 'updatedAt'],
   photos: ['id', 'placeId', 'file', 'updatedAt'],
-  routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'createdAt', 'updatedAt'],
+  routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'heights', 'createdAt', 'updatedAt'],
   hikes: [
     'id', 'name', 'note', 'status', 'startedAt', 'endedAt', 'activeMs', 'segment', 'segmentStartedAt',
     'distance', 'ascent', 'descent', 'movingMs', 'ground', 'batteryStart', 'batteryEnd', 'updatedAt',
@@ -205,15 +213,21 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     }, at);
 
   const insertPoint = (hikeId: string, p: Omit<TrackPoint, 'id'>) =>
-    db.runSync('INSERT INTO trackPoints (hikeId, segment, lat, lng, ele, t) VALUES (?, ?, ?, ?, ?, ?)', [
-      hikeId, p.segment, p.lat, p.lng, p.ele, p.t,
+    db.runSync('INSERT INTO trackPoints (hikeId, segment, lat, lng, ele, t, accuracy, baro) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+      hikeId, p.segment, p.lat, p.lng, p.ele, p.t, p.accuracy ?? null, p.baro ?? null,
     ]);
+  /** What GPS said stays beside it. */
+  const putHeights = (points: TrackPoint[], heights: (number | null)[]) =>
+    points.map((p, i) => {
+      db.runSync('UPDATE trackPoints SET gpsEle = coalesce(gpsEle, ele), ele = ? WHERE id = ?', [heights[i], p.id]);
+      return { ...p, ele: heights[i] };
+    });
 
   const getHike = (id: string) => db.getFirstSync<Hike>('SELECT * FROM hikes WHERE id = ?', [id]);
 
   const hikePoints = (hikeId: string, afterId = 0) =>
     db.getAllSync<TrackPoint>(
-      'SELECT id, segment, lat, lng, ele, t FROM trackPoints WHERE hikeId = ? AND id > ? ORDER BY id',
+      `SELECT ${POINT} FROM trackPoints WHERE hikeId = ? AND id > ? ORDER BY id`,
       [hikeId, afterId],
     );
 
@@ -314,6 +328,13 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       change(() => putRoute({ ...input, id, createdAt: input.createdAt ?? Date.now() }));
       return id;
     },
+    /** When it last changed, or null if there is no such route. */
+    routeTime: (id: string) => timeOf('routes', id),
+    /** Those planned in the app whose heights are not from `source`, and all without any. A GPX file with heights keeps its own. */
+    routesWithout: (source: number) =>
+      db
+        .getAllSync<{ id: string }>('SELECT id FROM routes WHERE coalesce(heights, 0) <> ? AND (waypoints IS NOT NULL OR ascent IS NULL)', [source])
+        .map((r) => r.id),
     deleteRoute: (id: string) => change(() => remove('routes', id)),
 
     // Hikes
@@ -335,15 +356,14 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     activeHike,
     saveHikeText: (id: string, name: string, note: string) =>
       change(() => db.runSync('UPDATE hikes SET name = ?, note = ?, updatedAt = ? WHERE id = ?', [name, note, nextTime('hikes', id), id])),
-    /** Replaces the heights of a finished hike by those of the ground, one for each point. */
-    setGround(id: string, heights: number[]) {
+    /** Gives a finished hike the heights of the ground, one for each point. */
+    setGround(id: string, ground: number[]) {
       const h = getHike(id);
       const points = hikePoints(id);
-      if (h?.status !== 'finished' || h.ground || points.length !== heights.length) return;
+      if (h?.status !== 'finished' || h.ground === 2 || points.length !== ground.length) return;
       change(() => {
-        points.forEach((p, i) => db.runSync('UPDATE trackPoints SET gpsEle = ele, ele = ? WHERE id = ?', [heights[i], p.id]));
-        const { ascent, descent } = hikeStats(hikePoints(id), true);
-        put('hikes', { ...h, ascent, descent, ground: 1 });
+        const { ascent, descent } = hikeStats(putHeights(points, bestHeights(points, ground)), true);
+        put('hikes', { ...h, ascent, descent, ground: 2 });
       });
     },
     deleteHike: (id: string) => change(() => remove('hikes', id)),
@@ -373,12 +393,13 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     finishHike(id: string, now: number, battery: number | null = null) {
       const h = getHike(id);
       if (!h || h.status === 'finished') return;
-      const stats = hikeStats(hikePoints(id));
-      change(() =>
+      const points = hikePoints(id);
+      change(() => {
+        const better = putHeights(points, bestHeights(points));
         put('hikes', {
-          ...h, ...stats, status: 'finished', endedAt: now, activeMs: closeSegment(h, now), batteryEnd: battery,
-        }),
-      );
+          ...h, ...hikeStats(better), status: 'finished', endedAt: now, activeMs: closeSegment(h, now), batteryEnd: battery,
+        });
+      });
     },
     /** Tells nobody, because nothing on the screen shows it during a recording. */
     addPower: (hikeId: string, entry: PowerEntry) =>
@@ -393,13 +414,13 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       const h = activeHike();
       if (h?.status !== 'recording') return;
       let previous = db.getFirstSync<TrackPoint>(
-        'SELECT id, segment, lat, lng, ele, t FROM trackPoints WHERE hikeId = ? AND segment = ? ORDER BY id DESC LIMIT 1',
+        `SELECT ${POINT} FROM trackPoints WHERE hikeId = ? AND segment = ? ORDER BY id DESC LIMIT 1`,
         [h.id, h.segment],
       );
       const good: TrackPoint[] = [];
       for (const fix of [...fixes].sort((a, b) => a.t - b.t)) {
         if (!accept(fix, h.segmentStartedAt, previous)) continue;
-        previous = { id: 0, segment: h.segment, lat: fix.lat, lng: fix.lng, ele: fix.ele, t: Math.round(fix.t) };
+        previous = { id: 0, segment: h.segment, lat: fix.lat, lng: fix.lng, ele: fix.ele, t: Math.round(fix.t), accuracy: fix.accuracy, baro: fix.baro };
         good.push(previous);
       }
       if (good.length) change(() => good.forEach((p) => insertPoint(h.id, p)), true);

@@ -133,8 +133,8 @@ export default function Settings() {
             Maps: © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA), OpenFreeMap, © OpenMapTiles, © swisstopo, ©
             ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Satellite: © swisstopo, © basemap.at (CC BY 4.0), ©
             Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, © AGEA (CC BY 4.0), VersaTiles with the photos of many
-            European countries and modified Copernicus Sentinel data (versatiles.org/sources). Trails: © Waymarked Trails (CC-BY-SA). Railway network: © OpenStreetMap contributors, Overture Maps. Routing: BRouter, with data of OpenStreetMap contributors (ODbL). Heights: Terrain Tiles on AWS Open Data, from Mapzen and others.
-            Italian contour lines and rocks: TINITALY 1.1 by S. Tarquini and others, INGV (CC BY 4.0). French rocks: RGE ALTI © IGN.
+            European countries and modified Copernicus Sentinel data (versatiles.org/sources). Trails: © Waymarked Trails (CC-BY-SA). Railway network: © OpenStreetMap contributors, Overture Maps. Routing: BRouter, with data of OpenStreetMap contributors (ODbL). Heights: © Mapterhorn (mapterhorn.com/attribution).
+            Shading: Terrain Tiles on AWS Open Data, from Mapzen and others.            Italian contour lines and rocks: TINITALY 1.1 by S. Tarquini and others, INGV (CC BY 4.0). French rocks: RGE ALTI © IGN.
           </Text>
         </More>
       </View>

@@ -2,13 +2,16 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
-import { store } from '../data';
+import { store, useStore } from '../data';
 import { keepHeights, toggleOvernight, undo, type PlanPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
 import { walkingTimeMs } from '../lib/geo';
-import { getMap, setMap, type MapState } from '../services/mapState';
+import { getMap, setMap, showRecording, type MapState } from '../services/mapState';
 import { nameToSave } from '../services/names';
+import { isFollowed } from '../services/navigation';
+import { canRecord } from '../services/recording';
 import type { PlannedRoute } from '../services/usePlannedRoute';
+import { walk, walkOn } from '../services/walk';
 import { DayStrip } from './DayStrip';
 import { MenuItem, WindowTitle } from './Menu';
 import { Button, Chip, Stats, styles } from './ui';
@@ -21,7 +24,8 @@ export function closePlan() {
   const { plan } = getMap();
   const close = () => {
     setMap({ plan: null });
-    if (plan?.routeId) router.push(`/route/${plan.routeId}`);
+    if (canRecord && store.activeHike()) showRecording();
+    else if (plan?.routeId) router.push(`/route/${plan.routeId}`);
   };
   if (!plan?.waypoints.length) return close();
   Alert.alert('Discard this plan?', plan.routeId ? 'The saved route stays as it was.' : undefined, [
@@ -57,10 +61,21 @@ export function PlanPanel({ plan, route, followTrails }: {
 
   const update = (next: PlanPoints) => setMap({ plan: { ...next, routeId } });
   const multiDay = measured.days.length > 1;
-  const save = () => {
+  /** During a hike, a plan can be followed right away. */
+  const walking = useStore((s) => canRecord && !!s.activeHike());
+  const followed = walking && !!routeId && isFollowed(routeId);
+  const saveRoute = () => {
     const old = routeId ? store.getRoute(routeId) : null;
     const base = { note: '', ...old, name: nameToSave(old, waypoints) };
-    const id = store.saveRoute({ ...base, waypoints, overnight: overnight.filter((i) => i < last), ...keepHeights(measured, plan, old) });
+    return store.saveRoute({ ...base, waypoints, overnight: overnight.filter((i) => i < last), ...keepHeights(measured, plan, old) });
+  };
+  const follow = () => {
+    const id = saveRoute();
+    if (followed) walkOn(id);
+    else walk({ type: 'route', id, day: null, reverse: false });
+  };
+  const save = () => {
+    const id = saveRoute();
     setMap({ plan: null, shown: { type: 'route', id } });
     router.push(`/route/${id}`);
   };
@@ -100,7 +115,8 @@ export function PlanPanel({ plan, route, followTrails }: {
       )}
       {enough && problem && <Text style={styles.small}>{problem}</Text>}
       <View style={styles.buttons}>
-        <Button title="Save" kind="primary" disabled={!enough || status === 'routing'} onPress={save} />
+        {walking && <Button title="Follow" kind="primary" disabled={!enough || status === 'routing'} onPress={follow} />}
+        {!followed && <Button title="Save" kind={walking ? undefined : 'primary'} disabled={!enough || status === 'routing'} onPress={save} />}
         <Button title={dayEnded ? 'Continue day' : 'End day'} disabled={!enough} onPress={() => update(toggleOvernight(plan, last))} />
         <Button title="Loop" disabled={!enough} onPress={() => update({ ...plan, waypoints: [...waypoints, waypoints[0]] })} />
         <Chip role="switch" title="Follow trails" on={followTrails} onPress={() => store.setSetting('followTrails', followTrails ? 'off' : 'on')} />

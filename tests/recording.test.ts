@@ -6,7 +6,7 @@ const phone = vi.hoisted(() => {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
   return {
-    answers: [] as Answer[], asked: 0, app, level: 0.8, exactness: 0, locked: true, moved: null as ((points: unknown) => Promise<void>) | null,
+    answers: [] as Answer[], asked: 0, app, level: 0.8, pressures: [] as number[], exactness: 0, locked: true, moved: null as ((points: unknown) => Promise<void>) | null,
     /** Locks the phone, or opens the app again. */
     goes: (state: string) => {
       app.currentState = state;
@@ -39,7 +39,7 @@ vi.mock('expo-location', () => ({
     );
   },
 }));
-vi.mock('../src/services/backgroundSession', () => ({ startSession: async () => {}, stopSession: async () => {}, isLocked: async () => phone.locked }));
+vi.mock('../src/services/backgroundSession', () => ({ startSession: async () => {}, stopSession: async () => {}, isLocked: async () => phone.locked, takePressures: async () => phone.pressures.splice(0) }));
 vi.mock('../src/services/seaLevel', () => ({ toSeaLevel: async (at: unknown[]) => at.map(() => 500) }));
 vi.mock('../src/services/mapStyles', () => ({ OVERLAYS: { trails: {} }, overlaySetting: (key: string) => key, toBasemap: () => 'hiking' }));
 vi.mock('../src/services/navigation', () => ({ getNavigation: () => null, setNavigation: () => {}, followFixes: () => {} }));
@@ -208,4 +208,47 @@ test('the battery can also be left alone', async () => {
   expect(phone.exactness).toBe(4);
   phone.goes('active');
   store.setSetting('autoSaver', 'on');
+});
+
+test('rough positions during a rest do not become a track, and the walk goes on after it', async () => {
+  phone.level = 0.8;
+  await stand(2, { after: 1000, accuracy: 5 });
+  const { id } = store.activeHike()!;
+  phone.goes('background');
+  await walk(3);
+  const before = store.hikePoints(id).length;
+  await vi.advanceTimersByTimeAsync(6 * 60_000);
+  expect(phone.exactness).toBe(3); // It rests.
+  const near = (east: number) => ({ timestamp: Date.now(), coords: { latitude: 47 + walked * 0.0001, longitude: 9 + east, accuracy: 30, altitude: 340 } });
+  await phone.moved!({ data: { locations: [near(0.0003)] }, error: null });
+  expect(store.hikePoints(id)).toHaveLength(before);
+  expect(phone.exactness).toBe(3);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await phone.moved!({ data: { locations: [near(0.002)] }, error: null });
+  expect(phone.exactness).toBe(4);
+  await walk(1);
+  expect(store.hikePoints(id)).toHaveLength(before + 4);
+  phone.goes('active');
+});
+
+test('each point knows the height by the barometer, and heights without GPS are not trusted', async () => {
+  phone.level = 0.8;
+  await stand(2, { after: 1000, accuracy: 5 });
+  const { id } = store.activeHike()!;
+  // One reading every 4 s, for less than two minutes.
+  phone.pressures = Array.from({ length: 24 }, (_, i) => [Date.now() + i * 4000, 95 - i * 0.01]).flat();
+  await walk(3);
+  const points = store.hikePoints(id);
+  expect(points.at(0)).toMatchObject({ accuracy: 5, ele: 500, baro: null });
+  // Those at 75 and 90 s.
+  const measured = points.slice(1, 4).map((p) => p.baro!);
+  expect(measured.every((h, i) => h > 500 && (i === 0 || h > measured[i - 1]))).toBe(true);
+  expect(points.at(-1)!.baro).toBeNull(); // Nothing was measured for so long.
+  phone.level = 0.1;
+  await walk(2);
+  expect(phone.exactness).toBe(3);
+  await walk(1);
+  expect(store.hikePoints(id).at(-1)).toMatchObject({ ele: null });
+  phone.level = 0.8;
+  await updateGps();
 });

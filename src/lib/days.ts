@@ -1,4 +1,5 @@
-import { climb, nearest, pathLength } from './geo';
+import { climbsAlong } from './climb';
+import { nearest, pathLength } from './geo';
 import type { Day, LngLat, Pt, Route } from './types';
 
 /** Cuts a list at the overnight stops. A stop belongs to both days, as end and as start. */
@@ -16,19 +17,21 @@ export interface Measured {
   /** Null when no height data is known. */
   ascent: number | null;
   descent: number | null;
+  /** See Route. */
+  heights: number | null;
 }
 
-/** Joins the days into one route and measures each of them. */
-export function measure(dayPoints: Pt[][]): Measured {
+/** Joins the days into one route and measures each of them. `heights` says where its heights are from, see Route. */
+export function measure(dayPoints: Pt[][], heights: number | null = null): Measured {
   const points: Pt[] = [];
   const days = dayPoints.map((day, i): Day => {
     for (const p of i === 0 ? day : day.slice(1)) points.push(p);
-    const c = climb(day.map((p) => p.ele));
+    const c = climbsAlong(day);
     return {
       end: points.length - 1,
       distance: pathLength(day),
-      ascent: c?.ascent ?? null,
-      descent: c?.descent ?? null,
+      ascent: c?.up.at(-1) ?? null,
+      descent: c?.down.at(-1) ?? null,
     };
   });
   const total = (key: 'ascent' | 'descent') =>
@@ -39,6 +42,7 @@ export function measure(dayPoints: Pt[][]): Measured {
     distance: days.reduce((sum, d) => sum + d.distance, 0),
     ascent: total('ascent'),
     descent: total('descent'),
+    heights,
   };
 }
 
@@ -50,8 +54,8 @@ export function keepHeights(measured: Measured, plan: PlanPoints, saved: Route |
     measured.days.length === saved.days.length &&
     measured.days.every((d, i) => Math.abs(d.distance - saved.days[i].distance) < 1);
   if (!same) return measured;
-  const { points, days, distance, ascent, descent } = saved;
-  return { points, days, distance, ascent, descent };
+  const { points, days, distance, ascent, descent, heights = null } = saved;
+  return { points, days, distance, ascent, descent, heights };
 }
 
 export const dayPoints = (points: Pt[], days: Day[]): Pt[][] =>

@@ -1,5 +1,7 @@
-import { walkingTimeMs } from './geo';
-import type { Pt } from './types';
+import { climbsAlong } from './climb';
+import { splitDays, type PlanPoints } from './days';
+import { distance, walkingTimeMs } from './geo';
+import type { LngLat, Pt } from './types';
 
 /** Follows a line. Needs neither network nor map, so it also works with the screen off. */
 export interface NavLine {
@@ -54,22 +56,8 @@ export function prepareLine(input: Pt[]): NavLine {
   const at = [0];
   for (let i = 1; i < points.length; i++) at.push(at[i - 1] + Math.hypot(...delta(points[i - 1], points[i])));
 
-  let up: number[] | null = null;
-  let down: number[] | null = null;
-  const known = points.filter((p) => p.ele !== null);
-  if (known.length > 1) {
-    // Same rules as climb(): unknown heights are skipped, and only changes of 3 m or more count.
-    up = [0];
-    down = [0];
-    let ref = known[0].ele!;
-    for (let i = 1; i < points.length; i++) {
-      const change = (points[i].ele ?? ref) - ref;
-      up.push(up[i - 1] + (change >= 3 ? change : 0));
-      down.push(down[i - 1] + (change <= -3 ? -change : 0));
-      if (Math.abs(change) >= 3) ref += change;
-    }
-  }
-
+  // The same rules as for the numbers of the route itself.
+  const { up, down } = climbsAlong(points) ?? { up: null, down: null };
   const line = { points, at, up, down, bends: [] as NavLine['bends'] };
   const REACH = 25;
   let best: { at: number; angle: number } | null = null;
@@ -168,10 +156,36 @@ export function advance(line: NavLine, state: NavState, p: NavPosition): { state
 }
 
 /** After a restart of the app: where the points recorded so far led to. */
-export function replay(line: NavLine, walked: { lat: number; lng: number }[]): NavState {
+export function replay(line: NavLine, walked: { lat: number; lng: number; accuracy?: number | null }[]): NavState {
   let state = START;
-  for (const { lat, lng } of walked) state = advance(line, state, { lat, lng, accuracy: null }).state;
+  for (const { lat, lng, accuracy = null } of walked) state = advance(line, state, { lat, lng, accuracy }).state;
   return state;
+}
+
+/**
+ * To change a route on the way: its tapped points, and between those already passed and the others, where the person is now. So what was walked
+ * stays, and the new way begins here. `day` is the one that is being walked, or null for all.
+ */
+export function planFromHere(plan: PlanPoints, line: NavLine, state: NavState, day: number | null, [lng, lat]: LngLat): PlanPoints {
+  const days = splitDays(plan.waypoints, plan.overnight);
+  const first = day === null ? 0 : days.slice(0, day).reduce((sum, d) => sum + d.length - 1, 0);
+  const own = (day !== null && days[day]) || plan.waypoints;
+  let passed = 0;
+  for (let from = 0; state.joined && passed < own.length; passed++) {
+    const [x, y] = own[passed];
+    const at = line.points.findIndex((p, i) => i >= from && Math.abs(p.lng - x) < 1e-7 && Math.abs(p.lat - y) < 1e-7);
+    if (at < 0 || line.at[at] > state.progress) break;
+    from = at + 1;
+  }
+  const here = first + passed;
+  const near = [plan.waypoints[here - 1], plan.waypoints[here]].some((p) => p && distance({ lng: p[0], lat: p[1] }, { lng, lat }) < 30);
+  // Before the first or behind the last point of a day, it would belong to another one.
+  const outside = (passed === 0 && first > 0) || (passed === own.length && here < plan.waypoints.length);
+  if (near || outside) return { waypoints: plan.waypoints, overnight: plan.overnight };
+  return {
+    waypoints: [...plan.waypoints.slice(0, here), [lng, lat], ...plan.waypoints.slice(here)],
+    overnight: plan.overnight.map((i) => (i >= here ? i + 1 : i)),
+  };
 }
 
 export interface Ahead {

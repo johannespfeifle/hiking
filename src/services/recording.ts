@@ -8,6 +8,7 @@ import { unnamed } from '../lib/routeNames';
 import { drain } from '../lib/batteryLog';
 import { isOnTime, needsSaver, quietTime, walksOn, type Rest } from '../lib/saving';
 import { startSession, stopSession } from './backgroundSession';
+import { barometerAt } from './barometer';
 import { countWake, logPower, powerLog } from './batteryLog';
 import { GPS_MODES, toGpsMode, type GpsMode } from './gpsModes';
 import { followFixes, getNavigation, setNavigation } from './navigation';
@@ -57,22 +58,28 @@ export const batteryUse = (hikeId: string) => drain(powerLog(hikeId))?.perHour ?
 
 async function toFixes(locations: Location.LocationObject[], single = false): Promise<Fix[]> {
   const heights = await toSeaLevel(locations.map((l) => l.coords), single);
+  const baro = await barometerAt(locations.map((l) => l.timestamp));
   return locations.map(({ coords, timestamp }, i) => ({
     lat: coords.latitude,
     lng: coords.longitude,
     ele: heights[i],
     accuracy: coords.accuracy,
     t: timestamp,
+    baro: baro[i],
   }));
 }
 
-function save(fixes: Fix[]) {
-  const { maxAccuracy } = GPS_MODES[gpsMode()];
-  // A rough position during a rest does not mean that the route was left.
-  const { since } = rest ?? { since: Infinity };
-  if (isRecording()) followFixes(fixes.filter((f) => f.t <= since));
-  const limit = (f: Fix) => (f.t < saverEnd ? GPS_MODES.saver.maxAccuracy : maxAccuracy);
-  store.addFixes(fixes, (fix, start, previous) => acceptFix(fix, start, previous, limit(fix)));
+/** `exact`: GPS was asked for this position, whatever the mode is. */
+function save(news: Fix[], exact = false) {
+  // A rough position during a rest does not mean that the person walked there, or left the route. It only shows when the walk goes on.
+  const since = exact ? Infinity : (rest?.since ?? Infinity);
+  const fixes = news.filter((f) => f.t <= since);
+  if (isRecording()) followFixes(fixes);
+  const isRough = (f: Fix) => gpsMode() === 'saver' || f.t < saverEnd;
+  const limit = (f: Fix) => GPS_MODES[isRough(f) ? 'saver' : 'normal'].maxAccuracy;
+  // Whatever the phone says about them, heights without GPS can be more than 100 m off.
+  const known = fixes.map((f) => (isRough(f) && !exact ? { ...f, ele: null } : f));
+  store.addFixes(known, (fix, start, previous) => acceptFix(fix, start, previous, limit(fix)));
 }
 
 /** Asks for as little GPS as is needed right now. Runs when points arrive, so it wakes nothing extra. */
@@ -115,7 +122,7 @@ async function saveCurrentPosition(limit?: number) {
   const result = await (limit ? Promise.race([position, wait(limit)]) : position);
   if (!result) return;
   const startedAt = store.activeHike()?.segmentStartedAt ?? 0;
-  save((await toFixes([result], true)).map((f) => ({ ...f, t: startTime(f.t, startedAt) })));
+  save((await toFixes([result], true)).map((f) => ({ ...f, t: startTime(f.t, startedAt) })), true);
 }
 
 /** iOS drops batched points it has not handed over yet, so this at least stores where the hike really ended. */
@@ -178,6 +185,7 @@ async function requestUpdates() {
   };
   const request = JSON.stringify(options);
   if (request === asked?.request) return;
+  // Also starts the barometer.
   await startSession();
   await Location.startLocationUpdatesAsync(TASK, options);
   if (asked?.mode === 'saver' && name !== 'saver') saverEnd = Date.now();

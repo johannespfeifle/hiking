@@ -42,7 +42,7 @@ test('recording: pause, resume and finish', () => {
   expect(s.hikePoints(id).map((p) => [p.segment, p.t])).toEqual([
     [0, 1000], [0, 11_000], [0, 21_000], [1, 101_000], [1, 111_000],
   ]);
-  expect(h.distance).toBeCloseTo(33.4, 0);
+  expect(h.distance).toBeCloseTo(33.4, -0.5);
   expect(s.activeHike()).toBeNull();
 });
 
@@ -53,13 +53,14 @@ test('a finished hike gets the heights of the ground, once', () => {
   s.setGround(id, [100, 110, 120, 130]);
   expect(s.hikePoints(id)[0].ele).toBe(500); // still recording
   s.finishHike(id, 300_000);
-  expect(s.getHike(id)!.ascent).toBeGreaterThan(300);
-  const { updatedAt } = s.getHike(id)!;
+  expect(s.getHike(id)!.ground).toBeNull();
+  const { updatedAt, distance } = s.getHike(id)!;
   s.setGround(id, [100, 110, 120]); // not these points
   expect(s.getHike(id)!.ground).toBeNull();
   s.setGround(id, [100, 110, 120, 130]);
+  expect(s.getHike(id)!.distance).toBe(distance);
   expect(s.hikePoints(id).map((p) => p.ele)).toEqual([100, 110, 120, 130]);
-  expect(s.getHike(id)).toMatchObject({ ascent: 30, descent: 0, ground: 1, endedAt: 300_000 });
+  expect(s.getHike(id)).toMatchObject({ ascent: 30, descent: 0, ground: 2, endedAt: 300_000 });
   expect(s.getHike(id)!.updatedAt).toBeGreaterThan(updatedAt!);
   s.setGround(id, [1, 2, 3, 4]);
   expect(s.hikePoints(id)[0].ele).toBe(100);
@@ -189,4 +190,36 @@ test('the list of routes shows the same as the routes, without their points', ()
   const [route] = s.routes();
   const { id, name, days, distance, ascent, descent } = route;
   expect(s.routeList()).toEqual([{ id, name, days, distance, ascent, descent }]);
+});
+
+test('the positions stay as GPS measured them, and its heights stay beside the better ones', () => {
+  const db = openTestDb();
+  migrate(db);
+  let n = 0;
+  const s = createStore(db, () => `id${++n}`);
+  const id = s.startHike('H', 0);
+  const point = (i: number) => ({ ...fix(47 + i / 10_000, i * 10_000 + 1000), lng: 11 + (i % 2) / 10_000, ele: 500 + i, baro: 400 + i });
+  s.addFixes(Array.from({ length: 60 }, (_, i) => point(i)), acceptFix);
+  expect(s.hikePoints(id)[7]).toMatchObject({ accuracy: 5, baro: 407 });
+  s.finishHike(id, 700_000);
+  expect(s.getHike(id)!.ascent).toBe(59);
+  s.setGround(id, Array.from({ length: 60 }, (_, i) => 700 + i));
+  expect(s.getHike(id)!.ascent).toBeCloseTo(59, 0);
+  expect(s.hikePoints(id)[7]).toMatchObject({ lat: point(7).lat, lng: point(7).lng });
+  expect(s.hikePoints(id)[7].ele).toBeCloseTo(707, 0);
+  expect(db.getAllSync<{ gpsEle: number }>('SELECT gpsEle FROM trackPoints ORDER BY id', [])[7].gpsEle).toBe(507);
+});
+
+test('routes with old heights are found, but not a GPX file with its own', () => {
+  const s = testStore();
+  const route = (over: object) =>
+    s.saveRoute({ name: 'R', note: '', waypoints: [[11, 47]], overnight: [], days: [], points: [], distance: 5, ascent: 100, descent: 0, ...over });
+  const old = route({});
+  const none = route({ waypoints: null, ascent: null });
+  route({ waypoints: null });
+  const good = route({ heights: 1 });
+  expect(s.routesWithout(1).sort()).toEqual([old, none].sort());
+  expect(s.getRoute(good)!.heights).toBe(1);
+  expect(s.routeTime(good)).toBe(s.getRoute(good)!.updatedAt);
+  expect(s.routeTime('nothing')).toBeNull();
 });

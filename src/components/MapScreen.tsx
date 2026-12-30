@@ -67,12 +67,27 @@ const routeLines = (days: Pt[][], routing = false) =>
       : days.map((points, i) => ({ color: i % 2 ? colors.routeAlternate : colors.route, points })),
   );
 
+/** How solid a planned route is. What was walked is solid, and lies on top. */
+const PLANNED = 0.7;
+const NO_LINES = lines([]);
+
 /** `goesOn`: it starts where another line ends, so its black edge must not reach over that one. */
-function RouteLine({ id, data, goesOn }: { id: string; data: GeoJSON.FeatureCollection; goesOn?: boolean }) {
+function RouteLine({ id, data, goesOn, planned }: { id: string; data: GeoJSON.FeatureCollection; goesOn?: boolean; planned?: boolean }) {
   return (
     <GeoJSONSource id={id} data={data}>
-      <Layer id={`${id}-casing`} type="line" layout={{ 'line-join': 'round', 'line-cap': goesOn ? 'butt' : 'round' }} paint={{ 'line-color': '#000', 'line-width': 8 }} />
-      <Layer id={`${id}-line`} type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5 }} />
+      <Layer
+        id={`${id}-casing`}
+        type="line"
+        layout={{ 'line-join': 'round', 'line-cap': goesOn ? 'butt' : 'round' }}
+        // Of a planned one only beside it, because it would shine through.
+        paint={{ 'line-color': '#000', 'line-width': planned ? 1.75 : 8, 'line-gap-width': planned ? 4.5 : 0, 'line-opacity': planned ? PLANNED : 1 }}
+      />
+      <Layer
+        id={`${id}-line`}
+        type="line"
+        layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+        paint={{ 'line-color': ['get', 'color'], 'line-width': 4.5, 'line-opacity': planned ? PLANNED : 1 }}
+      />
     </GeoJSONSource>
   );
 }
@@ -303,7 +318,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const guided = useStore(() => getNavigation()?.target.id);
   // The app was closed during a recording, or iOS did it.
   useEffect(() => {
-    if (store.activeHike()) showRecording();
+    if (store.activeHike()) setMap({ mapWhileRecording: true, follow: !getMap().plan });
   }, []);
 
   // One cheap look at the last known location, without turning GPS on.
@@ -568,16 +583,18 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setStarting(false);
   };
 
-  const startPlan = () => {
+  const startPlan = (from: LngLat[] = []) => {
     // Keep an unfinished plan instead of silently dropping it.
-    if (!getMap().plan) setMap({ plan: { routeId: null, waypoints: [], overnight: [] }, shown: null, selectedPlace: null, candidate: null });
+    if (!getMap().plan) setMap({ plan: { routeId: null, waypoints: from, overnight: [] }, shown: null, selectedPlace: null, candidate: null });
   };
 
   const openPlan = () => {
     if (pageOpen) closePages();
     closeWindows();
-    setMap({ candidate: null, shown: null, movingPoint: null, mapWhileRecording: true });
-    startPlan();
+    // The map must not move to each new position while points are tapped on it.
+    setMap({ candidate: null, shown: null, movingPoint: null, mapWhileRecording: true, follow: false, ...(numbers && me && { focus: [me] }) });
+    // On the way, the next route starts here.
+    startPlan(recording && me ? [[me.lng, me.lat]] : []);
     setPlanSmall(false);
   };
   const addToPlan = () => {
@@ -738,10 +755,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         <Layer id="saved-edge" type="line" layout={{ 'line-join': 'round' }} paint={{ 'line-color': '#000', 'line-width': 1, 'line-gap-width': 3, 'line-opacity': 0.55 }} />
         <Layer id="saved" type="line" layout={{ 'line-join': 'round', 'line-cap': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-opacity': 0.7 }} />
       </GeoJSONSource>
-      {shownItem && <RouteLine id="shown" data={shownLine} />}
-      {hike && <RouteLine id="track" data={trackLine} />}
-      {hike && <RouteLine id="track-end" data={trackEnd} goesOn={done.length > 1} />}
-      {plan && <RouteLine id="plan" data={planLine} />}
+      {/* Always there as well, because what appears later would go on top. */}
+      <RouteLine id="shown" data={shownItem ? shownLine : NO_LINES} planned={shown?.type === 'route'} />
+      <RouteLine id="plan" data={plan ? planLine : NO_LINES} planned />
+      <RouteLine id="track" data={hike ? trackLine : NO_LINES} />
+      <RouteLine id="track-end" data={hike ? trackEnd : NO_LINES} goesOn={done.length > 1} />
       {draggedLine && (
         <GeoJSONSource id="plan-dragged" data={draggedLine}>
           <Layer id="plan-dragged" type="line" beforeId="plan-dots" paint={{ 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [2, 1.5] }} />

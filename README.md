@@ -30,6 +30,9 @@ You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) 26.4 o
 With a free Apple ID the app stops opening after 7 days. Run step 5 again **without deleting the app**, and your data stays.
 Deleting the app deletes the data, so export a backup in Settings now and then.
 
+After an update, run `npm install` and `npx expo prebuild --platform ios --no-clean` before step 5. Otherwise, new permissions are missing. Without
+`--no-clean`, Expo makes the `ios` folder anew, and you have to choose your team again.
+
 ## Web version
 
 ```sh
@@ -206,6 +209,9 @@ the second device shows a code too, and the first scans it.
   With the screen locked this takes up to a minute or two. It needs notifications to be allowed. If they are not, the
   recording screen says so.
 - "Guide me back" leads back along the walked track.
+- **The route can be changed on the way:** "Change route" opens it as a plan, with a point where you are. "Follow" goes on along the new line. What
+  you walked still counts. Without a route, "Plan a route" starts where you are.
+- The walked line lies on top of the planned one, which is slightly transparent.
 - Bends come from the shape of the line, not from junctions or signs.
 
 ## Battery
@@ -235,9 +241,19 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 
 ### Heights
 
-GPS is far worse at heights than at positions. While recording, only heights exact to 15 m count, and a single one that jumps is left out. A finished
-hike gets the heights of the ground from the same model as planned routes, as soon as its page or the list of walked hikes is open with a connection.
-Then ascent, descent, the profile and the GPX file come from that. This also repairs older hikes. What GPS had measured stays in the database of the phone.
+How many metres a route climbs depends on two things: the heights, and which bumps count.
+
+- **Heights** come from [Mapterhorn](https://mapterhorn.com), which puts together the laser surveys of many countries. A route is measured every 10 m.
+- **What counts:** the real high and low points are looked for, and the differences between them are added up, as
+  [OsmAnd](https://osmand.net/docs/technical/algorithms/calculate-uphill-slope) describes it. Bumps of less than 5 m do not count, 7 m on a recorded hike, whose
+  points are some metres beside the trail, and 10 m with heights from GPS alone, like at [Strava](https://support.strava.com/hc/en-us/articles/115001294564).
+- **How exact that is:** on 20 real routes in Switzerland and the Dolomites, the climb was at most 8 m from the one with finer heights, which come from the
+  same surveys. Before, it was 12 % too high on average, and 170 m in the worst case.
+
+GPS is far worse at heights than at positions. So the iPhone also uses its barometer during a hike, which feels a change of less than a metre. Air pressure also changes
+with the weather, so the level is corrected by GPS all the time, and by the ground once the hike is finished and its page or the list of walked hikes is open with
+a connection. Then ascent, descent, the profile and the GPX file come from that. This also repairs older hikes. The barometer needs the permission
+"Motion & Fitness". Without it, heights come from GPS and later from the ground. What GPS had measured stays in the database of the phone.
 
 ### Measuring it
 
@@ -256,7 +272,8 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | --- | --- | --- |
 | OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles, trails) | Maps, finding the way | The map area you look at |
 | swisstopo, basemap.at, Province of Bolzano, IGN, AGEA, VersaTiles | Satellite map, one or two of them at a time | The map area you look at |
-| Terrain Tiles on AWS | Heights, shading of our own map | The map area of a route or a finished hike, or the one you look at |
+| Mapterhorn | Heights | The map area of a route or a finished hike |
+| Terrain Tiles on AWS | Shading of our own map | The map area you look at |
 | brouter.de | Routes along trails, only where we have no trail files | The points you tap there while "Follow trails" is on |
 | OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing | The search text |

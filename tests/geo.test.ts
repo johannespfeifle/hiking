@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { acceptFix, climb, densify, distance, hikeStats, knownHeight, nearestLine, pathLength, simplify, splitTrack, startTime, walkingTimeMs } from '../src/lib/geo';
-import type { TrackPoint } from '../src/lib/types';
+import { acceptFix, densify, distance, knownHeight, nearestLine, pathLength, simplify, splitTrack, startTime, walkingTimeMs } from '../src/lib/geo';
 
 test('distance: one degree of latitude is about 111.2 km', () => {
   expect(distance({ lat: 47, lng: 11 }, { lat: 48, lng: 11 })).toBeCloseTo(111195, -1);
@@ -8,39 +7,9 @@ test('distance: one degree of latitude is about 111.2 km', () => {
 
 test('densify keeps corners and length, and limits the sample count', () => {
   const pts = densify([[11, 47], [11.1, 47], [11.1, 47.1]].map(([lng, lat]) => ({ lng, lat, ele: null })));
-  expect(pts.length).toBeLessThanOrEqual(503);
+  expect(pts.length).toBeLessThanOrEqual(2003);
   expect(pts.some((p) => p.lng === 11.1 && p.lat === 47)).toBe(true);
   expect(pathLength(pts)).toBeCloseTo(distance({ lat: 47, lng: 11 }, { lat: 47, lng: 11.1 }) + 11119.5, -1);
-});
-
-test('climb ignores noise but counts real climbs', () => {
-  expect(climb(Array.from({ length: 500 }, (_, i) => 100 + (i % 2) * 2))).toEqual({ ascent: 0, descent: 0 });
-  expect(climb([0, 50, 100, 60, 160])).toEqual({ ascent: 200, descent: 40 });
-  expect(climb([null, 5])).toBeNull();
-});
-
-test('a height that jumps is not a climb', () => {
-  const steady = Array.from({ length: 60 }, (_, i) => 1000 + i * 2);
-  const jumps = steady.map((h, i) => (i % 15 === 7 ? h + 80 : h));
-  const options = { threshold: 5, radius: 3 };
-  expect(climb(jumps, options)!.ascent).toBeCloseTo(climb(steady, options)!.ascent, -1);
-  expect(climb(jumps, options)!.descent).toBe(0);
-});
-
-const pt = (segment: number, lat: number, t: number, ele: number | null = null): TrackPoint => ({
-  id: 0, segment, lat, lng: 11, ele, t,
-});
-
-test('hikeStats skips the gap across a pause, and long rests', () => {
-  const s = hikeStats([
-    pt(0, 47, 0),
-    pt(0, 47.001, 80_000), // 111 m in 80 s
-    pt(0, 47.00105, 1_280_000), // 5 m in 20 min: a rest
-    pt(1, 47.1, 2_000_000), // 11 km away after a pause
-    pt(1, 47.101, 2_080_000),
-  ]);
-  expect(s.distance).toBeCloseTo(228, -1);
-  expect(s.movingMs).toBe(160_000);
 });
 
 test('acceptFix rejects bad, stale and impossible fixes', () => {

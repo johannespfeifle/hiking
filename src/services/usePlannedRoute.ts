@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { joinLegs, NoPathError, parseRoute, routeUrl, splitLegs } from '../lib/brouter';
 import { measure, splitDays, type Measured } from '../lib/days';
-import { densify } from '../lib/geo';
 import { findTrail } from '../lib/trails';
 import type { LngLat, Pt, Route } from '../lib/types';
 import { measureWithHeights } from './heights';
@@ -134,13 +133,13 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waypoints, overnight, followTrails, loaded]);
 
-  const flat = useMemo(() => measure(paths.map((p) => densify(p))), [paths]);
+  const flat = useMemo(() => measure(paths), [paths]);
 
   useEffect(() => {
     if (routing || waypoints.length < 2) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const measured = await measureWithHeights(paths.map((p) => densify(p))).catch(() => null);
+      const measured = await measureWithHeights(paths).catch(() => null);
       if (!cancelled) setHeights({ for: paths, measured });
     }, 300);
     return () => {

@@ -86,96 +86,28 @@ export function simplify(points: Spot[], tolerance: number): Spot[] {
   return points.filter((_, i) => keep[i]).map(({ lat, lng }) => ({ lat, lng }));
 }
 
-/** Splits long legs so that heights can be read along the line, not only at its corners. */
-export function densify(pts: Pt[], maxSamples = 500, minStep = 30): Pt[] {
+/** About 10 cm. Longer numbers only make a route larger. */
+const short = (degrees: number) => Math.round(degrees * 1e6) / 1e6;
+
+/** Splits long legs so that heights can be read along the line, not only at its corners. Every 10 m for a day of up to 20 km. */
+export function densify(pts: Pt[], maxSamples = 2000, minStep = 10): Pt[] {
   const step = Math.max(minStep, pathLength(pts) / maxSamples);
   const out = pts.slice(0, 1);
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1];
     const b = pts[i];
     const n = Math.max(1, Math.ceil(distance(a, b) / step));
-    for (let k = 1; k <= n; k++) {
+    for (let k = 1; k < n; k++) {
       out.push({
-        lat: a.lat + ((b.lat - a.lat) * k) / n,
-        lng: a.lng + ((b.lng - a.lng) * k) / n,
+        lat: short(a.lat + ((b.lat - a.lat) * k) / n),
+        lng: short(a.lng + ((b.lng - a.lng) * k) / n),
         ele: null,
         ...(b.way && { way: b.way }),
       });
     }
+    out.push(b);
   }
   return out;
-}
-
-/** The middle one of five heights in a row. Unlike an average, a single wrong height changes nothing. */
-const withoutJumps = (values: number[]): number[] =>
-  values.map((v, i) => (i < 2 || i > values.length - 3 ? v : values.slice(i - 2, i + 3).sort((a, b) => a - b)[2]));
-
-function smooth(values: number[], radius: number): number[] {
-  return values.map((_, i) => {
-    // The window shrinks evenly near the ends, so start and end heights stay exact.
-    const r = Math.min(radius, i, values.length - 1 - i);
-    let sum = 0;
-    for (let k = i - r; k <= i + r; k++) sum += values[k];
-    return sum / (2 * r + 1);
-  });
-}
-
-/**
- * Total climb and drop. A height change only counts once it exceeds `threshold`
- * metres. Without that, GPS noise on flat ground adds up to hundreds of metres.
- */
-export function climb(
-  heights: (number | null)[],
-  { threshold = 3, radius = 0 }: { threshold?: number; radius?: number } = {},
-): { ascent: number; descent: number } | null {
-  const known = heights.filter((h): h is number => h !== null);
-  if (known.length < 2) return null;
-  const values = radius ? smooth(withoutJumps(known), radius) : known;
-  let ascent = 0;
-  let descent = 0;
-  let ref = values[0];
-  for (const v of values) {
-    if (v - ref >= threshold) {
-      ascent += v - ref;
-      ref = v;
-    } else if (ref - v >= threshold) {
-      descent += ref - v;
-      ref = v;
-    }
-  }
-  return { ascent, descent };
-}
-
-export interface HikeStats {
-  distance: number;
-  ascent: number;
-  descent: number;
-  movingMs: number;
-}
-
-const MIN_MOVING_SPEED = 0.3; // m/s
-
-/** `ground`: the heights are those of the ground, which need no smoothing. Then climbs count the same as those of a planned route. */
-export function hikeStats(points: TrackPoint[], ground = false): HikeStats {
-  const stats: HikeStats = { distance: 0, ascent: 0, descent: 0, movingMs: 0 };
-  // Pauses split a hike into segments. The gap between two segments is not walked distance.
-  for (const segment of segments(points)) {
-    for (let i = 1; i < segment.length; i++) {
-      const d = distance(segment[i - 1], segment[i]);
-      const ms = segment[i].t - segment[i - 1].t;
-      stats.distance += d;
-      if (ms > 0 && d / (ms / 1000) >= MIN_MOVING_SPEED) stats.movingMs += ms;
-    }
-    const c = climb(
-      segment.map((p) => p.ele),
-      ground ? {} : { threshold: 5, radius: 3 },
-    );
-    if (c) {
-      stats.ascent += c.ascent;
-      stats.descent += c.descent;
-    }
-  }
-  return stats;
 }
 
 export function segments(points: TrackPoint[]): TrackPoint[][] {
@@ -202,6 +134,8 @@ export interface Fix {
   ele: number | null;
   accuracy: number | null;
   t: number;
+  /** Height by the barometer. Only its changes are right. */
+  baro?: number | null;
 }
 
 /** Heights that can be further off than this only add climbs that were never walked. */

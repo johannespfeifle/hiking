@@ -64,3 +64,54 @@ test('what was walked before the start of the route does not count', async () =>
   app.setNavigation({ type: 'back', id: hike, until: store.hikePoints(hike).at(-1)!.id });
   expect((await restart()).getNavigation()!.state).toMatchObject({ progress: 0, joined: false, arrived: false });
 });
+
+const route = (points: ReturnType<typeof fix>[], id?: string) =>
+  store.saveRoute({
+    ...(id && store.getRoute(id)), id, name: 'R', note: '', waypoints: points.map((p) => [p.lng, p.lat]), overnight: [], distance: 0, ascent: 0, descent: 0,
+    days: [{ end: points.length - 1, distance: 0, ascent: 0, descent: 0 }], points,
+  });
+
+test('a route that is changed on the way is followed as it is now', async () => {
+  let app = await restart();
+  const id = route([fix(0, 0, 0), fix(1000, 0, 0)]);
+  app.setNavigation({ type: 'route', id, day: null, reverse: false });
+  store.startHike('H', 0);
+  receive(app, [0, 100, 200, 300, 400].map((n, i) => fix(n, 0, i * 100)));
+  const before = app.getNavigation();
+  expect(app.getNavigation()).toBe(before);
+  // From where the person is now, to the east instead of the north.
+  route([fix(0, 0, 0), fix(400, 0, 0), fix(400, 2000, 0)], id);
+  expect(app.getNavigation()).not.toBe(before);
+  expect(app.getNavigation()!.state).toMatchObject({ joined: true, off: false });
+  expect(app.getNavigation()!.state.progress).toBeCloseTo(400, -1); // What was walked still counts.
+  receive(app, [100, 200, 300, 400].map((e, i) => fix(400, e, 500 + i * 100)));
+  expect(sent).toEqual([]); // On the old route, this would be a wrong turn.
+  expect(app.getNavigation()!.state.progress).toBeCloseTo(800, -1);
+  app = await restart();
+  expect(app.getNavigation()!.state.progress).toBeCloseTo(800, -1);
+  receive(app, [fix(500, 400, 1000), fix(560, 400, 1100), fix(600, 400, 1200)]);
+  expect(sent).toEqual(['You left the route']);
+});
+
+test('a new name does not start the route again, and a deleted route is still followed', async () => {
+  const app = await restart();
+  const id = route([fix(0, 0, 0), fix(1000, 0, 0)]);
+  app.setNavigation({ type: 'route', id, day: null, reverse: false });
+  expect(app.isFollowed(id)).toBe(false); // Nothing is recorded yet.
+  store.startHike('H', 0);
+  receive(app, [0, 100, 200].map((n, i) => fix(n, 0, i * 100)));
+  store.saveRoute({ ...store.getRoute(id)!, name: 'New' });
+  expect(app.getNavigation()).toMatchObject({ name: 'New' });
+  expect(app.getNavigation()!.state.progress).toBeCloseTo(200, -1);
+  expect(app.isFollowed(id)).toBe(true);
+  expect(app.isFollowed('other')).toBe(false);
+  store.deleteRoute(id);
+  expect(app.getNavigation()!.state.progress).toBeCloseTo(200, -1);
+});
+
+test('a day that is gone from the changed route becomes the whole route', async () => {
+  const app = await restart();
+  const id = route([fix(0, 0, 0), fix(1000, 0, 0)]);
+  app.setNavigation({ type: 'route', id, day: 1, reverse: false });
+  expect(app.getNavigation()).toMatchObject({ name: 'R' });
+});

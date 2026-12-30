@@ -6,12 +6,13 @@ import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data';
 import { formatDistance, formatHeight, formatSpeed, formatTime, walkedText } from '../lib/format';
-import { hikeStats, type HikeStats } from '../lib/geo';
+import { hikeStats, type HikeStats } from '../lib/track';
 import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
 import type { Hike, TrackPoint } from '../lib/types';
 import { setMap, showRecording } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
+import { changeable, changeRoute } from '../services/walk';
 import { allowNotifications, canNotify } from '../services/notify';
 import { batteryUse, finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { PULL } from '../services/useSheet';
@@ -90,8 +91,8 @@ function usePlacesNear(line: NavLine | undefined) {
 
 /** Everything about the route that is being followed, or null. */
 function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
-  useStore((s) => s.getSetting('navigation'));
-  const nav = getNavigation();
+  // Another object as soon as the route was changed.
+  const nav = useStore(() => getNavigation());
   const near = usePlacesNear(nav?.line);
   if (!nav) return null;
   const { line } = nav;
@@ -189,8 +190,8 @@ function Controls({ hike }: { hike: Hike }) {
   );
 }
 
-/** Along a route the end of it, otherwise the way back. */
-function GuideButton({ hike, points, following }: Props & { following: boolean }) {
+/** What to do with the route: change it or plan one, and end it or go back. */
+function GuideButtons({ hike, points, following }: Props & { following: boolean }) {
   const goBack = () =>
     attempt('Could not start the way back', async () => {
       if (points.length < 2) throw new Error('Not enough of your track is recorded yet.');
@@ -198,8 +199,13 @@ function GuideButton({ hike, points, following }: Props & { following: boolean }
       await allowNotifications();
       await updateGps();
     });
-  if (!following) return <Button title="Guide me back" onPress={goBack} />;
-  return <Button title="End route" onPress={endRoute} />;
+  const last = points.at(-1);
+  return (
+    <>
+      <Button title={changeable() ? 'Change route' : 'Plan a route'} onPress={() => changeRoute(last ? [last.lng, last.lat] : null)} />
+      {following ? <Button title="End route" onPress={endRoute} /> : <Button title="Guide me back" onPress={goBack} />}
+    </>
+  );
 }
 
 const AlertsOff = () => (
@@ -282,7 +288,7 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
           <Controls hike={hike} />
         </View>
         <View style={styles.buttons}>
-          <GuideButton hike={hike} points={points} following={!!guide} />
+          <GuideButtons hike={hike} points={points} following={!!guide} />
         </View>
       </View>
     </ScrollView>

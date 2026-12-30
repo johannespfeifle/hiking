@@ -1,7 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Alert } from '../../components/alert';
 import { ElevationProfile } from '../../components/ElevationProfile';
 import { RouteDays } from '../../components/RouteDays';
 import { BackButton } from '../../components/Menu';
@@ -18,34 +17,17 @@ import { nameTitle } from '../../lib/routeNames';
 import type { Pt, Route } from '../../lib/types';
 import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
-import { getMap, setMap, showRecording } from '../../services/mapState';
+import { levelRoute } from '../../services/level';
+import { getMap, setMap } from '../../services/mapState';
 import { BASEMAPS, mapsToSave, toBasemap } from '../../services/mapStyles';
 import { nameRoute } from '../../services/names';
-import { setNavigation, type Target } from '../../services/navigation';
-import { allowNotifications } from '../../services/notify';
+import { isFollowed, setNavigation } from '../../services/navigation';
 import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/offlineMaps';
-import { canRecord, startHike, updateGps } from '../../services/recording';
+import { canRecord, updateGps } from '../../services/recording';
 import { getJson } from '../../services/request';
-import { reuseTrails } from '../../services/usePlannedRoute';
 import { useShowOnMap } from '../../services/useShowOnMap';
 import { stopEditing, useUnsaved } from '../../services/useUnsaved';
-
-/** Records a hike and guides along the route. */
-const walk = (target: Target) =>
-  attempt('Could not start', async () => {
-    setNavigation(target);
-    try {
-      await allowNotifications();
-      if (store.activeHike()) await updateGps();
-      else await startHike();
-    } catch (e) {
-      setNavigation(null);
-      throw e;
-    }
-    setMap({ shown: { type: 'route', id: target.id }, selectedPlace: null, candidate: null, plan: null });
-    showRecording();
-    router.dismissTo('/');
-  });
+import { editRoute, walk } from '../../services/walk';
 
 /** A button that asks for closed trails, and what it found. */
 function useClosures(route: Route | null) {
@@ -131,6 +113,7 @@ export default function RouteScreen() {
   const name = typed ?? route?.name ?? '';
   useShowOnMap('route', id, route?.points ?? NONE);
   useEffect(() => void nameRoute(id).catch((e) => console.warn('Name of the route:', e)), [id]);
+  useEffect(() => void levelRoute(id).catch((e) => console.warn('Heights of the route:', e)), [id]);
   const [note, setNote] = useState(route?.note ?? '');
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -161,19 +144,6 @@ export default function RouteScreen() {
     setMap({ shown: { type: 'route', id }, selectedPlace: null, focus: points });
     router.dismissTo('/');
   };
-  const startEdit = () => {
-    reuseTrails(route);
-    setMap({ plan: { routeId: id, waypoints: route.waypoints!, overnight: route.overnight }, shown: null, selectedPlace: null, focus: route.points });
-    router.dismissTo('/');
-  };
-  const edit = () => {
-    if (!getMap().plan?.waypoints.length) return startEdit();
-    Alert.alert('Replace the open plan?', 'There is an unsaved route on the map. It would be lost.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Replace', style: 'destructive', onPress: startEdit },
-    ]);
-  };
-
   const cancel = () =>
     stopEditing(changed, () => {
       setName(null);
@@ -189,11 +159,15 @@ export default function RouteScreen() {
         <Field label="Note" value={note} onChangeText={setNote} multiline />
         <View style={styles.buttons}>
           <Button title="Save" kind="primary" onPress={saveText} />
-          {route.waypoints && <Button title="Edit points" onPress={edit} />}
+          {route.waypoints && <Button title="Edit points" onPress={() => editRoute(route)} />}
           <Button
             title="Delete route"
             onPress={() =>
-              confirmDelete('this route', () => {
+              confirmDelete(isFollowed(id) ? 'the route you are following' : 'this route', () => {
+                if (isFollowed(id)) {
+                  setNavigation(null);
+                  updateGps().catch((e) => console.warn('GPS:', e));
+                }
                 if (getMap().shown?.id === id) setMap({ shown: null });
                 release();
                 router.back();

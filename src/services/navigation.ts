@@ -24,8 +24,8 @@ const MAX_ACCURACY = 150; // m
 
 /** `since` is the last recorded point before the start. Only later ones were walked along this line. */
 type Stored = Target & { since?: number };
-/** `repeat` is set after a restart away from the route, to alert the person once more. */
-type Loaded = Navigation & { key: string; repeat: boolean };
+/** `repeat` is set after a restart away from the route, to alert the person once more. `version` is when the route last changed. */
+type Loaded = Navigation & { key: string; version: number | null; repeat: boolean };
 let current: Loaded | null = null;
 let lastFix = 0;
 
@@ -37,10 +37,11 @@ function load(target: Target): { name: string; points: Pt[] } | null {
   const route = store.getRoute(target.id);
   if (!route) return null;
   const days = dayPoints(route.points, route.days);
-  const points = target.day === null ? route.points : days[target.day];
-  if (!points) return null;
+  // A changed route can have fewer days.
+  const day = target.day === null ? undefined : days[target.day];
+  const points = day ?? route.points;
   return {
-    name: target.day === null ? route.name : `${route.name}, day ${target.day + 1}`,
+    name: day ? `${route.name}, day ${target.day! + 1}` : route.name,
     points: target.reverse ? [...points].reverse() : points,
   };
 }
@@ -54,16 +55,24 @@ function recorded(): TrackPoint[] {
 export function getNavigation(): Loaded | null {
   const key = store.getSetting(KEY);
   if (!key) return (current = null);
-  if (current?.key === key) return current;
-  const target = JSON.parse(key) as Stored;
+  const target: Stored = current?.key === key ? current.target : JSON.parse(key);
+  const version = target.type === 'route' ? store.routeTime(target.id) : 0;
+  // A route can be changed on the way. If another device deleted it, the line that is known still helps.
+  if (current?.key === key && (current.version === version || version === null)) return current;
   const loaded = load(target);
   const line = loaded && prepareLine(loaded.points);
   if (!line || line.points.length < 2) return (current = null);
   const walked = recorded().filter((p) => p.id > (target.since ?? 0));
   lastFix = walked.at(-1)?.t ?? 0;
   const state = replay(line, walked);
-  return (current = { target, name: loaded!.name, line, state, key, repeat: state.off });
+  return (current = { target, name: loaded!.name, line, state, key, version, repeat: state.off });
 }
+
+/** True if this route is being followed right now. */
+export const isFollowed = (routeId: string) => {
+  const target = store.activeHike() && getNavigation()?.target;
+  return target?.type === 'route' && target.id === routeId;
+};
 
 export function setNavigation(target: Target | null) {
   current = null;

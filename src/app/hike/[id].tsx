@@ -11,7 +11,7 @@ import { nameTitle } from '../../lib/routeNames';
 import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight, formatSpeed } from '../../lib/format';
 import { shareBatteryLog, shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
-import { levelHike } from '../../services/hikeHeights';
+import { levelHike } from '../../services/level';
 import { nameHike } from '../../services/names';
 import { useShowOnMap } from '../../services/useShowOnMap';
 import { stopEditing, useUnsaved } from '../../services/useUnsaved';

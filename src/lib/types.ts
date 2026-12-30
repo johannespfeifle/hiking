@@ -76,6 +76,8 @@ export interface Route {
   /** Null when no height data is known. */
   ascent: number | null;
   descent: number | null;
+  /** 1 if they are from the height model in services/heights. Older ones were up to 60 % too high. */
+  heights?: number | null;
   createdAt: number;
 }
 
@@ -98,7 +100,10 @@ export interface Hike {
   ascent: number;
   descent: number;
   movingMs: number;
-  /** 1 if the heights are those of the ground, no longer those of GPS. */
+  /**
+   * 2 if the heights are those of the ground. Null while they are those of GPS. 1 is from a test version with heights that were less exact, and
+   * gets the same as null.
+   */
   ground?: number | null;
   /** Battery level from 0 to 1, or null if unknown. */
   batteryStart: number | null;
@@ -109,4 +114,8 @@ export interface TrackPoint extends Pt {
   id: number;
   segment: number;
   t: number;
+  /** How far off GPS may be, in metres. Null in old hikes. */
+  accuracy?: number | null;
+  /** Height by the barometer, in metres. Only its changes are right. */
+  baro?: number | null;
 }

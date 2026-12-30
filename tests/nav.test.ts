@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, prepareLine, START, timeLeft, type NavEvent } from '../src/lib/nav';
+import { describe, expect, test } from 'vitest';
+import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, planFromHere, prepareLine, START, timeLeft, type NavEvent } from '../src/lib/nav';
 import { sunset } from '../src/lib/sun';
 
 const m = 1 / 111195; // one metre in degrees of latitude
@@ -23,8 +23,8 @@ test('measures what is left', () => {
   expect(state.progress).toBeCloseTo(250, 0);
   const rest = ahead(straight, state.progress);
   expect(rest.distance).toBeCloseTo(750, 0);
-  expect(rest.up).toBeCloseTo(50, 0);
-  expect(rest.down).toBeCloseTo(50, 0);
+  expect(rest.up).toBeCloseTo(50, -0.5);
+  expect(rest.down).toBeCloseTo(50, -0.5);
   expect(prepareLine([at(0, 0, null), at(9, 0)]).up).toBeNull();
 });
 
@@ -112,4 +112,31 @@ test('sunset', () => {
 test('unknown heights are skipped instead of hiding the climb', () => {
   const line = prepareLine([at(0, 0, null), at(100, 0, 500), at(200, 0, null), at(300, 0, 600), at(400, 0, null)]);
   expect(ahead(line, 0)).toMatchObject({ up: 100, down: 0 });
+});
+
+describe('changing the route on the way', () => {
+  const spot = (north: number, east = 0): [number, number] => [at(north, east).lng, at(north, east).lat];
+  const line = prepareLine([at(0, 0), at(500, 0), at(1000, 0), at(1500, 0)]);
+  const plan = { waypoints: [spot(0), spot(1000), spot(1500)], overnight: [1] };
+  const after = (spots: [number, number][], here: [number, number], day: number | null = null, of = line) =>
+    planFromHere(plan, of, walk(of, spots).state, day, here);
+
+  test('where the person is now comes between what was passed and the rest', () => {
+    expect(after([[0, 0], [600, 0]], spot(600, 20))).toEqual({ waypoints: [spot(0), spot(600, 20), spot(1000), spot(1500)], overnight: [2] });
+    expect(after([[0, 0], [400, 0], [800, 0], [1200, 0]], spot(1200))).toEqual({ waypoints: [spot(0), spot(1000), spot(1200), spot(1500)], overnight: [1] });
+  });
+  test('right next to a point, no other one is needed', () => {
+    expect(after([[0, 0], [400, 0], [800, 0], [1000, 0]], spot(1010))).toEqual(plan);
+  });
+  test('before the route is reached, it begins here', () => {
+    expect(after([[-900, 0]], spot(-900)).waypoints[0]).toEqual(spot(-900));
+    expect(after([[-900, 0]], spot(-900)).overnight).toEqual([2]);
+  });
+  test('the day that is walked gets the point, not the one before or after it', () => {
+    const second = prepareLine([at(1000, 0), at(1500, 0)]);
+    expect(after([[1000, 0], [1200, 0]], spot(1200), 1, second).waypoints).toEqual([spot(0), spot(1000), spot(1200), spot(1500)]);
+    expect(after([[1000, 300]], spot(1000, 300), 1, second)).toEqual(plan);
+    const first = prepareLine([at(0, 0), at(1000, 0)]);
+    expect(after([[0, 0], [400, 0], [800, 0], [1000, 0]], spot(1040), 0, first)).toEqual(plan);
+  });
 });

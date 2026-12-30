@@ -16,10 +16,11 @@ test('measures each day, and the total is their sum', () => {
   const days = [[p(47, 500), p(47.01, 900)], [p(47.01, 900), p(47.02, 700), p(47.03, 800)]];
   const m = measure(days);
   expect(m.points).toHaveLength(4);
-  expect(m.days.map((d) => [d.end, Math.round(d.distance), d.ascent, d.descent])).toEqual([
-    [1, 1112, 400, 0], [3, 2224, 100, 200],
+  // The lowest point is 1 m higher, because the heights are averaged over 30 m of the way.
+  expect(m.days.map((d) => [d.end, Math.round(d.distance), Math.round(d.ascent!), Math.round(d.descent!)])).toEqual([
+    [1, 1112, 400, 0], [3, 2224, 99, 199],
   ]);
-  expect([Math.round(m.distance), m.ascent, m.descent]).toEqual([3336, 500, 200]);
+  expect([Math.round(m.distance), Math.round(m.ascent!), Math.round(m.descent!)]).toEqual([3336, 499, 199]);
   expect(dayPoints(m.points, m.days)).toEqual(days);
   expect(measure([days[0], [p(47.01, null), p(47.02, null)]]).ascent).toBeNull();
 });

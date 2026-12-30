@@ -5,7 +5,7 @@ import { attempt, Button, Empty, Row, Stats, styles, Tabs, Toggle } from '../../
 import { store, useStore } from '../../data';
 import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
 import { importGpx } from '../../services/files';
-import { levelHikes } from '../../services/hikeHeights';
+import { levelHikes, levelRoutes } from '../../services/level';
 import { useMapState } from '../../services/mapState';
 import { canRecord } from '../../services/recording';
 import { useFit } from '../../services/useFit';
@@ -39,6 +39,7 @@ export default function Hikes() {
 
 function Planned({ rest }: { rest: number }) {
   const routes = useStore((s) => s.routeList());
+  useEffect(() => void levelRoutes().catch((e) => console.warn('Heights of the routes:', e)), []);
   const { shown } = useMapState();
   const fit = useFit(rest);
 
