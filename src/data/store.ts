@@ -362,8 +362,8 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       const points = hikePoints(id);
       if (h?.status !== 'finished' || h.ground === 2 || points.length !== ground.length) return;
       change(() => {
-        const { ascent, descent } = hikeStats(putHeights(points, bestHeights(points, ground)), true);
-        put('hikes', { ...h, ascent, descent, ground: 2 });
+        const { ascent, descent, movingMs } = hikeStats(putHeights(points, bestHeights(points, ground)), true);
+        put('hikes', { ...h, ascent, descent, movingMs, ground: 2 });
       });
     },
     deleteHike: (id: string) => change(() => remove('hikes', id)),

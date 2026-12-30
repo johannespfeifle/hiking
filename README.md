@@ -90,6 +90,9 @@ A route you are planning stays, whatever else you open, even after a reload, unt
 without growing, and a blue dot at "plan" says so. A tap on "plan" brings it back. Made small, its line shows the distance and has Undo and
 Layers, for planning with the map in view.
 
+The page of a finished hike shows distance, ascent, descent, the time from start to finish, how much of it you were moving and paused, your pace in
+minutes for a kilometre, and the average speed, both while moving and in total. "Paused" is every stop, not only the button.
+
 New routes and finished hikes are called after their day, start and end, such as `20261224_Grindelwald-Faulhorn`. A round trip has no
 end in its name. You can change the name at any time.
 

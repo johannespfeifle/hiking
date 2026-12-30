@@ -65,18 +65,33 @@ const MIN_MOVING_SPEED = 0.3; // m/s
 /** `final`: the heights were put together from all that is known, and are not just what GPS says. */
 export function hikeStats(points: TrackPoint[], final = false): HikeStats {
   const stats: HikeStats = { distance: 0, ascent: 0, descent: 0, movingMs: 0 };
+  /** Steps with a stop in them, and the other ones. */
+  const stops: [metres: number, ms: number][] = [];
+  let walked = 0;
   // Pauses split a hike into segments. The gap between two segments is not walked distance.
   for (const segment of segments(points)) {
     for (let i = 1; i < segment.length; i++) {
       const d = distance(segment[i - 1], segment[i]);
       const ms = segment[i].t - segment[i - 1].t;
       stats.distance += d;
-      if (ms > 0 && d / (ms / 1000) >= MIN_MOVING_SPEED) stats.movingMs += ms;
+      if (ms <= 0) continue;
+      if (d / (ms / 1000) < MIN_MOVING_SPEED) {
+        stops.push([d, ms]);
+        continue;
+      }
+      walked += d;
+      stats.movingMs += ms;
     }
     const { up, down } = climbsOf(segment, final);
     stats.ascent += up.at(-1) ?? 0;
     stats.descent += down.at(-1) ?? 0;
   }
+  // The metres of a step with a stop were walked as well, at about the usual speed. The rest of its time is the stop.
+  if (walked > 0) {
+    const perMetre = stats.movingMs / walked;
+    for (const [d, ms] of stops) stats.movingMs += Math.min(ms, d * perMetre);
+  }
+  stats.movingMs = Math.round(stats.movingMs);
   return stats;
 }
 

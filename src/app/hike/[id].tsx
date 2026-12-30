@@ -8,7 +8,7 @@ import { ElevationProfile } from '../../components/ElevationProfile';
 import { attempt, Button, confirmDelete, Empty, Field, Stats, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { nameTitle } from '../../lib/routeNames';
-import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight, formatSpeed } from '../../lib/format';
+import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight, formatPace, formatSpeed, pausedMs, totalMs } from '../../lib/format';
 import { shareBatteryLog, shareHike } from '../../services/files';
 import { getMap, setMap } from '../../services/mapState';
 import { levelHike } from '../../services/level';
@@ -35,7 +35,8 @@ export default function HikeScreen() {
 
   if (!hike) return <Empty title="Hike not found" text="It may have been deleted." />;
 
-  const battery = formatBattery(hike.batteryStart, hike.batteryEnd, (hike.endedAt ?? hike.startedAt) - hike.startedAt);
+  const total = totalMs(hike);
+  const battery = formatBattery(hike.batteryStart, hike.batteryEnd, total);
   const { title } = nameTitle(hike.name, points);
 
   const save = () => {
@@ -81,9 +82,13 @@ export default function HikeScreen() {
           ['Distance', formatDistance(hike.distance)],
           ['Ascent', formatHeight(hike.ascent)],
           ['Descent', formatHeight(hike.descent)],
-          ['Total time', formatDuration(hike.activeMs)],
+          ['Total time', formatDuration(total)],
           ['Moving', formatDuration(hike.movingMs)],
-          ['Average', formatSpeed(hike.distance, hike.movingMs)],
+          // Those of the button and every other stop.
+          ['Paused', formatDuration(pausedMs(total, hike.movingMs))],
+          ['Pace', formatPace(hike.distance, hike.movingMs)],
+          ['Average moving', formatSpeed(hike.distance, hike.movingMs)],
+          ['Average in total', formatSpeed(hike.distance, total)],
           ...(battery ? [['Battery used', battery] as [string, string]] : []),
         ]}
       />

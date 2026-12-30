@@ -34,10 +34,24 @@ export function walkedText(done: Walked, total: Walked | null): string[] {
   ];
 }
 
-/** Without breaks. Says nothing for the first steps, where it would jump. */
+/** Says nothing for the first steps, where it would jump. */
 export function formatSpeed(m: number, ms: number): string {
   return m < 50 || ms < 60_000 ? '–' : `${(m / 1000 / (ms / 3_600_000)).toFixed(1)} km/h`;
 }
+
+/** Minutes for a kilometre, the way runners say it. */
+export function formatPace(m: number, ms: number): string {
+  if (m < 50 || ms < 60_000) return '–';
+  const s = Math.round(ms / m);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min/km`;
+}
+
+/** From the start to the end of a finished hike, with all breaks. */
+export const totalMs = (h: Pick<Hike, 'startedAt' | 'endedAt'>) => (h.endedAt ?? h.startedAt) - h.startedAt;
+
+/** The rest of `total`. Counted in the full minutes that formatDuration shows, so that the three always add up on the screen. */
+export const pausedMs = (total: number, moving: number) =>
+  Math.max(0, Math.floor(total / 60_000) - Math.floor(moving / 60_000)) * 60_000;
 
 /** Battery drain of a hike. Null if unknown, or if the phone was charged on the way. */
 export function formatBattery(start: number | null, end: number | null, elapsedMs: number): string | null {
@@ -71,6 +85,6 @@ export function routeText(r: Pick<Route, 'days' | 'distance' | 'ascent' | 'desce
   return `${length}, about ${formatDuration(walkingTimeMs(r.distance, r.ascent, r.descent))}`;
 }
 
-export function hikeText(h: Pick<Hike, 'startedAt' | 'distance' | 'ascent' | 'activeMs'>): string {
-  return `${formatDate(h.startedAt)}, ${formatDistance(h.distance)}, ${formatHeight(h.ascent)} up, ${formatDuration(h.activeMs)}`;
+export function hikeText(h: Pick<Hike, 'startedAt' | 'endedAt' | 'distance' | 'ascent'>): string {
+  return `${formatDate(h.startedAt)}, ${formatDistance(h.distance)}, ${formatHeight(h.ascent)} up, ${formatDuration(totalMs(h))}`;
 }

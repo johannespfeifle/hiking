@@ -65,7 +65,8 @@ test('hikeStats skips the gap across a pause, and long rests', () => {
     pt(1, 47.101, 2_080_000),
   ]);
   expect(s.distance).toBeCloseTo(228, -1);
-  expect(s.movingMs).toBe(160_000);
+  expect(s.movingMs).toBe(164_000); // The 5 m were walked too, at 1.4 m/s.
+  expect(hikeStats([pt(0, 47, 0), pt(0, 47.00001, 600_000)]).movingMs).toBe(0);
 });
 
 test('air pressure becomes a height', () => {
