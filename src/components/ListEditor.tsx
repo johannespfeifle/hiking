@@ -74,7 +74,7 @@ export function ListEditor({ list, first, last, count, all, onAll, onDone }: {
           style={[styles.input, { flex: 1 }]}
         />
         <View>
-          <Button title="Done" kind="primary" onPress={onDone} />
+          <Button title="Done" kind="primary" tight onPress={onDone} />
         </View>
       </View>
       {look && (

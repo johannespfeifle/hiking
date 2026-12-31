@@ -51,6 +51,8 @@ type ButtonProps = {
   kind?: 'primary' | 'plain';
   /** For what is tapped while walking. */
   large?: boolean;
+  /** The main step otherwise takes the room that is left, on the phone also that of a name beside it. */
+  tight?: boolean;
   onPressIn?: () => void;
   disabled?: boolean;
   onPress: () => void;
@@ -60,7 +62,7 @@ type ButtonProps = {
  * A word. Symbols are only in the menu and in the first line of a window. There is one filled button per window at most, for the main step. It is as
  * wide as its line allows.
  */
-export function Button({ title, kind = 'plain', large, disabled, onPress, onPressIn }: ButtonProps) {
+export function Button({ title, kind = 'plain', large, tight, disabled, onPress, onPressIn }: ButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -72,6 +74,7 @@ export function Button({ title, kind = 'plain', large, disabled, onPress, onPres
         styles.button,
         large && { flex: 1, minHeight: CONTROL },
         kind === 'primary' && local.main,
+        kind === 'primary' && !tight && { flexGrow: 1 },
         (pressed || disabled) && { opacity: 0.5 },
       ]}
     >
@@ -381,7 +384,7 @@ const local = StyleSheet.create({
   },
   dots: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill },
   /** The main step. */
-  main: { backgroundColor: colors.text, flexGrow: 1 },
+  main: { backgroundColor: colors.text },
   bar: { flexDirection: 'row', alignSelf: 'flex-start', maxWidth: '100%', padding: RIM, borderRadius: 11, backgroundColor: colors.fill },
   part: { flexShrink: 1, minHeight: BUTTON - 2 * RIM, paddingHorizontal: 13, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   track: { width: TRACK * 1.7, height: TRACK, padding: 3, borderRadius: TRACK / 2, backgroundColor: colors.off },
