@@ -6,7 +6,7 @@ import { store } from '../data';
 import { apart, distance, isExact, MAX_ACCURACY, startTime, trackFilter, type Fix } from '../lib/geo';
 import { unnamed } from '../lib/routeNames';
 import { drain } from '../lib/batteryLog';
-import { watchRests } from '../lib/rest';
+import { leaveOutStops, watchRests } from '../lib/rest';
 import { SPORTS, toSport } from '../lib/sports';
 import type { Sport } from '../lib/types';
 import { onMotion, startSession, stopSession } from './backgroundSession';
@@ -49,8 +49,8 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
   const all = (await toFixes(data.locations)).filter((f) => !isDark(f));
   showPosition(all.at(-1));
   if (all.length === 0) rests.doubt();
-  const walked = rests.walked(all);
-  const fixes = apart(inView() ? all : walked, passed, step());
+  rests.see(all);
+  const fixes = apart(kind().rests ? stops.walked(all) : all, passed, step());
   passed = fixes.at(-1) ?? passed;
   const kept = save(fixes);
   if (fixes.length > 0) countWake(fixes, kept);
@@ -89,7 +89,11 @@ const rests = watchRests({
   adjust: () => void adjust().catch(noAdapt),
   note: (event) => void log(event),
 });
-onMotion(rests.feel);
+const stops = leaveOutStops();
+onMotion((motion) => {
+  rests.feel(motion);
+  stops.feel(motion);
+});
 
 /**
  * Whoever opens the app wants to know where they are, and most stand still for that. iOS keeps back the points since the last batch until the
@@ -245,6 +249,7 @@ export async function updateGps() {
 const stopUpdates = () =>
   inTurn(async () => {
     rests.stop();
+    stops.stop();
     asked = null;
     setMap({ here: null });
     if (await Location.hasStartedLocationUpdatesAsync(TASK)) await Location.stopLocationUpdatesAsync(TASK);

@@ -1,4 +1,4 @@
-import { distance, isExact, type Fix } from './geo';
+import { distance, isExact, isFromGps, MAX_ACCURACY, type Fix } from './geo';
 
 /** What the motion sensor of the phone notices. `steps` only come during a rest, and may be few. */
 export type Motion = 'walks' | 'stands' | 'steps';
@@ -51,6 +51,8 @@ export function watchRests({ isReady, adjust, note }: Phone) {
   let rest: Rest | null = null;
   let misses = 0;
   let missedAt = 0;
+  /** The last exact position. A rest has to be confirmed by another one next to it. */
+  let last: Fix | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function after(ms: number, what: () => void) {
@@ -66,7 +68,7 @@ export function watchRests({ isReady, adjust, note }: Phone) {
 
   function begin() {
     if (rest || stands === null || (misses >= MISSES && Date.now() - missedAt >= LATE) || !isReady()) return;
-    rest = { since: stands, at: null, looks: false, looked: 0, gone: null, isSure: false };
+    rest = { since: stands, at: last, looks: false, looked: 0, gone: null, isSure: false };
     look();
   }
 
@@ -113,6 +115,7 @@ export function watchRests({ isReady, adjust, note }: Phone) {
   }
 
   function check(fix: Fix) {
+    if (isExact(fix)) last = fix;
     if (!rest || fix.accuracy === null || fix.accuracy < 0) return;
     // The last ones from before the rest are only handed over now.
     if (isExact(fix) && (!rest.at || fix.t <= rest.since)) rest.at = fix;
@@ -143,12 +146,8 @@ export function watchRests({ isReady, adjust, note }: Phone) {
       wait();
     },
 
-    /** Takes in positions from GPS, and returns the ones of someone who walks. */
-    walked(fixes: Fix[]): Fix[] {
-      fixes.forEach(check);
-      const since = rest?.since ?? Infinity;
-      return fixes.filter((f) => f.t <= since);
-    },
+    /** Takes in positions from GPS. */
+    see: (fixes: Fix[]) => fixes.forEach(check),
 
     /** The phone noticed without GPS that it may be somewhere else. */
     doubt() {
@@ -164,6 +163,86 @@ export function watchRests({ isReady, adjust, note }: Phone) {
       stands = null;
       misses = 0;
       missedAt = 0;
+      last = null;
+    },
+  };
+}
+
+/** The motion sensor notices the first steps this late, or a bit sooner. */
+const FIRST_STEPS = 10_000;
+/** Whoever stands still again after this time only moved the phone, or went to the next table. */
+const AGAIN = 30_000;
+
+/**
+ * Leaves out how GPS jumps around someone who stands still, above all under a roof. In a trial, 45 minutes in a hut made a hike up to 75 % too long.
+ * GPS stays on, and nothing gets lost if the motion sensor is wrong: the positions are only held back, until it is clear that the person moved.
+ */
+export function leaveOutStops() {
+  /** When the sensor says that the person stands still. The positions from then may come minutes later. */
+  let stops: { from: number; to: number }[] = [];
+  /** Where the person was last. */
+  let at: Fix | null = null;
+  /** From the last position near `at` on. */
+  let held: Fix[] = [];
+  let gone: number | null = null;
+  let knowsGps = false;
+
+  /** Further away than `metres` and some times the inaccuracy. */
+  const isAway = (from: Fix, fix: Fix, metres: number, times: number) => distance(from, fix) > metres + (fix.accuracy ?? 0) * times;
+
+  function release(fix: Fix) {
+    // Rough ones from under the roof are worth nothing as soon as there are exact ones.
+    const good = isExact(fix) ? held.filter(isExact) : held;
+    at = good.findLast(isExact) ?? at;
+    [held, gone] = [[], null];
+    return good;
+  }
+
+  function walked(fix: Fix): Fix[] {
+    const isUsable = fix.accuracy !== null && fix.accuracy >= 0 && fix.accuracy <= MAX_ACCURACY;
+    if (!isUsable) return [];
+    const stands = stops.some((s) => fix.t > s.from && fix.t <= s.to);
+    const isStop = stands || held.length > 0;
+    // Wi-Fi can be far off, and more than once at the same place.
+    knowsGps ||= isFromGps(fix);
+    if (knowsGps && !isFromGps(fix)) return isStop ? [] : [fix];
+    // At the start of a recording, a rough position is only good until there is an exact one.
+    if (!isStop || !at || (isExact(fix) && !isExact(at))) {
+      if (isExact(fix) || !at) at = fix;
+      [held, gone] = [[], null];
+      return [fix];
+    }
+    if (!isAway(at, fix, 5, 0.5)) held = [];
+    held.push(fix);
+    // When the sensor says that the person walks, less is enough. It also says so if someone only picks up the phone.
+    if (!(stands ? isAway(at, fix, GONE, ROUGH) : isAway(at, fix, 5, isExact(fix) ? 1 : ROUGH))) {
+      gone = null;
+      return [];
+    }
+    gone ??= fix.t;
+    return !stands || fix.t - gone >= SURE ? release(fix) : [];
+  }
+
+  return {
+    feel(motion: Motion) {
+      const now = Date.now();
+      const last = stops.at(-1);
+      if (motion === 'walks' && last?.to === Infinity) last.to = now - FIRST_STEPS;
+      if (motion !== 'stands' || last?.to === Infinity) return;
+      if (last && now - FIRST_STEPS - last.to < AGAIN) last.to = Infinity;
+      else stops.push({ from: now, to: Infinity });
+    },
+
+    /** Returns the positions of someone who walks. */
+    walked(fixes: Fix[]): Fix[] {
+      const good = fixes.flatMap(walked);
+      const until = fixes.at(-1)?.t ?? 0;
+      stops = stops.filter((s) => s.to > until);
+      return good;
+    },
+
+    stop() {
+      [stops, at, held, gone] = [[], null, [], null];
     },
   };
 }

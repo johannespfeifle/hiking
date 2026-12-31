@@ -235,3 +235,47 @@ test('a phone that gives no sign of GPS at all has fewer points, but good ones',
   expectClean(r);
   expect(r.wait).toBeLessThan(20);
 });
+
+/** 45 minutes in a hut, and the recording goes on. */
+const inHut = (s: number) => s > 1800 && s < 4500;
+const hut = (gps: number | null): Trip => ({
+  sport: 'hike', minutes: 105, speed: (s) => (inHut(s) ? 0 : 1.1), gps: (s) => (inHut(s) ? gps : 4),
+  feels: (s) => (s === 1812 ? 'stands' : s === 4506 ? 'walks' : null),
+});
+
+// Without leaving out the stop, the track was 48 to 76 % too long.
+test.each([15, 25, null])('a long break under a roof makes no track of its own (%s m)', async (gps) => {
+  for (const seed of [1, 2]) {
+    const r = await record({ ...hut(gps), seed });
+    expect(r.most).toBeLessThan(5);
+    expect(r.worst).toBeLessThan(45);
+    expect(Math.abs(r.length - 1)).toBeLessThan(0.05);
+    vi.useRealTimers();
+  }
+});
+
+test('nor if people pick up the phone there, or look at the map', async () => {
+  const feels = (s: number) => (inHut(s) && s % 300 === 12 ? 'stands' : (inHut(s) && s % 300 === 0) || s === 4506 ? 'walks' : null);
+  const r = await record({ ...hut(25), feels, looks: (s) => s % 200 < 60 });
+  expect(r.most).toBeLessThan(5);
+  expect(r.worst).toBeLessThan(20);
+  expect(Math.abs(r.length - 1)).toBeLessThan(0.05);
+});
+
+test('nor if the recording starts there', async () => {
+  const r = await record({ sport: 'hike', minutes: 60, speed: (s) => (s < 900 ? 0 : 1.1), gps: (s) => (s < 900 ? 25 : 4), feels: (s) => (s === 5 ? 'stands' : s === 906 ? 'walks' : null) });
+  expect(r.most).toBeLessThan(5);
+  expect(r.worst).toBeLessThan(25); // The first point, which is only as good as GPS is there.
+  expect(Math.abs(r.length - 1)).toBeLessThan(0.05);
+});
+
+test.each<[string, Trip['feels']]>([
+  ['always says that the person stands', (s) => (s === 20 ? 'stands' : null)],
+  ['changes its mind all the time', (s) => (s % 50 === 0 ? 'stands' : s % 50 === 25 ? 'walks' : null)],
+  ['says nothing', () => null],
+])('nothing is missing if the motion sensor %s', async (_, feels) => {
+  const r = await record({ sport: 'hike', minutes: 45, speed: () => 1.1, feels });
+  expectClean(r);
+  expect(r.step).toBeLessThan(35); // At worst, a hairpin bend is cut off.
+  expect(r.count).toBeGreaterThan(480);
+});

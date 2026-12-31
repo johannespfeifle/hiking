@@ -60,7 +60,7 @@ export default function Settings() {
 
       {canRecord && (
         <Section title="GPS while recording">
-          <Text style={styles.small}>Always the best GPS of your phone, with a point every 5 m, and every 10 m on a ride.</Text>
+          <Text style={styles.small}>Always the best GPS of your phone, with a point every 5 m, and every 10 m on a ride. When you stand still on a hike, GPS jumps around. This is left out.</Text>
           {Platform.OS === 'ios' && (
             <Toggle
               label="GPS off while you stand still"

@@ -301,6 +301,8 @@ on the map, and 9 of 10 within 3.4 m. The points are stored as they are, without
 - Only positions exact to 20 m count. When there is none for ten seconds, for example in a gorge, one exact to 35 m is better than none.
 - Only GPS knows how fast you are, and it measures at full seconds. A position with neither is from Wi-Fi and only counts if there is no other and the next one agrees.
 - Two points are at least as far apart as the error of the second one. Otherwise they make a zigzag where you stand or the signal is weak.
+- Under a roof, GPS jumps around for as long as you sit there. On a hike, positions are held back while the motion sensor says that you stand still, and left out when you walk on. If they show
+  that you moved after all, for example because the sensor is wrong, all of them count. This needs the permission "Motion & Fitness". GPS stays on for it.
 - The length is added up over steps of 8 m, because the small errors of many short steps would make it too long.
 - The numbers of a recording show how exact GPS is right now.
 - One that jumps away is left out until the next one agrees with it: when nobody could have walked that fast, and the phone itself does not say that it is on a ride.

@@ -160,6 +160,8 @@ const NO_EXACT = 10_000;
 const hasSpeed = ({ speed }: Fix) => speed != null && speed >= 0;
 /** GPS measures at every full second, within 2 ms on a real hike. Wi-Fi is found at any time. */
 const isOnSecond = ({ t }: Fix) => Math.abs(t - Math.round(t / 1000) * 1000) <= 2;
+/** Some phones never say so. */
+export const isFromGps = (fix: Fix) => hasSpeed(fix) || isOnSecond(fix);
 const MAX_SPEED = 60; // m/s, for phones that do not say how fast they are
 
 /** Whoever is faster than `fastest`, for example in a bus, is about as fast as the phone itself says. */
@@ -184,7 +186,7 @@ export function trackFilter() {
     knowsSpeed ||= hasSpeed(fix);
     const isLate = fix.t - (previous?.t ?? segmentStartedAt) >= NO_EXACT;
     if (!previous) return isExact(fix) || isLate;
-    const isGps = hasSpeed(fix) || isOnSecond(fix) || !knowsSpeed;
+    const isGps = isFromGps(fix) || !knowsSpeed;
     if (!(isExact(fix) && isGps) && !isLate) return false;
     const agrees = doubt !== null && fix.t > doubt.t && isPossible(doubt, fix, fastest);
     const good = agrees || (isGps && isPossible(previous, fix, fastest));
