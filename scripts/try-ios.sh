@@ -163,6 +163,9 @@ if [ "$test" = look ]; then
   picture look-03-located 6000
   tap 'My position'
   picture look-04-compass
+  step "longPressOn: 'Record'"
+  picture look-04-sports 2000
+  tap Close
   # Moving the map ends the compass. Without it, the location has to come back to the middle after "Start walking".
   step "swipe: { start: '50%,40%', end: '30%,30%', duration: 600 }"
   tap 'My position'
@@ -170,7 +173,7 @@ if [ "$test" = look ]; then
   step "tapOn: { point: '30%,25%' }"
   step "tapOn: { point: '60%,35%' }"
   picture look-05-plan 6000
-  tap Hikes Walked
+  tap Hikes Recorded
   picture look-05-plan-waits 2000 # Behind the other window, with a dot at "plan".
   tap Plan 'Plan a route'
   tap Plan Layers # Makes the open plan small.
@@ -201,8 +204,8 @@ if [ "$test" = look ]; then
   # A tap beside the list of apps closes it. The second one only hits the map, if the first was enough.
   for i in 1 2; do step "tapOn: { point: '40%,14%' }"; step 'waitForAnimationToEnd: { timeout: 2000 }'; done
   picture look-13-shared
-  tap Hikes Walked # The second tap can have chosen a line on the map.
-  tap Walked
+  tap Hikes Recorded # The second tap can have chosen a line on the map.
+  tap Recorded
   step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }"
   tap Edit 'Delete hike'
   picture look-13-edit
@@ -216,13 +219,16 @@ if [ "$test" = look ]; then
   tap 'New list' Icon
   picture look-15-new-list
   tap Close
-  tap Hikes Walked
+  tap Hikes Recorded
   picture look-16-hikes
   swipe UP
   picture look-16-hikes-tall 2000
   swipe DOWN
   picture look-16-hikes-low 2000
   tap Planned # Only a route has a map to save.
+  step "longPressOn: { text: '[0-9]{8}_.*', index: 0, optional: true }"
+  picture look-16-held 2000
+  step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }" # Puts the buttons away.
   step "tapOn: { text: '[0-9]{8}_.*', index: 0, optional: true }" # Opens the page and moves the map.
   picture look-16-opened 5000
   swipe UP
@@ -247,7 +253,7 @@ if [ "$test" = look ]; then
   swipe DOWN
   swipe DOWN
   picture look-19-settings-low 2000
-  tap 'Walked hikes'
+  tap 'Recorded hikes'
   tap Close
   picture look-16-lines 5000
   tap Search 'Search the map'

@@ -10,7 +10,7 @@ export interface SavedLine {
 
 export const LINES = {
   plannedOnMap: { type: 'route', atFirst: 'on', name: 'Planned hikes', about: 'All hikes you planned. Tap one on the map to see more.' },
-  walkedOnMap: { type: 'hike', atFirst: 'off', name: 'Walked hikes', about: 'All hikes you recorded. Tap one on the map to see more.' },
+  walkedOnMap: { type: 'hike', atFirst: 'off', name: 'Recorded hikes', about: 'All hikes, runs and rides you recorded. Tap one on the map to see more.' },
 } as const;
 export type LineSetting = keyof typeof LINES;
 export const useLineSetting = (key: LineSetting) => (useStore((s) => s.getSetting(key), key) ?? LINES[key].atFirst) === 'on';

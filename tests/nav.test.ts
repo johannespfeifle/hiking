@@ -171,3 +171,11 @@ describe('changing the route on the way', () => {
     expect(after([[0, 0], [400, 0], [800, 0], [1000, 0]], spot(1040), 0, first)).toEqual(plan);
   });
 });
+
+test('the time to the end fits the sport, and then the person', () => {
+  const line = prepareLine(Array.from({ length: 21 }, (_, i) => ({ lat: 47 + (i * 500) / 111195, lng: 8, ele: null })));
+  const minutes = (sport?: 'run' | 'ride', pace = 1) => Math.round(timeLeft(line, 0, pace, sport) / 60_000);
+  expect([minutes(), minutes('run'), minutes('ride')]).toEqual([130, 65, 33]);
+  // 5 km in 12 minutes on a bike.
+  expect(minutes('ride', paceOf({ distance: 5000, ascent: 0, descent: 0, movingMs: 12 * 60_000 }, 'ride'))).toBe(24);
+});

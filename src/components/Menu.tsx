@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderHandlers } from 'react-native';
 import { Text } from './Text';
 import { setMap } from '../services/mapState';
-import { colors, CONTROL, Icon, styles, type IconName } from './ui';
+import { colors, CONTROL, Icon, onHold, styles, type IconName } from './ui';
 
 const WEB = Platform.OS === 'web';
 const SQUARE = WEB ? CONTROL : 38;
@@ -213,15 +213,20 @@ export function PositionButton({ active, found, turning, onPress }: { active: bo
   );
 }
 
-/** The red circle starts a recording. During one, it opens and closes the window with everything about it. */
-export function RecordButton({ recording, open, busy, onPress }: { recording: boolean; open: boolean; busy: boolean; onPress: () => void }) {
+/** The red circle starts a recording. During one, it opens and closes the window with everything about it. Holding it opens the list of sports. */
+export function RecordButton({ recording, open, busy, onPress, onSports }: {
+  recording: boolean; open: boolean; busy: boolean; onPress: () => void; onSports: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={recording ? 'Recording' : 'Record'}
+      accessibilityHint="Hold it to choose the sport"
       aria-pressed={open}
       disabled={busy}
       onPress={onPress}
+      delayLongPress={350}
+      {...onHold(onSports)}
       style={({ pressed }) => [local.square, open && { backgroundColor: colors.fill }, (busy || pressed) && { opacity: 0.4 }]}
     >
       <View style={[local.record, !recording && { backgroundColor: colors.muted }]} />

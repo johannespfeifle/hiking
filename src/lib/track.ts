@@ -1,6 +1,7 @@
 import { distance, segments } from './geo';
 import { climbs, smooth, TURN, withoutJumps, type Climbs } from './climb';
-import type { TrackPoint } from './types';
+import { SPORTS } from './sports';
+import type { Sport, TrackPoint } from './types';
 
 const SPAN = 10 * 60_000; // ms
 const NODE = 60_000;
@@ -60,10 +61,9 @@ export interface HikeStats {
   movingMs: number;
 }
 
-const MIN_MOVING_SPEED = 0.3; // m/s
-
 /** `final`: the heights were put together from all that is known, and are not just what GPS says. */
-export function hikeStats(points: TrackPoint[], final = false): HikeStats {
+export function hikeStats(points: TrackPoint[], final = false, sport: Sport = 'hike'): HikeStats {
+  const { slowest } = SPORTS[sport];
   const stats: HikeStats = { distance: 0, ascent: 0, descent: 0, movingMs: 0 };
   /** Steps with a stop in them, and the other ones. */
   const stops: [metres: number, ms: number][] = [];
@@ -75,7 +75,7 @@ export function hikeStats(points: TrackPoint[], final = false): HikeStats {
       const ms = segment[i].t - segment[i - 1].t;
       stats.distance += d;
       if (ms <= 0) continue;
-      if (d / (ms / 1000) < MIN_MOVING_SPEED) {
+      if (d / (ms / 1000) < slowest) {
         stops.push([d, ms]);
         continue;
       }
@@ -93,6 +93,36 @@ export function hikeStats(points: TrackPoint[], final = false): HikeStats {
   }
   stats.movingMs = Math.round(stats.movingMs);
   return stats;
+}
+
+const LATELY = 30_000; // ms
+/** How far the person came in the last half minute before `now`, to say how fast they are. Null if they stand still, or if nothing is known yet. */
+export function lately(points: TrackPoint[], now: number): { distance: number; ms: number } | null {
+  const last = points.at(-1);
+  if (!last || now - last.t > LATELY) return null;
+  let metres = 0;
+  let i = points.length - 1;
+  while (i > 0 && points[i - 1].segment === last.segment && last.t - points[i].t < LATELY) metres += distance(points[i - 1], points[i--]);
+  const ms = last.t - points[i].t;
+  // The step before may have a stop in it.
+  return ms >= 5000 && ms <= 2 * LATELY ? { distance: metres, ms } : null;
+}
+
+const TOP = 10_000; // ms
+/** The highest speed that someone kept up for 10 seconds, in m/s. For less, it would only be how much GPS is off. */
+export function topSpeed(points: TrackPoint[]): number {
+  let best = 0;
+  for (const segment of segments(points)) {
+    let from = 0;
+    let metres = 0;
+    for (let i = 1; i < segment.length; i++) {
+      metres += distance(segment[i - 1], segment[i]);
+      while (segment[i].t - segment[from + 1].t >= TOP) metres -= distance(segment[from], segment[++from]);
+      const ms = segment[i].t - segment[from].t;
+      if (ms >= TOP) best = Math.max(best, metres / (ms / 1000));
+    }
+  }
+  return best;
 }
 
 const isHeight = (h: number | null | undefined): h is number => h != null;

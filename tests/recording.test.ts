@@ -12,6 +12,8 @@ const phone = vi.hoisted(() => {
     feel: (_: Motion) => {},
     /** The barometer is off then, and every step counts. */
     resting: false,
+    /** A route is being followed. */
+    follows: false,
     /** What the app asked for last. */
     request: {} as { accuracy?: number; distanceInterval?: number; deferredUpdatesInterval?: number },
     /** Locks the phone, or opens the app again. */
@@ -54,11 +56,11 @@ vi.mock('../src/services/backgroundSession', () => ({
 }));
 vi.mock('../src/services/seaLevel', () => ({ toSeaLevel: async (at: unknown[]) => at.map(() => 500) }));
 vi.mock('../src/services/mapStyles', () => ({ OVERLAYS: { trails: {} }, overlaySetting: (key: string) => key, toBasemap: () => 'hiking' }));
-vi.mock('../src/services/navigation', () => ({ getNavigation: () => null, setNavigation: () => {}, followFixes: () => {} }));
+vi.mock('../src/services/navigation', () => ({ getNavigation: () => (phone.follows ? {} : null), setNavigation: () => {}, followFixes: () => {} }));
 vi.mock('../src/data', async () => ({ store: (await import('./helpers')).testStore() }));
 
 const { store } = await import('../src/data');
-const { finishHike, pauseHike, resumeHike, startHike, updateGps } = await import('../src/services/recording');
+const { changeSport, finishHike, lastSport, pauseHike, resumeHike, startHike, updateGps } = await import('../src/services/recording');
 const { getMap } = await import('../src/services/mapState');
 
 beforeEach(() => {
@@ -570,5 +572,54 @@ test('with the app open, positions are exact, also with a low battery or during 
   phone.goes('background');
   await vi.advanceTimersByTimeAsync(0);
   expect(phone.request.accuracy).toBe(3); // The sensor does not say that the rest is over.
+  phone.goes('active');
+});
+
+test('on a bike, GPS stays on at every stop, and the points are further apart', async () => {
+  store.setSetting('sport', 'ride');
+  const id = await setOff();
+  expect(store.getHike(id)).toMatchObject({ sport: 'ride', name: expect.stringMatching(/^\d{8}_Ride$/) });
+  phone.goes('background');
+  await seconds(120, 7, true);
+  expect(phone.request).toMatchObject({ accuracy: 4, distanceInterval: 20, deferredUpdatesInterval: 120_000 });
+  const before = iphone.gps;
+  await seconds(300, 0);
+  expect(iphone.gps - before).toBe(300);
+  await seconds(240, 7, true);
+  const track = trackOf(id);
+  expect(largestStep(track)).toBeLessThan(30);
+  expect(track.at(-1)).toBeGreaterThan(7 * 240);
+  phone.goes('active');
+});
+
+test('a wrong turn is noticed sooner by those who are faster', async () => {
+  phone.follows = true;
+  store.setSetting('sport', 'hike');
+  await setOff();
+  phone.goes('background');
+  await seconds(20, 1);
+  expect(phone.request.deferredUpdatesInterval).toBe(60_000);
+  await changeSport('run');
+  expect(phone.request).toMatchObject({ distanceInterval: 10, deferredUpdatesInterval: 30_000 });
+  await changeSport('ride');
+  expect(phone.request).toMatchObject({ distanceInterval: 20, deferredUpdatesInterval: 15_000 });
+  phone.goes('active');
+  phone.follows = false;
+});
+
+test('the circle starts the sport from the last time, also after a change on the way', async () => {
+  const id = await setOff();
+  await changeSport('run');
+  expect(store.getHike(id)).toMatchObject({ sport: 'run', status: 'recording', name: expect.stringMatching(/_Run$/) });
+  await Promise.all([finishHike(id), vi.advanceTimersByTimeAsync(5000)]);
+  expect(lastSport()).toBe('run');
+  expect(store.getHike(await setOff())!.sport).toBe('run');
+  // A rest is possible again after a ride became a hike.
+  await changeSport('ride');
+  await changeSport('hike');
+  phone.goes('background');
+  await seconds(60, 1);
+  await seconds(120, 0);
+  expect(phone.request.accuracy).toBe(3);
   phone.goes('active');
 });

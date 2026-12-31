@@ -1,6 +1,6 @@
 # Hiking App
 
-Plan day trips and multi-day routes along trails, be guided along them, record hikes, save places, and look up trains and
+Plan day trips and multi-day routes along trails, be guided along them, record hikes, runs and rides, save places, and look up trains and
 buses. For iPhone (and Android), with a web version for planning at the computer. Built with Expo, React Native
 and MapLibre. There is no account and no server: data stays on
 your devices, which sync directly with each other.
@@ -65,6 +65,9 @@ place or the points of a route, and deletes it. A place on the map shows its nam
 window stays as it is meanwhile. A second tap on the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
 "Edit" beside it changes the list right there: its name, icon, color and place in the order. Tick some of its places to move them to another list or delete them. There is nothing to save.
 
+Hold a place, a route or a hike in a list, and "Edit" and "Delete" appear at the end of its line. Holding the title of a list edits the list. On a computer, the
+right mouse button does the same, or the three dots that appear when the mouse is over a line.
+
 The page of a hike or a route has its places as the title and the day below. A route of several days shows its totals and all days at a
 glance, and a tap on a day shows more. "Before you go" has what needs the internet: saving the map (on the phone) and looking for closed trails.
 
@@ -75,7 +78,7 @@ content scrolls. Swipe down to make it lower again (in the content, pull at its 
 window up opens it, and swiping the banner of a recording up shows its numbers.
 
 All planned hikes are on the map, in blue, a bit see-through next to the opened one. "Show all on the map" above the list turns them off, and
-the walked ones on, in orange. A tap on a line opens it.
+the recorded ones on, in orange. A tap on a line opens it.
 
 The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
 summits, huts, passes, lakes, villages and stops, the ones near the middle of the map first. Enter also asks OpenStreetMap and goes
@@ -86,6 +89,10 @@ the menu shows time, kilometres and metres climbed in red, whatever else is open
 `1:12/2:56`, `1.2/6.0 km`, `↑ 120/592 m`. The total time is the time so far and what the rest takes at your own pace. The circle or the banner
 switches between the map and a screen with only numbers: average speed without breaks, ascent, descent, altitude,
 what is left of the route, pause, finish, and the way back.
+
+**Hold the circle to choose the sport:** hike, run or ride. A tap starts the one from the last time. Holding it during a recording changes the sport of that one, and "Edit" on
+the page of a finished one does too. A run shows the pace right now and on average, a ride the speed right now, on average and the highest. "Right now" is the last half minute,
+and the highest speed has to last for ten seconds. The list has a filter as soon as there is more than one sport. Routes are still planned for hikers.
 
 A route you are planning stays, whatever else you open, even after a reload, until you save or close it. It waits behind the other window
 without growing, and a blue dot at "plan" says so. A tap on "plan" brings it back. Made small, its line shows the distance and has Undo and
@@ -126,6 +133,9 @@ saving again. Imported routes do not show it.
 Without breaks, like the official times in Switzerland: 13 minutes for a kilometre, 10 for 100 m up and 3 for 100 m down. The official formula counts each slope on its
 own (`hikingTime` in the [map viewer of swisstopo](https://github.com/geoadmin/web-mapviewer)). This comes close to it: on 17 stages of SwitzerlandMobility it is 4 % too short
 to 5 % too long. DIN 33466, which the app used before, was 17 to 43 % too long there. During a hike, the app adapts the time to your own pace. The sunset warning adds a quarter for breaks.
+
+Along a route, a run starts with 6.5 minutes for a kilometre and for 100 m up, and a ride with 18 km/h and 6 minutes for 100 m up. These are rough guesses. After the first
+kilometre or so, your own speed counts.
 
 ### Compared with other planners
 
@@ -274,6 +284,9 @@ On a real hike, half of the points in Normal were within 1.3 m of the trail on t
 - One that jumps away is left out until the next one agrees with it: when nobody could have walked that fast, and the phone itself does not say that it is on a ride.
 - The map shows the current position, which can be a few metres ahead of the last point.
 
+A hike and a run have a point every 10 m, a ride every 20 m. With the screen off and a route, positions are handed over every minute on a hike, every 30 seconds on a run and every 15 on a
+ride, so that a wrong turn is noticed after about the same distance. On a bike, GPS stays on during breaks, because the motion sensor waits for steps. So a ride costs more battery.
+
 ### Heights
 
 How many metres a route climbs depends on two things: the heights, and which bumps count.
@@ -286,7 +299,7 @@ How many metres a route climbs depends on two things: the heights, and which bum
   same surveys. Before, it was 12 % too high on average, and 170 m in the worst case.
 
 GPS is far worse at heights than at positions. So the iPhone also uses its barometer during a hike, which feels a change of less than a metre. Air pressure also changes
-with the weather, so the level is corrected by GPS all the time, and by the ground once the hike is finished and its page or the list of walked hikes is open with
+with the weather, so the level is corrected by GPS all the time, and by the ground once the hike is finished and its page or the list of recorded hikes is open with
 a connection. Then ascent, descent, the profile and the GPX file come from that. This also repairs older hikes. The barometer needs the permission
 "Motion & Fitness". Without it, heights come from GPS and later from the ground. What GPS had measured stays in the database of the phone.
 

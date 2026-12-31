@@ -1,17 +1,21 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { attempt, Button, Empty, Row, Stats, styles, Tabs, Toggle } from '../../components/ui';
+import { attempt, Button, confirmDelete, Empty, Row, Stats, styles, Tabs, Toggle, useRowMenu } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
+import { ALL_SPORTS, SPORTS, toSport } from '../../lib/sports';
+import type { Sport } from '../../lib/types';
 import { importGpx } from '../../services/files';
 import { levelHikes, levelRoutes } from '../../services/level';
 import { useMapState } from '../../services/mapState';
+import { isFollowed } from '../../services/navigation';
 import { canRecord } from '../../services/recording';
+import { deleteHike, deleteRoute } from '../../services/remove';
 import { useFit } from '../../services/useFit';
 import { useLineSetting } from '../../services/useSavedLines';
 
-const TABS = { planned: 'Planned', walked: 'Walked' };
+const TABS = { planned: 'Planned', walked: 'Recorded' };
 
 const importFile = () =>
   attempt('Import failed', async () => {
@@ -41,13 +45,14 @@ function Planned({ rest }: { rest: number }) {
   const routes = useStore((s) => s.routeList());
   useEffect(() => void levelRoutes().catch((e) => console.warn('Heights of the routes:', e)), []);
   const { shown } = useMapState();
+  const { opened, menuOf } = useRowMenu();
   const fit = useFit(rest);
 
   return (
     <FlatList
       {...fit}
       data={routes}
-      extraData={shown}
+      extraData={[shown, opened]}
       keyExtractor={(r) => r.id}
       ListEmptyComponent={<Empty title="No routes yet" text='Tap "Plan" to draw one on the map, or import a GPX file.' />}
       renderItem={({ item: r, index }) => (
@@ -56,6 +61,10 @@ function Planned({ rest }: { rest: number }) {
           detail={routeText(r)}
           last={index === routes.length - 1}
           on={shown?.type === 'route' && shown.id === r.id}
+          menu={menuOf(r.id, [
+            { title: 'Edit', onPress: () => router.push(`/route/${r.id}?edit=1`) },
+            { title: 'Delete', onPress: () => confirmDelete(isFollowed(r.id) ? 'the route you are following' : 'this route', () => deleteRoute(r.id)) },
+          ])}
           onPress={() => router.push(`/route/${r.id}`)}
         />
       )}
@@ -64,9 +73,17 @@ function Planned({ rest }: { rest: number }) {
 }
 
 function Walked({ rest }: { rest: number }) {
-  const hikes = useStore((s) => s.hikes());
+  const all = useStore((s) => s.hikes());
+  const has = ALL_SPORTS.filter((s) => all.some((h) => toSport(h.sport) === s));
+  const [chosen, setChosen] = useState<Sport | 'all'>('all');
+  // The last one of its kind can be deleted.
+  const only = chosen !== 'all' && has.length > 1 && has.includes(chosen) ? chosen : 'all';
+  const hikes = only === 'all' ? all : all.filter((h) => toSport(h.sport) === only);
+  const titles = { all: 'All', ...Object.fromEntries(has.map((s) => [s, SPORTS[s].many])) } as Record<Sport | 'all', string>;
+  const count = only !== 'all' ? SPORTS[only].many : has.length === 1 ? SPORTS[has[0]].many : 'Recorded';
   useEffect(() => void levelHikes().catch((e) => console.warn('Heights of the hikes:', e)), []);
   const { shown } = useMapState();
+  const { opened, menuOf } = useRowMenu();
   const fit = useFit(rest);
   const total = (key: 'distance' | 'ascent') => hikes.reduce((sum, h) => sum + h[key], 0);
 
@@ -74,14 +91,15 @@ function Walked({ rest }: { rest: number }) {
     <FlatList
       {...fit}
       data={hikes}
-      extraData={shown}
+      extraData={[shown, opened]}
       keyExtractor={(h) => h.id}
       ListHeaderComponent={
         hikes.length > 0 ? (
-          <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+          <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 10 }}>
+            {has.length > 1 && <Tabs titles={titles} open={only} onOpen={setChosen} />}
             <Stats
               items={[
-                ['Hikes', String(hikes.length)],
+                [count, String(hikes.length)],
                 ['Distance', formatDistance(total('distance'))],
                 ['Ascent', formatHeight(total('ascent'))],
               ]}
@@ -89,13 +107,17 @@ function Walked({ rest }: { rest: number }) {
           </View>
         ) : undefined
       }
-      ListEmptyComponent={<Empty title="No hikes yet" text={canRecord ? 'Tap the circle in the menu to record your first hike.' : 'Hikes recorded on your phone appear here after a sync.'} />}
+      ListEmptyComponent={<Empty title="No hikes yet" text={canRecord ? 'Tap the circle in the menu to record your first hike. Hold it for a run or a ride.' : 'What you record on your phone appears here after a sync.'} />}
       renderItem={({ item: h, index }) => (
         <Row
           title={h.name}
           detail={hikeText(h)}
           last={index === hikes.length - 1}
           on={shown?.type === 'hike' && shown.id === h.id}
+          menu={menuOf(h.id, [
+            { title: 'Edit', onPress: () => router.push(`/hike/${h.id}?edit=1`) },
+            { title: 'Delete', onPress: () => confirmDelete(`this ${SPORTS[toSport(h.sport)].name.toLowerCase()}`, () => deleteHike(h.id)) },
+          ])}
           onPress={() => router.push(`/hike/${h.id}`)}
         />
       )}

@@ -252,3 +252,31 @@ test('several places move to another list at once', () => {
   expect(s.places().filter((p) => p.listId === to).map((p) => p.name).sort()).toEqual(['P1', 'P2']);
   expect(s.getPlace(ids[2])).toEqual(before);
 });
+
+test('runs and rides: everything from before is a hike, and a wrong one can be changed', async () => {
+  const s = testStore();
+  const id = s.startHike('20261231_Ride', new Date(2026, 11, 31, 9).getTime(), null, 'ride');
+  const start = s.getHike(id)!.startedAt;
+  // 40 m in 60 s: a stop on a bike, but a slow walk on foot.
+  s.addFixes([[0, 0], [100, 20], [200, 40], [240, 100], [340, 120]].map(([m, sec]) => fix(47 + m / 111195, start + sec * 1000)), trackFilter());
+  s.finishHike(id, start + 130_000);
+  expect(s.getHike(id)!.movingMs).toBe(68_000);
+  s.setSport(id, 'run');
+  expect(s.getHike(id)).toMatchObject({ sport: 'run', name: '20261231_Run', movingMs: 120_000 });
+  s.saveHikeText(id, 'Evening', '');
+  s.setSport(id, 'hike');
+  expect(s.getHike(id)).toMatchObject({ sport: 'hike', name: 'Evening' });
+
+  s.setSport(id, 'ride');
+  const old = s.startHike('H', start + 200_000);
+  s.finishHike(old, start + 300_000);
+  // It is in the backup, and in what other devices get.
+  const reader = createBackupReader(() => {});
+  (await all(backupLines(s, () => null))).forEach((l) => reader.line(l));
+  const other = testStore();
+  other.restore(reader.finish().map((r) => (r.type === 'hike' && r.data.hike.id === old ? { ...r, data: { ...r.data, hike: { ...r.data.hike, sport: undefined } } } : r)));
+  expect(other.hikes().map((h) => h.sport)).toEqual([null, 'ride']);
+  const third = testStore();
+  third.merge(s.newerThan(third.syncState()).map((read) => read()!), []);
+  expect(third.getHike(id)!.sport).toBe('ride');
+});

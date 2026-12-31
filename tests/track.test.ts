@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { heightOf, readingAt } from '../src/lib/barometer';
-import { bestHeights, hikeStats } from '../src/lib/track';
+import { bestHeights, hikeStats, lately, topSpeed } from '../src/lib/track';
 import type { TrackPoint } from '../src/lib/types';
 
 const m = 1 / 111195; // one metre in degrees of latitude
@@ -88,4 +88,49 @@ test('each part of a hike keeps its own heights', () => {
   const heights = bestHeights([...first, ...second], [...first.map(() => 500), ...second.map(() => 900)]);
   expect(heights.slice(0, 20).every((h) => h === 500)).toBe(true);
   expect(heights.slice(20).every((h) => h === 900)).toBe(true);
+});
+
+/** A ride straight north, a point each time the bike is 20 m further. `speeds`: metres per second, for so many seconds each. */
+function ride(speeds: [speed: number, seconds: number][]) {
+  const points: TrackPoint[] = [{ id: 1, segment: 0, t: 0, ...at(0, 0), ele: null }];
+  let [north, last, t] = [0, 0, 0];
+  for (const [speed, seconds] of speeds) {
+    for (let i = 0; i < seconds; i++) {
+      t += 1000;
+      north += speed;
+      if (north - last < 20) continue;
+      last = north;
+      points.push({ id: points.length + 1, segment: 0, t, ...at(north, 0), ele: null });
+    }
+  }
+  return points;
+}
+
+test('a red light is no time in movement on a bike, and walking uphill still is on a hike', () => {
+  const points = ride([[6, 300], [0, 45], [6, 300]]);
+  expect(hikeStats(points, false, 'ride').movingMs / 1000).toBeCloseTo(600, -1);
+  // The same 20 m in 48 s are a slow step for someone on foot.
+  expect(hikeStats(points).movingMs / 1000).toBeCloseTo(645, -1);
+});
+
+test('the highest speed has to last, so one wrong position is none', () => {
+  const points = ride([[5, 200], [12, 30], [5, 200]]);
+  expect(topSpeed(points)).toBeCloseTo(12, 0);
+  const wrong = points.map((p, i) => (i === 20 ? { ...p, ...at(20 * 20 + 25, 0) } : p));
+  expect(topSpeed(wrong)).toBeLessThan(13);
+  // A gap in the signal is only known as an average.
+  expect(topSpeed([points[0], { ...points[1], t: 100_000, ...at(700, 0) }])).toBeCloseTo(7, 1);
+  expect(topSpeed(points.slice(0, 2))).toBe(0);
+  expect(topSpeed([])).toBe(0);
+});
+
+test('the speed right now is that of the last half minute, and nothing for someone who stands', () => {
+  const points = ride([[3, 300], [8, 60]]);
+  const end = points.at(-1)!.t;
+  const { distance, ms } = lately(points, end + 2000)!;
+  expect(distance / (ms / 1000)).toBeCloseTo(8, 0);
+  expect(lately(points, end + 40_000)).toBeNull();
+  expect(lately(points.slice(0, 1), 0)).toBeNull();
+  // After a break, the way before does not count.
+  expect(lately([...points, { ...points[0], segment: 1, t: end + 1000 }], end + 2000)).toBeNull();
 });

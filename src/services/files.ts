@@ -10,6 +10,7 @@ import { fileName } from '../lib/format';
 import { segments } from '../lib/geo';
 import { readExport, type Export } from '../lib/googleMaps';
 import { buildGpx, parseGpx } from '../lib/gpx';
+import { SPORTS, toSport } from '../lib/sports';
 import type { Hike, Photo, Route } from '../lib/types';
 import { keepPhoto, pickFile, readPhoto, removePhoto, shareFile, writePhoto } from './disk';
 
@@ -52,11 +53,11 @@ const GPX = { mime: 'application/gpx+xml', uti: 'com.topografix.gpx' };
 const shareGpx = (name: string, gpx: string) => shareFile(`${fileName(name)}.gpx`, GPX, one(gpx));
 
 export const shareRoute = (r: Route) => shareGpx(r.name, buildGpx(r.name, dayPoints(r.points, r.days)));
-export const shareHike = (h: Hike) => shareGpx(h.name, buildGpx(h.name, segments(store.hikePoints(h.id))));
+export const shareHike = (h: Hike) => shareGpx(h.name, buildGpx(h.name, segments(store.hikePoints(h.id)), SPORTS[toSport(h.sport)].gpx));
 
 export function shareBatteryLog(h: Hike) {
   // The version for testing asks the computer for its code and draws more slowly, so its numbers do not count.
-  const about = `App ${Constants.expoConfig?.version}${__DEV__ ? ', only for testing (Debug)' : ''}, ${Platform.OS} ${Platform.Version}`;
+  const about = `${SPORTS[toSport(h.sport)].name}, app ${Constants.expoConfig?.version}${__DEV__ ? ', only for testing (Debug)' : ''}, ${Platform.OS} ${Platform.Version}`;
   return shareFile(`battery-${fileName(h.name)}.txt`, TEXT, one(batteryText(h.name, about, store.powerLog(h.id))));
 }
 

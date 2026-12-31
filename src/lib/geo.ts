@@ -1,3 +1,4 @@
+import { SPORTS, timeFor } from './sports';
 import type { LngLat, Pt, TrackPoint } from './types';
 
 const R = 6371008.8;
@@ -151,12 +152,11 @@ export function knownHeight(altitude?: number | null, accuracy?: number | null):
 }
 
 const MAX_ACCURACY = 35; // m
-/** Nobody walks faster. Whoever rides is about as fast as the phone itself says. */
-const WALKING = 3; // m/s
 const MAX_SPEED = 60; // m/s, for phones that do not say how fast they are
 
-function isPossible(from: Spot & { t: number }, to: Fix): boolean {
-  const limit = to.speed == null ? MAX_SPEED : Math.max(WALKING, 2 * to.speed);
+/** Whoever is faster than `fastest`, for example in a bus, is about as fast as the phone itself says. */
+function isPossible(from: Spot & { t: number }, to: Fix, fastest: number): boolean {
+  const limit = to.speed == null ? MAX_SPEED : Math.max(fastest, 2 * to.speed);
   return distance(from, to) / ((to.t - from.t) / 1000) <= limit;
 }
 
@@ -164,11 +164,11 @@ function isPossible(from: Spot & { t: number }, to: Fix): boolean {
 export function trackFilter() {
   /** One that jumped away. If the next one agrees with it, the person really is there, for example after a ride without signal. */
   let doubt: Fix | null = null;
-  return (fix: Fix, segmentStartedAt: number, previous: (Spot & { t: number }) | null, maxAccuracy = MAX_ACCURACY): boolean => {
+  return (fix: Fix, segmentStartedAt: number, previous: (Spot & { t: number }) | null, maxAccuracy = MAX_ACCURACY, fastest = SPORTS.hike.fastest): boolean => {
     if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > maxAccuracy) return false;
     // iOS first delivers a cached position from before the start.
     if (fix.t < segmentStartedAt || (previous && fix.t <= previous.t)) return false;
-    const good = !previous || isPossible(previous, fix) || (doubt !== null && fix.t > doubt.t && isPossible(doubt, fix));
+    const good = !previous || isPossible(previous, fix, fastest) || (doubt !== null && fix.t > doubt.t && isPossible(doubt, fix, fastest));
     doubt = good ? null : fix;
     return good;
   };
@@ -196,7 +196,7 @@ export const startTime = (t: number, startedAt: number) => (t < startedAt && sta
  * SwitzerlandMobility it is 4 % too short to 5 % too long. DIN 33466 (4 km/h, 300 m/h up, 500 m/h down) was 17 to 43 % too long there.
  */
 export function walkingTimeMs(dist: number, ascent: number | null, descent: number | null): number {
-  return ((dist / 1000) * 13 + ((ascent ?? 0) / 100) * 10 + ((descent ?? 0) / 100) * 3) * 60_000;
+  return timeFor('hike', dist, ascent, descent);
 }
 
 export function bounds(points: { lat: number; lng: number }[]): [number, number, number, number] | null {

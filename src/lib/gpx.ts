@@ -6,7 +6,8 @@ const escape = (s: string) =>
 
 type GpxPoint = Pt & { t?: number };
 
-export function buildGpx(name: string, segs: GpxPoint[][]): string {
+/** `sport`: what other apps call it. */
+export function buildGpx(name: string, segs: GpxPoint[][], sport?: string): string {
   const body = segs
     .map((seg) => {
       const pts = seg.map((p) => {
@@ -20,7 +21,7 @@ export function buildGpx(name: string, segs: GpxPoint[][]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Hiking App" xmlns="http://www.topografix.com/GPX/1/1">
   <trk>
-    <name>${escape(name)}</name>
+    <name>${escape(name)}</name>${sport ? `\n    <type>${sport}</type>` : ''}
 ${body}
   </trk>
 </gpx>

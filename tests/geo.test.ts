@@ -124,3 +124,13 @@ describe('a track in two parts', () => {
     expect(new Set(lengths).size).toBe(9);
   });
 });
+
+test('what is a jump depends on the sport', () => {
+  const m = 1 / 111195;
+  const near = { lat: 47, lng: 9, ele: null, accuracy: 5, speed: 6, t: 0 };
+  // 45 m in 3 s. The phone only says 6 m/s.
+  const far = { ...near, lat: 47 + 45 * m, t: 3000 };
+  expect(trackFilter()(far, 0, near)).toBe(false);
+  expect(trackFilter()(far, 0, near, 35, 20)).toBe(true);
+  expect(trackFilter()({ ...far, lat: 47 + 90 * m }, 0, near, 35, 20)).toBe(false);
+});

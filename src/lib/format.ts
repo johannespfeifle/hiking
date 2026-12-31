@@ -1,4 +1,5 @@
 import { walkingTimeMs } from './geo';
+import { SPORTS, toSport } from './sports';
 import type { Hike, Route } from './types';
 
 export function formatDistance(m: number): string {
@@ -36,13 +37,19 @@ export function walkedText(done: Walked, total: Walked | null): string[] {
 
 /** Says nothing for the first steps, where it would jump. */
 export function formatSpeed(m: number, ms: number): string {
-  return m < 50 || ms < 60_000 ? '–' : `${(m / 1000 / (ms / 3_600_000)).toFixed(1)} km/h`;
+  return m < 50 || ms < 60_000 ? '–' : speedText(m / (ms / 1000));
 }
+/** From metres in a second. */
+export const speedText = (speed: number) => `${(speed * 3.6).toFixed(1)} km/h`;
 
 /** Minutes for a kilometre, the way runners say it. */
 export function formatPace(m: number, ms: number): string {
-  if (m < 50 || ms < 60_000) return '–';
-  const s = Math.round(ms / m);
+  return m < 50 || ms < 60_000 ? '–' : paceText(m / (ms / 1000));
+}
+/** From metres in a second. Slower than an hour for a kilometre is no pace. */
+export function paceText(speed: number): string {
+  const s = Math.round(1000 / speed);
+  if (s >= 3600) return '–';
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min/km`;
 }
 
@@ -85,6 +92,8 @@ export function routeText(r: Pick<Route, 'days' | 'distance' | 'ascent' | 'desce
   return `${length}, about ${formatDuration(walkingTimeMs(r.distance, r.ascent, r.descent))}`;
 }
 
-export function hikeText(h: Pick<Hike, 'startedAt' | 'endedAt' | 'distance' | 'ascent'>): string {
-  return `${formatDate(h.startedAt)}, ${formatDistance(h.distance)}, ${formatHeight(h.ascent)} up, ${formatDuration(totalMs(h))}`;
+/** For a run or a ride it says so first. */
+export function hikeText(h: Pick<Hike, 'sport' | 'startedAt' | 'endedAt' | 'distance' | 'ascent'>): string {
+  const sport = toSport(h.sport);
+  return `${sport === 'hike' ? '' : `${SPORTS[sport].name}, `}${formatDate(h.startedAt)}, ${formatDistance(h.distance)}, ${formatHeight(h.ascent)} up, ${formatDuration(totalMs(h))}`;
 }

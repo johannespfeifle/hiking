@@ -13,8 +13,8 @@ export function tripName(t: number, start: string | null, end: string | null): s
 }
 
 /** The name as long as the places are not known, for example offline. */
-export const unnamed = (t: number, what: 'Route' | 'Hike') => tripName(t, what, null);
-export const isUnnamed = (name: string) => /^\d{8}_(Route|Hike)$/.test(name);
+export const unnamed = (t: number, what: 'Route' | 'Hike' | 'Run' | 'Ride') => tripName(t, what, null);
+export const isUnnamed = (name: string) => /^\d{8}_(Route|Hike|Run|Ride)$/.test(name);
 
 const SAME = 100; // m
 

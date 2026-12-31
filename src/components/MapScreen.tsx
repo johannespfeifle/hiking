@@ -14,6 +14,7 @@ import { Sheet, SheetScroll } from './Sheet';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordScreen } from './RecordPanel';
+import { SportsPanel } from './SportsPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
@@ -27,13 +28,14 @@ import { nextServices } from '../lib/mapAreas';
 import { nextPhotos } from '../lib/photos';
 import { MANY_PINS, middleFor, nameSide, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
-import type { Place, Pt } from '../lib/types';
+import { toSport } from '../lib/sports';
+import type { Place, Pt, Sport } from '../lib/types';
 import { groundParts, wayLengths } from '../lib/ways';
 import { getMap, setMap, showRecording, useMapState, type MapState } from '../services/mapState';
 import { askForPosition, watchPosition, type Position } from '../services/position';
 import { getNavigation } from '../services/navigation';
 import { isDim, isDrawn, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
-import { canRecord, startHike } from '../services/recording';
+import { canRecord, changeSport, lastSport, startHike } from '../services/recording';
 import { isSure, type Hit } from '../lib/search';
 import { ENOUGH, useSearch } from '../services/useSearch';
 import { useSeenHeight } from '../services/useSeenHeight';
@@ -225,8 +227,12 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setSearching(false);
     setQuery('');
   };
+  /** The list of sports, for the circle. */
+  const [sportsOpen, setSportsOpen] = useState(false);
+  const sports = sportsOpen && !pagesShown && !searchWindow && !numbers;
   const closeWindows = () => {
     setLayersOpen(false);
+    setSportsOpen(false);
     closeSearch();
   };
   /** One line instead of the window, to plan with the whole map in view. */
@@ -577,11 +583,12 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   };
 
   const [starting, setStarting] = useState(false);
-  const record = async () => {
+  const record = async (sport?: Sport) => {
     if (starting) return;
+    setSportsOpen(false);
     setStarting(true);
     await attempt('Could not start recording', async () => {
-      await startHike();
+      await startHike(sport);
       showRecording();
     });
     setStarting(false);
@@ -870,8 +877,19 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     closeWindows();
     showRecording(onlyNumbers);
   };
+  const openSports = () => {
+    if (!leavePage()) return;
+    closeWindows();
+    setMap({ mapWhileRecording: true, candidate: null });
+    setSportsOpen(true);
+  };
+  const pickSport = (sport: Sport) => {
+    if (!hike) return void record(sport);
+    setSportsOpen(false);
+    void attempt('Could not change the sport', () => changeSport(sport));
+  };
   // There is only one window. A plan waits behind the others, and becomes small when they close, so that the map is free then.
-  const other = searchWindow || pagesShown || layers || !!about || (!!plan && !!shown);
+  const other = searchWindow || pagesShown || layers || sports || !!about || (!!plan && !!shown);
   // Only at the moment when another one opens. A tap on "plan" makes it large again while that one still closes.
   const [behind, setBehind] = useState(other);
   if (behind !== other) {
@@ -888,9 +906,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   useEffect(() => {
     if (overNumbers) setMap({ mapWhileRecording: true });
   }, [overNumbers]);
-  const details = !searchWindow && !pagesShown && !layers && !numbers && !planWindow && (about || chosenItem);
+  const details = !searchWindow && !pagesShown && !layers && !sports && !numbers && !planWindow && (about || chosenItem);
   /** The open window, by name. A swipe or a button makes it taller. */
-  const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
+  const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : sports ? 'sports' : planWindow ? 'plan' : about ? 'about' : '';
   const [tallWindow, setTallWindow] = useState('');
   if (tallWindow && tallWindow !== openWindow) setTallWindow('');
   // What was chosen in a tall list is somewhere below it.
@@ -901,7 +919,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const upper = useRef(0);
   const makeTall = (to: boolean) => setTallWindow(to ? openWindow : '');
   /** How much of the height a window takes at first, so that the map stays in view. What it is about is on the map, so lists get more. */
-  const share = free ? 1 : layers || /^\/(route|hike|place)\//.test(path) ? 0.5 : 0.6;
+  const share = free ? 1 : layers || sports || /^\/(route|hike|place)\//.test(path) ? 0.5 : 0.6;
   const full = (WEB ? `calc(100% - ${TALL_BUTTON}px)` : '100%') as '100%';
   const smaller = () => {
     const [, type, id] = path.match(/^\/(route|hike|place)\/([^/]+)$/) ?? [];
@@ -910,10 +928,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       else if (type === 'route' || type === 'hike') setMap({ shown: { type, id }, selectedPlace: null, candidate: null, focus: fitted.current?.points ?? null });
       closePages();
     } else if (layers) setLayersOpen(false);
+    else if (sports) setSportsOpen(false);
     else if (planWindow) setPlanSmall(true);
     else setMap({ candidate: null });
   };
-  const empty = !planWindow && !searchWindow && !pagesShown && !layers && !details;
+  const empty = !planWindow && !searchWindow && !pagesShown && !layers && !sports && !details;
   /** The window stands on the menu. While something is typed on a page, the menu is not there. */
   const joined = !empty && !away;
   useEffect(() => {
@@ -990,6 +1009,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
                 <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}><MapChips /></SheetScroll>
               </View>
             )}
+            {sports && (
+              <View key="sports">
+                <SportsPanel recording={!!hike} now={hike ? toSport(hike.sport) : lastSport()} onPick={pickSport} onClose={() => setSportsOpen(false)} />
+              </View>
+            )}
             {details && <View key="details" style={[!!about && styles.window, { flexShrink: 1 }, tall && { flexGrow: 1 }]}>{details}</View>}
           </Sheet>
         </View>
@@ -1040,7 +1064,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </View>
             )}
             {searching && <CloseButton onPress={closeSearch} />}
-            {canRecord && !searching && <RecordButton recording={!!hike} open={onlyNumbers} busy={starting} onPress={pressRecord} />}
+            {canRecord && !searching && <RecordButton recording={!!hike} open={onlyNumbers || sports} busy={starting} onPress={pressRecord} onSports={openSports} />}
           </View>
           </View>
         </View>

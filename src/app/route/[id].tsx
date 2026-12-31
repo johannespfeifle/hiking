@@ -14,16 +14,18 @@ import { closuresUrl, parseClosures, type Closure } from '../../lib/closures';
 import { formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
 import { inSwitzerland, walkingTimeMs } from '../../lib/geo';
 import { nameTitle } from '../../lib/routeNames';
+import { SPORTS } from '../../lib/sports';
 import type { Pt, Route } from '../../lib/types';
 import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
 import { levelRoute } from '../../services/level';
-import { getMap, setMap } from '../../services/mapState';
+import { setMap } from '../../services/mapState';
 import { BASEMAPS, mapsToSave, toBasemap } from '../../services/mapStyles';
 import { nameRoute } from '../../services/names';
-import { isFollowed, setNavigation } from '../../services/navigation';
+import { isFollowed } from '../../services/navigation';
 import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/offlineMaps';
-import { canRecord, updateGps } from '../../services/recording';
+import { canRecord, lastSport } from '../../services/recording';
+import { deleteRoute } from '../../services/remove';
 import { getJson } from '../../services/request';
 import { useShowOnMap } from '../../services/useShowOnMap';
 import { stopEditing, useUnsaved } from '../../services/useUnsaved';
@@ -106,7 +108,8 @@ function BeforeYouGo({ route }: { route: Route }) {
 const NONE: Pt[] = [];
 
 export default function RouteScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  /** `edit`: straight from the list, and back to it. */
+  const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const route = useStore((s) => s.getRoute(id), id);
   // The name of a new route arrives a moment later. What is typed wins.
   const [typed, setName] = useState<string | null>(null);
@@ -116,15 +119,21 @@ export default function RouteScreen() {
   useEffect(() => void levelRoute(id).catch((e) => console.warn('Heights of the route:', e)), [id]);
   const [note, setNote] = useState(route?.note ?? '');
   const [loading, setLoading] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(!!edit);
 
   const changed = !!route && (name.trim() !== route.name || note.trim() !== route.note);
   const release = useUnsaved(changed);
+
+  const leave = () => {
+    release();
+    router.dismissTo('/hikes');
+  };
 
   if (!route) return <Empty title="Route not found" text="It may have been deleted." />;
 
   const saveText = () => {
     if (changed) store.saveRoute({ ...route, name: name.trim() || route.name, note: note.trim() });
+    if (edit) return leave();
     setEditing(false);
   };
 
@@ -145,7 +154,7 @@ export default function RouteScreen() {
     router.dismissTo('/');
   };
   const cancel = () =>
-    stopEditing(changed, () => {
+    stopEditing(changed, edit ? leave : () => {
       setName(null);
       setNote(route.note);
       setEditing(false);
@@ -164,15 +173,9 @@ export default function RouteScreen() {
             title="Delete route"
             onPress={() =>
               confirmDelete(isFollowed(id) ? 'the route you are following' : 'this route', () => {
-                if (isFollowed(id)) {
-                  setNavigation(null);
-                  updateGps().catch((e) => console.warn('GPS:', e));
-                }
-                if (getMap().shown?.id === id) setMap({ shown: null });
                 release();
                 router.back();
-                store.deleteRoute(id);
-                removeMap(id).catch((e) => console.warn('Saved map:', e));
+                deleteRoute(id);
               })
             }
           />
@@ -211,7 +214,7 @@ export default function RouteScreen() {
           />
           {canRecord && (
             <View style={styles.buttons}>
-              <Button title="Start walking" kind="primary" onPress={() => walk({ type: 'route', id, day: null, reverse: false })} />
+              <Button title={SPORTS[lastSport()].start} kind="primary" onPress={() => walk({ type: 'route', id, day: null, reverse: false })} />
               <Button title="Other way round" onPress={() => walk({ type: 'route', id, day: null, reverse: true })} />
             </View>
           )}

@@ -18,14 +18,14 @@ function Thumbnail({ file }: { file: string }) {
 
 /** Shows a saved place, and changes it after a tap on "Edit". A new one at ?lat&lng, when the id is "new", starts with that. */
 export default function PlaceScreen() {
-  const params = useLocalSearchParams<{ id: string; lat?: string; lng?: string; name?: string }>();
+  const params = useLocalSearchParams<{ id: string; lat?: string; lng?: string; name?: string; /** Straight from the list, and back to it. */ edit?: string }>();
   const isNew = params.id === 'new';
   const saved = useStore((s) => (isNew ? null : s.getPlace(params.id)), params.id);
   const [fresh] = useState(() =>
     isNew ? { listId: '', name: params.name ?? '', note: '', lat: Number(params.lat), lng: Number(params.lng), rough: null, link: null } : null,
   );
   const place = saved ?? fresh;
-  const [editing, setEditing] = useState(isNew);
+  const [editing, setEditing] = useState(isNew || !!params.edit);
   const lists = useStore((s) => s.lists());
   // Shows where it is, but leaves the map to the person during a recording.
   useEffect(() => {
@@ -40,11 +40,17 @@ export default function PlaceScreen() {
   const changed = !!place && (name !== place.name || note !== place.note || (!isNew && listId !== place.listId));
   const release = useUnsaved(changed);
 
+  const leave = () => {
+    release();
+    router.dismissTo('/places');
+  };
+
   if (!place) return <Empty title="Place not found" text="It may have been deleted." />;
 
   const save = () => {
     const id = store.savePlace({ ...place, listId, name: name.trim() || 'Unnamed place', note: note.trim() });
     setMap({ selectedPlace: id, candidate: null });
+    if (params.edit) return leave();
     if (!isNew) {
       setName(name.trim() || 'Unnamed place');
       setNote(note.trim());
@@ -66,7 +72,7 @@ export default function PlaceScreen() {
 
   const list = lists.find((l) => l.id === place.listId);
   const cancel = () =>
-    stopEditing(changed, () => {
+    stopEditing(changed, params.edit ? leave : () => {
       setName(place.name);
       setNote(place.note);
       setListId(place.listId);

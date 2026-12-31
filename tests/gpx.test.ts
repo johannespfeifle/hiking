@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { buildGpx, parseGpx } from '../src/lib/gpx';
+import { SPORTS } from '../src/lib/sports';
 
 test('round trip keeps points, heights and special characters', () => {
   const points = [
@@ -24,4 +25,10 @@ test('explains unusable files', () => {
   expect(() => parseGpx('<gpx><trk></trk></gpx>')).toThrow('no track');
   expect(() => parseGpx('<gpx><trk><trkseg><trkpt lat="999" lon="1"/></trkseg></trk></gpx>')).toThrow('no track');
   expect(() => parseGpx('<gpx></gpx>')).toThrow('no track');
+});
+
+test('other apps learn from the file what it was', () => {
+  const gpx = buildGpx('R', [[{ lat: 47, lng: 11, ele: 1 }, { lat: 47.1, lng: 11, ele: 2 }]], SPORTS.ride.gpx);
+  expect(gpx).toContain('<name>R</name>\n    <type>cycling</type>\n    <trkseg>');
+  expect(parseGpx(gpx).points).toHaveLength(2);
 });

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, SectionList, View } from 'react-native';
 import { addList, ListEditor } from '../../components/ListEditor';
 import { LIGHT, Text } from '../../components/Text';
-import { Button, colors, confirmDelete, Empty, Field, Icon, Row, styles } from '../../components/ui';
+import { Button, colors, confirmDelete, Empty, Field, Icon, onHold, Row, styles, useRowMenu } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { deletePlace } from '../../services/files';
 import { setMap, useMapState } from '../../services/mapState';
@@ -43,6 +43,12 @@ export default function Places() {
       [setEditing, setTicked],
     ),
   );
+  const { opened, menuOf } = useRowMenu();
+  const removeOne = (id: string) =>
+    confirmDelete('this place', () => {
+      if (selectedPlace === id) setMap({ selectedPlace: null });
+      deletePlace(id);
+    });
   const tick = (id: string) => setTicked(ticked.includes(id) ? ticked.filter((t) => t !== id) : [...ticked, id]);
 
   const q = query.trim().toLocaleLowerCase();
@@ -85,7 +91,7 @@ export default function Places() {
       automaticallyAdjustKeyboardInsets
       style={{ flex: 1 }}
       sections={sections}
-      extraData={[selectedPlace, editing, ticked]}
+      extraData={[selectedPlace, editing, ticked, opened]}
       keyExtractor={(p) => p.id}
       keyboardShouldPersistTaps="handled"
       stickySectionHeadersEnabled={false}
@@ -108,6 +114,7 @@ export default function Places() {
             aria-expanded={open}
             disabled={!!q}
             onPress={() => fold(list.id)}
+            {...onHold(() => edit(list.id))}
             style={({ pressed }) => [{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34 }, pressed && { opacity: 0.6 }]}
           >
             <Icon name={open ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.muted} />
@@ -129,6 +136,10 @@ export default function Places() {
           detail={[item.rough ? 'Rough spot' : '', item.note].filter(Boolean).join(' · ')}
           on={item.id === selectedPlace}
           chosen={item.listId === editing ? ticked.includes(item.id) : undefined}
+          menu={item.listId === editing ? undefined : menuOf(item.id, [
+            { title: 'Edit', onPress: () => router.push(`/place/${item.id}?edit=1`) },
+            { title: 'Delete', onPress: () => removeOne(item.id) },
+          ])}
           onPress={() => (item.listId === editing ? tick(item.id) : router.push(`/place/${item.id}`))}
         />
       )}

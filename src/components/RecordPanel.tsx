@@ -5,11 +5,12 @@ import { Alert } from './alert';
 import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data';
-import { formatDistance, formatHeight, formatSpeed, formatTime, walkedText } from '../lib/format';
-import { hikeStats, type HikeStats } from '../lib/track';
+import { formatDistance, formatHeight, formatPace, formatSpeed, formatTime, paceText, speedText, walkedText } from '../lib/format';
+import { SPORTS, toSport } from '../lib/sports';
+import { hikeStats, lately, topSpeed, type HikeStats } from '../lib/track';
 import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
-import type { Hike, TrackPoint } from '../lib/types';
+import type { Hike, Sport, TrackPoint } from '../lib/types';
 import { getMap, setMap, showRecording } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
 import { changeable, changeRoute } from '../services/walk';
@@ -48,18 +49,32 @@ const stopped = () => () => {};
 const useNow = (running: boolean) => useSyncExternalStore(running ? watchClock : stopped, () => time);
 
 /** The banner and the numbers ask for the same points, so they are only added up once. */
-const known = new WeakMap<TrackPoint[], HikeStats>();
-function statsOf(points: TrackPoint[]): HikeStats {
-  const stats = known.get(points) ?? hikeStats(points);
+type Numbers = HikeStats & { sport: Sport; /** In m/s, and only for a ride. */ top: number };
+const known = new WeakMap<TrackPoint[], Numbers>();
+function statsOf(points: TrackPoint[], sport: Sport): Numbers {
+  const old = known.get(points);
+  if (old?.sport === sport) return old;
+  const stats = { ...hikeStats(points, false, sport), sport, top: sport === 'ride' ? topSpeed(points) : 0 };
   known.set(points, stats);
   return stats;
+}
+
+/** How fast the person is, in the way that is usual for the sport. */
+function speeds(stats: Numbers, points: TrackPoint[], now: number): [string, string][] {
+  const recent = lately(points, now);
+  const speed = recent && recent.distance / (recent.ms / 1000);
+  if (stats.sport === 'run') return [['Pace now', speed ? paceText(speed) : '–'], ['Average pace', formatPace(stats.distance, stats.movingMs)]];
+  const average: [string, string] = ['Average', formatSpeed(stats.distance, stats.movingMs)];
+  if (stats.sport === 'hike') return [average];
+  return [['Speed now', speed ? speedText(speed) : '–'], average, ['Highest speed', stats.top ? speedText(stats.top) : '–']];
 }
 
 function useRecording({ hike, points }: Props) {
   const recording = hike.status === 'recording';
   const visible = useVisible();
   const now = useNow(recording && visible);
-  const stats = statsOf(points);
+  const sport = toSport(hike.sport);
+  const stats = statsOf(points, sport);
 
   const last = points.at(-1);
   const latest = Math.max(now, last?.t ?? 0);
@@ -72,10 +87,10 @@ function useRecording({ hike, points }: Props) {
     basics: walkedText({ time: active, distance: stats.distance, up: stats.ascent }, guide?.total ? { ...guide.total, time: active + guide.total.left } : null),
     /** What matters right now, or null. */
     note: !recording ? 'Paused' : guide ? guide.headline : waiting ? 'Waiting for GPS…' : null,
-    title: guide?.nav.name ?? 'Recording',
+    title: guide?.nav.name ?? SPORTS[sport].name,
     /** What the banner does not show. */
     more: [
-      ['Average', formatSpeed(stats.distance, stats.movingMs)],
+      ...speeds(stats, points, latest),
       ['Ascent', formatHeight(stats.ascent)],
       ['Descent', formatHeight(stats.descent)],
       ['Altitude', formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
@@ -90,7 +105,7 @@ function usePlacesNear(line: NavLine | undefined) {
 }
 
 /** Everything about the route that is being followed, or null. */
-function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
+function useGuide(last: TrackPoint | undefined, stats: Numbers, now: number) {
   // Another object as soon as the route was changed.
   const nav = useStore(() => getNavigation());
   const near = usePlacesNear(nav?.line);
@@ -100,7 +115,7 @@ function useGuide(last: TrackPoint | undefined, stats: HikeStats, now: number) {
   const state = nav.state.joined || !last ? nav.state : advance(line, nav.state, { ...last, accuracy: null }).state;
   const { progress } = state;
   const rest = ahead(line, progress);
-  const left = state.arrived ? 0 : timeLeft(line, progress, paceOf(stats));
+  const left = state.arrived ? 0 : timeLeft(line, progress, paceOf(stats, stats.sport), stats.sport);
   const arrival = now + left;
   const end = line.points[line.points.length - 1];
   const dark = sunset(now, end.lat, end.lng);
@@ -167,7 +182,7 @@ function Controls({ hike }: { hike: Hike }) {
     setBusy(false);
   };
   const finish = () =>
-    Alert.alert('Finish this hike?', undefined, [
+    Alert.alert(`Finish this ${SPORTS[toSport(hike.sport)].name.toLowerCase()}?`, undefined, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Finish',

@@ -83,8 +83,13 @@ export interface Route {
 
 export type HikeStatus = 'recording' | 'paused' | 'finished';
 
+export type Sport = 'hike' | 'run' | 'ride';
+
+/** Something that was recorded, also a run or a ride. */
 export interface Hike {
   id: string;
+  /** Missing in everything from before 31 December 2026, which are hikes. */
+  sport?: Sport | null;
   /** Last change, for syncing. Missing in old backups. */
   updatedAt?: number;
   name: string;

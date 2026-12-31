@@ -1,7 +1,8 @@
 import { climbsAlong } from './climb';
 import { splitDays, type PlanPoints } from './days';
-import { distance, walkingTimeMs } from './geo';
-import type { LngLat, Pt } from './types';
+import { distance } from './geo';
+import { timeFor } from './sports';
+import type { LngLat, Pt, Sport } from './types';
 
 /** Follows a line. Needs neither network nor map, so it also works with the screen off. */
 export interface NavLine {
@@ -214,17 +215,17 @@ export function ahead(line: NavLine, from: number, to = Infinity): Ahead {
   return { distance: Math.max(0, end - from), up: part(line.up), down: part(line.down) };
 }
 
-/** How this person walks compared to the usual walking time. 1.2 means 20 % slower. */
-export function paceOf(walked: { distance: number; ascent: number; descent: number; movingMs: number }): number {
+/** How fast this person is compared to the usual time of the sport. 1.2 means 20 % slower. */
+export function paceOf(walked: { distance: number; ascent: number; descent: number; movingMs: number }, sport: Sport = 'hike'): number {
   if (walked.distance < 1000) return 1;
-  const usual = walkingTimeMs(walked.distance, walked.ascent, walked.descent);
+  const usual = timeFor(sport, walked.distance, walked.ascent, walked.descent);
   return Math.max(0.5, Math.min(2, walked.movingMs / usual));
 }
 
-/** Walking time to the end, without breaks. */
-export function timeLeft(line: NavLine, progress: number, pace: number): number {
+/** Time to the end, without breaks. */
+export function timeLeft(line: NavLine, progress: number, pace: number, sport: Sport = 'hike'): number {
   const rest = ahead(line, progress);
-  return walkingTimeMs(rest.distance, rest.up, rest.down) * pace;
+  return timeFor(sport, rest.distance, rest.up, rest.down) * pace;
 }
 
 export function nextBend(line: NavLine, progress: number): { distance: number; text: string } | null {

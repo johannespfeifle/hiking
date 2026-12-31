@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatPace, formatSpeed, hikeText, pausedMs, totalMs, walkedText } from '../src/lib/format';
+import { formatPace, formatSpeed, hikeText, paceText, pausedMs, speedText, totalMs, walkedText } from '../src/lib/format';
 
 const MIN = 60_000;
 
@@ -32,4 +32,13 @@ test('the time of a finished hike has all breaks in it', () => {
   // 2 h 06, 2 h 05 moving: 1 minute, also if it was only half of one.
   expect(pausedMs(126 * MIN, 126 * MIN - 30_000)).toBe(MIN);
   expect(pausedMs(10 * MIN, 11 * MIN)).toBe(0);
+});
+
+test('the list says what is no hike, and a crawl has no pace', () => {
+  const h = { startedAt: 0, endedAt: 30 * MIN, distance: 9000, ascent: 80 };
+  expect(hikeText({ ...h, sport: 'ride' })).toMatch(/^Ride, .*9\.0 km, 80 m up, 30 min$/);
+  expect(hikeText({ ...h, sport: null })).not.toMatch(/Hike|Ride/);
+  expect(paceText(3)).toBe('5:33 min/km');
+  expect(paceText(0.1)).toBe('–');
+  expect(speedText(7)).toBe('25.2 km/h');
 });

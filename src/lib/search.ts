@@ -1,6 +1,7 @@
 import { distance } from './geo';
 import { formatDistance } from './format';
 import type { Spot } from './osmSearch';
+import { SPORTS, toSport } from './sports';
 import { kindOf, type StopKind } from './stops';
 import type { Hike, Place, PlaceList, Route } from './types';
 
@@ -122,7 +123,7 @@ export function findOwn(text: string, saved: { places: Place[]; lists: PlaceList
       return { name: p.name, lat: p.lat, lng: p.lng, detail: list ? `${list.emoji} ${list.name}` : 'Saved place', weight: 0, own: { type: 'place', id: p.id } };
     }),
     ...routes.map((r): Hit => ({ name: r.name, lat: 0, lng: 0, detail: `Planned route, ${formatDistance(r.distance)}`, weight: 0, own: { type: 'route', id: r.id } })),
-    ...hikes.filter((h) => h.status === 'finished').map((h): Hit => ({ name: h.name, lat: 0, lng: 0, detail: 'Walked hike', weight: 0, own: { type: 'hike', id: h.id } })),
+    ...hikes.filter((h) => h.status === 'finished').map((h): Hit => ({ name: h.name, lat: 0, lng: 0, detail: `Recorded ${SPORTS[toSport(h.sport)].name.toLowerCase()}`, weight: 0, own: { type: 'hike', id: h.id } })),
   ];
   return all
     .map((h) => ({ h, fits: fit(text, h.name) }))

@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Switch, View, type TextInputProps } from 'react-native';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Switch, View, type AccessibilityActionEvent, type TextInputProps } from 'react-native';
 import { Alert } from './alert';
 import { GEORGIA, LIGHT, Text, TextInput } from './Text';
 
 const WEB = Platform.OS === 'web';
+/** The main way to point at things is not a finger. */
+const MOUSE = WEB && typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches;
 /** The web version takes the colors from index.html, where they follow the bright or dark mode. */
 const themed = (name: string, color: string) => (WEB ? `var(--${name})` : color);
 
@@ -45,17 +47,19 @@ type ButtonProps = {
   kind?: 'primary' | 'plain';
   /** For what is tapped while walking. */
   large?: boolean;
+  onPressIn?: () => void;
   disabled?: boolean;
   onPress: () => void;
 };
 
 /** A word. Symbols are only in the menu and in the first line of a window. There is one filled button per window at most. */
-export function Button({ title, kind = 'plain', large, disabled, onPress }: ButtonProps) {
+export function Button({ title, kind = 'plain', large, disabled, onPress, onPressIn }: ButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
+      onPressIn={onPressIn}
       hitSlop={REACH}
       style={({ pressed }) => [
         styles.button,
@@ -154,18 +158,58 @@ export function Stats({ items }: { items: [label: string, value: string][] }) {
   );
 }
 
-/** Opens a page. In lists, where every row does, `on` marks the one on the map and there are no arrows. With `chosen`, a tap ticks it instead. */
-export function Row({ title, detail, last, on, chosen, onPress }: {
-  title: string; detail?: string; last?: boolean; on?: boolean; chosen?: boolean; onPress: () => void;
+type Action = { title: string; onPress: () => void };
+type RowMenu = { open: boolean; setOpen: (open: boolean) => void; actions: Action[] };
+
+/** In a list, one entry at a time shows what can be done with it. Give each row its part of `menuOf`, and `opened` to the list, so that it draws again. */
+export function useRowMenu() {
+  const [opened, setOpened] = useState<string | null>(null);
+  const menuOf = (id: string, actions: Action[]): RowMenu => ({
+    open: opened === id,
+    setOpen: (open) => setOpened(open ? id : null),
+    actions: actions.map(({ title, onPress }) => ({ title, onPress: () => (setOpened(null), onPress()) })),
+  });
+  return { opened, menuOf };
+}
+
+/** Holding does something, and on a computer the right mouse button does the same. */
+export const onHold = (act: () => void) => ({
+  onLongPress: act,
+  ...(WEB && {
+    onContextMenu: (e: { preventDefault: () => void }) => {
+      e.preventDefault();
+      act();
+    },
+  }),
+});
+
+/**
+ * Opens a page. In lists, where every row does, `on` marks the one on the map and there are no arrows. With `chosen`, a tap ticks it instead. Who holds
+ * a row with a `menu` sees its buttons at the end of it, and a tap puts them away again. Nothing moves for them, because the finger is still there.
+ * With a mouse, there are also three dots for that.
+ */
+export function Row({ title, detail, last, on, chosen, menu, onPress }: {
+  title: string; detail?: string; last?: boolean; on?: boolean; chosen?: boolean; menu?: RowMenu; onPress: () => void;
 }) {
   const ticks = chosen !== undefined;
-  return (
+  /** The mouse is here, or the keyboard. A finger is never. */
+  const [near, setNear] = useState(false);
+  /** Until then, a tap on the buttons is only the end of the one that opened them. Browsers give it to what is below the finger by now. */
+  const lifted = useRef(0);
+  const row = (
     <Pressable
       accessibilityRole={ticks ? 'checkbox' : 'button'}
       aria-pressed={ticks ? undefined : on}
       aria-checked={chosen}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, on && local.on, pressed && { opacity: 0.6 }]}
+      onPress={() => (menu?.open ? menu.setOpen(false) : onPress())}
+      {...(menu && onHold(() => menu.setOpen(true)))}
+      onPressIn={() => (lifted.current = Infinity)}
+      onPressOut={() => (lifted.current = Date.now() + 100)}
+      {...(!WEB && menu && {
+        accessibilityActions: menu.actions.map((a) => ({ name: a.title, label: a.title })),
+        onAccessibilityAction: (e: AccessibilityActionEvent) => menu.actions.find((a) => a.title === e.nativeEvent.actionName)?.onPress(),
+      })}
+      style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, on && local.on, WEB && !!menu && local.held, pressed && { opacity: 0.6 }]}
     >
       {ticks && <Icon name={chosen ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={chosen ? colors.text : colors.muted} />}
       <View style={{ flex: 1, gap: 2 }}>
@@ -174,6 +218,40 @@ export function Row({ title, detail, last, on, chosen, onPress }: {
       </View>
       {on === undefined && !ticks && <Icon name="chevron-forward" size={18} color={colors.muted} />}
     </Pressable>
+  );
+  if (!menu) return row;
+  const mouse = WEB && {
+    onPointerEnter: (e: { nativeEvent: { pointerType?: string } }) => setNear(e.nativeEvent.pointerType === 'mouse'),
+    onPointerLeave: () => setNear(false),
+  };
+  return (
+    <View {...mouse}>
+      {row}
+      {(WEB || menu.open) && (
+        <View style={[local.menu, WEB && !near && !menu.open && local.unseen]}>
+          {menu.open && (
+            <View style={styles.buttons}>
+              {menu.actions.map((a) => (
+                <Button key={a.title} title={a.title} onPressIn={() => (lifted.current = 0)} onPress={() => Date.now() > lifted.current && a.onPress()} />
+              ))}
+            </View>
+          )}
+          {WEB && (MOUSE || !menu.open) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${menu.actions.map((a) => a.title).join(' or ')}: ${title}`}
+              aria-expanded={menu.open}
+              onFocus={() => setNear(true)}
+              onBlur={() => setNear(false)}
+              onPress={() => menu.setOpen(!menu.open)}
+              style={local.dots}
+            >
+              <Icon name="ellipsis-horizontal" size={18} color={colors.text} />
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -271,6 +349,16 @@ const heading = { ...small, fontFamily: GEORGIA, fontWeight: STRONG, color: colo
 
 const local = StyleSheet.create({
   on: { backgroundColor: colors.fill },
+  /** Otherwise, holding a row would mark its text. */
+  held: { userSelect: 'none', WebkitTouchCallout: 'none' } as object,
+  /** Covers the end of the text. */
+  menu: {
+    position: 'absolute', right: 6, top: 4, bottom: 4, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, borderRadius: 20,
+    backgroundColor: colors.background,
+  },
+  dots: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill },
+  /** The keyboard still finds it. A finger must not hit what it does not see. */
+  unseen: { opacity: 0, pointerEvents: 'none' },
 });
 
 /** From this width on, windows stand beside the map instead of covering it. */

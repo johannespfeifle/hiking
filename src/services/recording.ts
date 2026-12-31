@@ -8,6 +8,8 @@ import { unnamed } from '../lib/routeNames';
 import { drain } from '../lib/batteryLog';
 import { isExact, watchRests } from '../lib/rest';
 import { needsSaver } from '../lib/saving';
+import { SPORTS, toSport } from '../lib/sports';
+import type { Sport } from '../lib/types';
 import { onMotion, startSession, stopSession } from './backgroundSession';
 import { barometerAt } from './barometer';
 import { countWake, logPower, powerLog } from './batteryLog';
@@ -67,10 +69,12 @@ AppState.addEventListener('change', async (state) => {
 });
 
 const isRecording = () => store.activeHike()?.status === 'recording';
+/** What is being recorded. */
+const kind = () => SPORTS[toSport(store.activeHike()?.sport)];
 const gpsMode = (): GpsMode => (saving ? 'saver' : toGpsMode(store.getSetting('gps')));
 
 /** In Saver, GPS is mostly off anyway. */
-const canRest = () => CAN_ADAPT && isRecording() && gpsMode() !== 'saver' && store.getSetting('restSaver') !== 'off';
+const canRest = () => CAN_ADAPT && isRecording() && kind().rests && gpsMode() !== 'saver' && store.getSetting('restSaver') !== 'off';
 /** Until there is a first point, GPS is still searching. */
 const hasPoint = () => {
   const hike = store.activeHike();
@@ -91,7 +95,7 @@ const inView = () => CAN_ADAPT && AppState.currentState !== 'background';
 /** Then positions can be rough. */
 const isSaver = () => gpsMode() === 'saver' && !inView();
 /** How far apart the points of the track are, in metres. */
-const step = () => (inView() ? Math.min(GPS_MODES.normal.distance, GPS_MODES[gpsMode()].distance) : GPS_MODES[gpsMode()].distance);
+const step = () => kind().apart * (inView() ? Math.min(GPS_MODES.normal.distance, GPS_MODES[gpsMode()].distance) : GPS_MODES[gpsMode()].distance);
 
 const SEEN = 5; // m
 /** The map shows this instead of the end of the track. Smaller steps are not worth drawing the map again. */
@@ -125,7 +129,8 @@ function save(news: Fix[], exact = false): number {
   const limit = (f: Fix) => GPS_MODES[isRough(f) ? 'saver' : 'normal'].maxAccuracy;
   // Whatever the phone says about them, heights without GPS can be more than 100 m off.
   const known = news.map((f) => (isRough(f) && !exact ? { ...f, ele: null } : f));
-  return store.addFixes(known, (fix, start, previous) => accept(fix, start, previous, limit(fix)));
+  const { fastest } = kind();
+  return store.addFixes(known, (fix, start, previous) => accept(fix, start, previous, limit(fix), fastest));
 }
 
 /** Asks for as little GPS as is needed right now. Runs when points arrive, so it wakes nothing extra. */
@@ -193,7 +198,7 @@ async function startUpdates() {
 }
 
 /** How long points are collected with the screen off. With a route less, so that a wrong turn is noticed in time. */
-const batchTime = () => (getNavigation() ? 60_000 : GPS_MODES[gpsMode()].batch);
+const batchTime = () => (getNavigation() ? kind().watch : GPS_MODES[gpsMode()].batch);
 
 /** As much GPS as is needed right now. */
 function need(): Pick<Location.LocationTaskOptions, 'accuracy' | 'distanceInterval' | 'deferredUpdatesInterval'> {
@@ -202,7 +207,7 @@ function need(): Pick<Location.LocationTaskOptions, 'accuracy' | 'distanceInterv
   if (inView() || rests.gps() === 'look') return { accuracy: Math.max(mode.accuracy, GPS_MODES.normal.accuracy), deferredUpdatesInterval: 0 };
   // For 100 m, iOS mostly needs no GPS. Asking for nothing at all would end the recording, because iOS stops the app then.
   if (rests.gps() === 'off') return { accuracy: Location.Accuracy.Balanced, distanceInterval: 30, deferredUpdatesInterval: 0 };
-  return { accuracy: mode.accuracy, distanceInterval: mode.distance, deferredUpdatesInterval: batchTime() };
+  return { accuracy: mode.accuracy, distanceInterval: step(), deferredUpdatesInterval: batchTime() };
 }
 
 let turn: Promise<unknown> = Promise.resolve();
@@ -225,7 +230,7 @@ async function request() {
     // Keeps recording with the screen off, with "While Using the App" permission only.
     showsBackgroundLocationIndicator: true,
     foregroundService: {
-      notificationTitle: 'Recording your hike',
+      notificationTitle: 'Recording',
       notificationBody: 'Your location is being recorded on this phone.',
     },
   };
@@ -243,7 +248,10 @@ async function request() {
   asked = now;
 }
 
-/** Applies a changed GPS mode or a new route to the running recording. */
+/** The sport that a tap on the circle starts: the one from the last time. */
+export const lastSport = (): Sport => toSport(store.getSetting('sport'));
+
+/** Applies a changed GPS mode, a new route or another sport to the running recording. */
 export async function updateGps() {
   if (!isRecording()) return;
   if (!CAN_ADAPT && AppState.currentState !== 'active') return;
@@ -261,14 +269,26 @@ const stopUpdates = () =>
     await stopSession();
   });
 
-export async function startHike() {
+export async function startHike(sport = lastSport()) {
   await checkBattery();
   await startUpdates();
   const now = Date.now();
-  store.startHike(unnamed(now, 'Hike'), now, await batteryLevel());
+  store.setSetting('sport', sport);
+  store.startHike(unnamed(now, SPORTS[sport].name), now, await batteryLevel(), sport);
   passed = null;
+  // Only now it is known what the person does.
+  await adjust();
   await log('start');
   findFirstPoint();
+}
+
+/** For whoever started the wrong one. */
+export async function changeSport(sport: Sport) {
+  const hike = store.activeHike();
+  if (!hike) return;
+  store.setSetting('sport', sport);
+  store.setSport(hike.id, sport);
+  await updateGps();
 }
 
 export async function pauseHike(id: string) {

@@ -75,7 +75,7 @@ test('finds what the person saved', () => {
     routes: [{ id: 'r', name: 'First to Faulhorn', distance: 6000 }],
     hikes: [{ id: 'h', name: '20261224_Faulhorn', status: 'finished' }, { id: 'now', name: 'Faulhorn', status: 'recording' }],
   } as unknown as Parameters<typeof findOwn>[1];
-  expect(findOwn('faulh', saved).map((h) => `${h.own?.id} ${h.detail}`)).toEqual(['p 🚩 Want to go', 'r Planned route, 6.0 km', 'h Walked hike']);
+  expect(findOwn('faulh', saved).map((h) => `${h.own?.id} ${h.detail}`)).toEqual(['p 🚩 Want to go', 'r Planned route, 6.0 km', 'h Recorded hike']);
 });
 
 test('reads coordinates', () => {

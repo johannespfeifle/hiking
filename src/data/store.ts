@@ -1,7 +1,9 @@
 import type { PowerEntry } from '../lib/batteryLog';
 import type { Fix } from '../lib/geo';
+import { isUnnamed, unnamed } from '../lib/routeNames';
+import { SPORTS, toSport } from '../lib/sports';
 import { bestHeights, hikeStats } from '../lib/track';
-import type { Day, Hike, LngLat, Photo, Place, PlaceList, Pt, Route, TrackPoint } from '../lib/types';
+import type { Day, Hike, LngLat, Photo, Place, PlaceList, Pt, Route, Sport, TrackPoint } from '../lib/types';
 
 type Param = string | number | null;
 
@@ -93,6 +95,8 @@ const MIGRATIONS = [
   ALTER TABLE trackPoints ADD COLUMN accuracy REAL;
   ALTER TABLE trackPoints ADD COLUMN baro REAL;
   `,
+  // Runs and rides. Everything from before is a hike.
+  'ALTER TABLE hikes ADD COLUMN sport TEXT;',
 ];
 const POINT = 'id, segment, lat, lng, ele, t, accuracy, baro';
 
@@ -119,7 +123,7 @@ const COLUMNS = {
   routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'heights', 'createdAt', 'updatedAt'],
   hikes: [
     'id', 'name', 'note', 'status', 'startedAt', 'endedAt', 'activeMs', 'segment', 'segmentStartedAt',
-    'distance', 'ascent', 'descent', 'movingMs', 'ground', 'batteryStart', 'batteryEnd', 'updatedAt',
+    'distance', 'ascent', 'descent', 'movingMs', 'ground', 'batteryStart', 'batteryEnd', 'sport', 'updatedAt',
   ],
 } as const;
 
@@ -376,22 +380,30 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     activeHike,
     saveHikeText: (id: string, name: string, note: string) =>
       change(() => db.runSync('UPDATE hikes SET name = ?, note = ?, updatedAt = ? WHERE id = ?', [name, note, nextTime('hikes', id), id])),
+    /** Also for the one that is being recorded. When someone stands still is not the same in every sport, so the time in movement changes too. */
+    setSport(id: string, sport: Sport) {
+      const h = getHike(id);
+      if (!h || toSport(h.sport) === sport) return;
+      const name = isUnnamed(h.name) ? unnamed(h.startedAt, SPORTS[sport].name) : h.name;
+      const movingMs = h.status === 'finished' ? hikeStats(hikePoints(id), false, sport).movingMs : h.movingMs;
+      change(() => put('hikes', { ...h, sport, name, movingMs }));
+    },
     /** Gives a finished hike the heights of the ground, one for each point. */
     setGround(id: string, ground: number[]) {
       const h = getHike(id);
       const points = hikePoints(id);
       if (h?.status !== 'finished' || h.ground === 2 || points.length !== ground.length) return;
       change(() => {
-        const { ascent, descent, movingMs } = hikeStats(putHeights(points, bestHeights(points, ground)), true);
+        const { ascent, descent, movingMs } = hikeStats(putHeights(points, bestHeights(points, ground)), true, toSport(h.sport));
         put('hikes', { ...h, ascent, descent, movingMs, ground: 2 });
       });
     },
     deleteHike: (id: string) => change(() => remove('hikes', id)),
-    startHike(name: string, now: number, battery: number | null = null): string {
+    startHike(name: string, now: number, battery: number | null = null, sport: Sport = 'hike'): string {
       if (activeHike()) throw new Error('A hike is already being recorded.');
       const id = newId();
       const hike: Hike = {
-        id, name, note: '', status: 'recording', startedAt: now, endedAt: null, activeMs: 0,
+        id, sport, name, note: '', status: 'recording', startedAt: now, endedAt: null, activeMs: 0,
         segment: 0, segmentStartedAt: now, distance: 0, ascent: 0, descent: 0, movingMs: 0,
         batteryStart: battery, batteryEnd: null,
       };
@@ -417,7 +429,7 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       change(() => {
         const better = putHeights(points, bestHeights(points));
         put('hikes', {
-          ...h, ...hikeStats(better), status: 'finished', endedAt: now, activeMs: closeSegment(h, now), batteryEnd: battery,
+          ...h, ...hikeStats(better, false, toSport(h.sport)), status: 'finished', endedAt: now, activeMs: closeSegment(h, now), batteryEnd: battery,
         });
       });
     },
