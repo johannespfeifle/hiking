@@ -1,5 +1,7 @@
 import { formatDate, formatDuration, formatTime } from './format';
-import { GOAL } from './saving';
+
+/** What a hike may take of the battery in an hour, whatever else the phone does meanwhile: half of it in 8 hours. */
+const GOAL = 0.5 / 8;
 
 /** What the phone does from `t` on during a recording. It holds no positions. */
 export interface PowerEntry {
@@ -12,8 +14,8 @@ export interface PowerEntry {
   lowPower: boolean;
   /** Off means that the phone is locked or shows another app. Which of both is only known when GPS wakes the app the next time. */
   screen: 'map' | 'numbers' | 'locked' | 'other' | 'off';
-  /** Live means that the app is open and gets every position. */
-  gps: 'live' | 'saver' | 'normal' | 'detail' | 'rest' | 'off';
+  /** Live means that the app is open and gets every position. The three in the middle are from before 1 January 2027, when GPS could be rougher. */
+  gps: 'live' | 'exact' | 'saver' | 'normal' | 'detail' | 'rest' | 'off';
   /** The chosen map, and how many layers are on top of it. */
   map: string;
   /** Since the entry before: how often GPS woke the app, and how many positions came. */
@@ -64,7 +66,7 @@ const SCREEN = {
   map: 'Map in view', numbers: 'Only numbers in view', locked: 'Phone locked', other: 'Another app in front', off: 'Phone locked or another app',
 };
 const GPS = {
-  live: 'Every position, while the app was open', saver: 'Saver', normal: 'Normal', detail: 'Detailed', rest: 'Off while you stood still, with a look every minute', off: 'Off, paused',
+  live: 'Every position, while the app was open', exact: 'Exact', saver: 'Saver', normal: 'Normal', detail: 'Detailed', rest: 'Off while you stood still, with a look every minute', off: 'Off, paused',
 };
 const percent = (level: number | null) => (level === null ? 'unknown' : `${Math.round(level * 100)} %`);
 const seconds = (t: number) => {

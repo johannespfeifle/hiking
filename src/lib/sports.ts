@@ -14,13 +14,12 @@ interface Kind {
   apart: number;
   /** How long positions are collected with the screen off while a route is followed. A wrong turn is noticed that late. */
   watch: number;
-  /** GPS can be off while the person stands still, because their first steps turn it on again. There are none on a bike. */
+  /** GPS can be off while the person stands still, because their first steps turn it on again. There are none on a bike, and hardly a rest on a run. */
   rests: boolean;
   /** Minutes for a kilometre, for 100 m up and for 100 m down. */
   time: [km: number, up: number, down: number];
 }
 
-/** On a hike, everything is as it was before there were others. */
 export const SPORTS: Record<Sport, Kind> = {
   hike: {
     name: 'Hike', many: 'Hikes', start: 'Start walking', gpx: 'hiking', slowest: 0.3, fastest: 3, apart: 1, watch: 60_000, rests: true,
@@ -28,7 +27,7 @@ export const SPORTS: Record<Sport, Kind> = {
     time: [13, 10, 3],
   },
   run: {
-    name: 'Run', many: 'Runs', start: 'Start running', gpx: 'running', slowest: 0.5, fastest: 6, apart: 1, watch: 30_000, rests: true,
+    name: 'Run', many: 'Runs', start: 'Start running', gpx: 'running', slowest: 0.5, fastest: 6, apart: 1, watch: 30_000, rests: false,
     // Runners count 100 m up like another kilometre.
     time: [6.5, 6.5, 0],
   },

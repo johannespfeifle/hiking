@@ -219,7 +219,7 @@ export function PositionButton({ active, found, turning, onPress }: { active: bo
   );
 }
 
-/** The red circle starts a recording. During one, it opens and closes the window with everything about it. Holding it opens the list of sports. */
+/** The circle opens the list of sports, and each of them starts a recording. During one, it switches between the map and the numbers, and holding it opens the list. */
 export function RecordButton({ recording, open, busy, onPress, onSports }: {
   recording: boolean; open: boolean; busy: boolean; onPress: () => void; onSports: () => void;
 }) {
@@ -227,7 +227,7 @@ export function RecordButton({ recording, open, busy, onPress, onSports }: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={recording ? 'Recording' : 'Record'}
-      accessibilityHint="Hold it to choose the sport"
+      accessibilityHint={recording ? 'Hold it to change the sport' : undefined}
       aria-pressed={open}
       disabled={busy}
       onPress={onPress}

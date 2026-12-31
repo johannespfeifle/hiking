@@ -6,23 +6,19 @@ import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { Appearance } from '../../components/Appearance';
 import { AboutMaps, MapChoice } from '../../components/LayersPanel';
-import { attempt, Button, Choice, More, Section, styles, Toggle } from '../../components/ui';
+import { attempt, Button, More, Section, styles, Toggle } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { sealProblem } from '../../data/db';
 import { exportBackup, importBackup } from '../../services/files';
-import { GPS_MODES, toGpsMode, type GpsMode } from '../../services/gpsModes';
 import { isDim } from '../../services/mapStyles';
 import { removeMap, useSavedMaps } from '../../services/offlineMaps';
 import { canRecord, updateGps } from '../../services/recording';
 
 const setOnOff = (key: string) => (on: boolean) => store.setSetting(key, on ? 'on' : 'off');
-const GPS_NAMES = Object.fromEntries(Object.entries(GPS_MODES).map(([key, { name }]) => [key, name])) as Record<GpsMode, string>;
 const device = Platform.OS === 'web' ? 'browser' : 'phone';
 
 export default function Settings() {
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
-  const gps = toGpsMode(useStore((s) => s.getSetting('gps')));
-  const autoSaver = useStore((s) => s.getSetting('autoSaver')) !== 'off';
   const restSaver = useStore((s) => s.getSetting('restSaver')) !== 'off';
   const maps = useSavedMaps();
   const [busy, setBusy] = useState(false);
@@ -64,30 +60,17 @@ export default function Settings() {
 
       {canRecord && (
         <Section title="GPS while recording">
-          <Choice
-            titles={GPS_NAMES}
-            value={gps}
-            onChange={(key) => {
-              store.setSetting('gps', key);
-              void attempt('Could not change GPS', updateGps);
-            }}
-          />
-          <Text style={styles.small}>{GPS_MODES[gps].text}</Text>
+          <Text style={styles.small}>Always the best GPS of your phone, with a point every 5 m, and every 10 m on a ride.</Text>
           {Platform.OS === 'ios' && (
-            <View>
-              <Toggle
-                label="Saver at 20 % battery"
-                detail="The recording may last longer then, but the track is rough, with gaps of some minutes."
-                value={autoSaver}
-                onChange={setOnOff('autoSaver')}
-              />
-              <Toggle
-                label="GPS off while you stand still"
-                detail='Saves battery. A few steps turn it on again, so the track stays exact. Needs the permission "Motion & Fitness", otherwise GPS stays on.'
-                value={restSaver}
-                onChange={setOnOff('restSaver')}
-              />
-            </View>
+            <Toggle
+              label="GPS off while you stand still"
+              detail='Only on a hike. Saves battery, and a few steps turn it on again. Needs the permission "Motion & Fitness", otherwise GPS stays on.'
+              value={restSaver}
+              onChange={(on) => {
+                setOnOff('restSaver')(on);
+                void attempt('Could not change GPS', updateGps);
+              }}
+            />
           )}
           <Text style={styles.small}>
             The screen uses the most power, so lock your phone while you walk. Save the map of a route before you leave,

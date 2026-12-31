@@ -151,7 +151,11 @@ export function knownHeight(altitude?: number | null, accuracy?: number | null):
   return (accuracy == null ? altitude !== 0 : accuracy > 0 && accuracy <= MAX_HEIGHT_ERROR) ? altitude : null;
 }
 
-const MAX_ACCURACY = 35; // m
+export const MAX_ACCURACY = 35; // m
+/** Positions from GPS mostly are this exact, those from Wi-Fi mostly are not. */
+export const isExact = ({ accuracy }: Pick<Fix, 'accuracy'>) => accuracy !== null && accuracy >= 0 && accuracy <= 20;
+/** Without an exact one for so long, for example in a gorge, a rougher one is better than none. */
+const NO_EXACT = 30_000;
 const MAX_SPEED = 60; // m/s, for phones that do not say how fast they are
 
 /** Whoever is faster than `fastest`, for example in a bus, is about as fast as the phone itself says. */
@@ -164,10 +168,11 @@ function isPossible(from: Spot & { t: number }, to: Fix, fastest: number): boole
 export function trackFilter() {
   /** One that jumped away. If the next one agrees with it, the person really is there, for example after a ride without signal. */
   let doubt: Fix | null = null;
-  return (fix: Fix, segmentStartedAt: number, previous: (Spot & { t: number }) | null, maxAccuracy = MAX_ACCURACY, fastest = SPORTS.hike.fastest): boolean => {
-    if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > maxAccuracy) return false;
+  return (fix: Fix, segmentStartedAt: number, previous: (Spot & { t: number }) | null, fastest = SPORTS.hike.fastest): boolean => {
+    if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > MAX_ACCURACY) return false;
     // iOS first delivers a cached position from before the start.
     if (fix.t < segmentStartedAt || (previous && fix.t <= previous.t)) return false;
+    if (!isExact(fix) && fix.t - (previous?.t ?? segmentStartedAt) < NO_EXACT) return false;
     const good = !previous || isPossible(previous, fix, fastest) || (doubt !== null && fix.t > doubt.t && isPossible(doubt, fix, fastest));
     doubt = good ? null : fix;
     return good;

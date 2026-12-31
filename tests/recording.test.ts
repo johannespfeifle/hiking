@@ -149,11 +149,11 @@ test('the battery log notes what changes, and little else', async () => {
   const log = store.powerLog(id);
   expect(log.map((e) => [e.event, e.level, e.screen, e.gps, e.wakes])).toEqual([
     ['start', 0.8, 'map', 'live', 0],
-    ['', 0.8, 'off', 'normal', 0], // It was only just locked, which the phone does not know yet.
-    ['', 0.8, 'locked', 'normal', 1],
-    ['', 0.75, 'locked', 'normal', 4],
-    ['', 0.75, 'locked', 'normal', 5],
-    ['', 0.75, 'locked', 'normal', 5],
+    ['', 0.8, 'off', 'exact', 0], // It was only just locked, which the phone does not know yet.
+    ['', 0.8, 'locked', 'exact', 1],
+    ['', 0.75, 'locked', 'exact', 4],
+    ['', 0.75, 'locked', 'exact', 5],
+    ['', 0.75, 'locked', 'exact', 5],
     ['', 0.75, 'map', 'live', 2],
     ['end', 0.75, 'map', 'live', 0],
   ]);
@@ -178,65 +178,33 @@ test('the battery log notes rests and pauses, and goes with its hike', async () 
   await Promise.all([finishHike(id), vi.advanceTimersByTimeAsync(5000)]);
   expect(store.powerLog(id).map((e) => [e.event, e.gps])).toEqual([
     // The looks of GPS show how the battery does meanwhile, but only every 5 minutes if nothing changes.
-    ['start', 'live'], ['', 'normal'], ['', 'normal'], ['', 'rest'], ['', 'rest'], ['', 'live'], ['pause', 'off'], ['resume', 'live'], ['end', 'live'],
+    ['start', 'live'], ['', 'exact'], ['', 'exact'], ['', 'rest'], ['', 'rest'], ['', 'live'], ['pause', 'off'], ['resume', 'live'], ['end', 'live'],
   ]);
   store.deleteHike(id);
   expect(store.powerLog(id)).toEqual([]);
 });
 
-test('the track stays exact however fast the battery falls, until it is low', async () => {
-  const count = () => store.hikePoints(id).length;
+test('the track stays exact, however low the battery is and whatever was chosen before', async () => {
+  // Settings of earlier versions, which had a rougher mode.
+  store.setSetting('gps', 'saver');
+  store.setSetting('autoSaver', 'on');
   phone.level = 0.95;
   await stand(2, { after: 1000, accuracy: 5 });
   const { id } = store.activeHike()!;
   phone.goes('background');
-  for (const level of [0.9, 0.8, 0.6, 0.4, 0.25]) {
+  for (const level of [0.9, 0.5, 0.2, 0.1, 0.03]) {
     phone.level = level;
     await walk(5);
-    expect(phone.request.accuracy).toBe(4);
+    expect(phone.request).toMatchObject({ accuracy: 5, distanceInterval: 5 });
   }
-  let before = count();
+  const before = store.hikePoints(id).length;
   await walk(5, 90);
-  expect(count()).toBe(before);
-
-  phone.level = 0.2;
-  await walk(2);
-  expect(phone.request.accuracy).toBe(3);
-  await walk(1, 90, 3);
-  before = count();
-  await walk(5, 90, 3);
-  expect(count() - before).toBe(20);
-
-  // Points from the time of the saver may be rough, also if they are only handed over after it was turned off.
-  await vi.advanceTimersByTimeAsync(10_000);
-  store.setSetting('autoSaver', 'off');
-  await updateGps();
-  expect(phone.request.accuracy).toBe(4);
-  before = count();
-  const rough = (ago: number) => ({ timestamp: Date.now() - ago, coords: { latitude: 47 + ++walked * 0.0001, longitude: 9, accuracy: 90, altitude: 500 } });
-  await vi.advanceTimersByTimeAsync(20_000);
-  await phone.moved!({ data: { locations: [rough(25_000), rough(0)] }, error: null });
-  expect(count() - before).toBe(1);
-  expect(store.powerLog(id).map((e) => e.gps).filter((g, i, all) => g !== all[i - 1])).toEqual(['live', 'normal', 'saver', 'normal']);
+  expect(store.hikePoints(id).length).toBe(before);
+  expect(store.powerLog(id).map((e) => e.gps).filter((g, i, all) => g !== all[i - 1])).toEqual(['live', 'exact']);
   phone.goes('active');
-  store.setSetting('autoSaver', 'on');
 });
 
-test('the battery can also be left alone', async () => {
-  store.setSetting('autoSaver', 'off');
-  phone.level = 0.95;
-  await stand(2, { after: 1000, accuracy: 5 });
-  phone.goes('background');
-  for (const level of [0.9, 0.2, 0.15]) {
-    phone.level = level;
-    await walk(5);
-  }
-  expect(phone.request.accuracy).toBe(4);
-  phone.goes('active');
-  store.setSetting('autoSaver', 'on');
-});
-
-test('each point knows the height by the barometer, and heights without GPS are not trusted', async () => {
+test('each point knows the height by the barometer', async () => {
   phone.level = 0.8;
   await stand(2, { after: 1000, accuracy: 5 });
   const { id } = store.activeHike()!;
@@ -250,13 +218,6 @@ test('each point knows the height by the barometer, and heights without GPS are 
   const measured = points.slice(1, 4).map((p) => p.baro!);
   expect(measured.every((h, i) => h > 500 && (i === 0 || h > measured[i - 1]))).toBe(true);
   expect(points.at(-1)!.baro).toBeNull(); // Nothing was measured for so long.
-  phone.level = 0.1;
-  await walk(2);
-  expect(phone.request.accuracy).toBe(3);
-  await walk(1);
-  expect(store.hikePoints(id).at(-1)).toMatchObject({ ele: null });
-  phone.level = 0.8;
-  await updateGps();
   phone.goes('active');
 });
 
@@ -284,7 +245,8 @@ async function seconds(n: number, speed: number, ride = false) {
     if (iphone.seconds === LATE && !iphone.misses.includes(motion)) phone.feel(motion);
 
     const { accuracy = 0, distanceInterval = 0, deferredUpdatesInterval = 0 } = phone.request;
-    const hasGps = accuracy >= 4;
+    // At 10 m (4), it may do without GPS where it knows the Wi-Fi.
+    const hasGps = accuracy >= 5;
     const isExact = hasGps && iphone.hadGps && !iphone.roof;
     iphone.gps += hasGps ? 1 : 0;
     iphone.hadGps = hasGps;
@@ -337,12 +299,12 @@ test('whoever opens the app sees where they are, without walking first', async (
   await seconds(60, 0);
   expect(store.hikePoints(id).length).toBe(count);
   await seconds(25, 2);
-  expect(store.hikePoints(id).length - count).toBe(5);
+  expect(store.hikePoints(id).length - count).toBe(8);
 
   phone.goes('background');
   await vi.advanceTimersByTimeAsync(0);
   expect(getMap().here).toBeNull();
-  expect(phone.request).toMatchObject({ accuracy: 4, distanceInterval: 10, deferredUpdatesInterval: 120_000 });
+  expect(phone.request).toMatchObject({ accuracy: 5, distanceInterval: 5, deferredUpdatesInterval: 120_000 });
   phone.goes('active');
 });
 
@@ -366,7 +328,7 @@ test('GPS is off while the person stands still, and the way on is in the track f
   expect(trackOf(id)).toEqual(resting);
 
   await seconds(200, 1.2);
-  expect(phone.request).toMatchObject({ accuracy: 4, distanceInterval: 10, deferredUpdatesInterval: 120_000 });
+  expect(phone.request).toMatchObject({ accuracy: 5, distanceInterval: 5, deferredUpdatesInterval: 120_000 });
   expect(phone.resting).toBe(false);
   phone.goes('active');
   await seconds(2, 0);
@@ -380,7 +342,7 @@ test('short stops do not switch GPS off', async () => {
   for (let i = 0; i < 5; i++) {
     await seconds(60, 1.2);
     await seconds(25, 0);
-    expect(phone.request.accuracy).toBe(4);
+    expect(phone.request.accuracy).toBe(5);
   }
   // Here GPS goes off when the person has just walked on. It is on again before anything is missing.
   await seconds(60, 1.2);
@@ -398,7 +360,7 @@ test('without the motion sensor, GPS stays on and the track is exact', async () 
   phone.goes('background');
   await seconds(100, 2);
   await seconds(40 * 60, 0);
-  expect(phone.request.accuracy).toBe(4);
+  expect(phone.request.accuracy).toBe(5);
   await seconds(150, 2);
   phone.goes('active');
   await seconds(2, 0);
@@ -423,7 +385,7 @@ test('GPS notices what the motion sensor misses, and does not rely on it forever
   expect(step).toBeGreaterThan(30);
   expect(step).toBeLessThan(100);
   await walkAndRest();
-  expect(phone.request.accuracy).toBe(4); // It was wrong twice.
+  expect(phone.request.accuracy).toBe(5); // It was wrong twice.
   const before = trackOf(id).length;
   await seconds(300, 1.2);
   expect(largestStep(trackOf(id).slice(before))).toBeLessThanOrEqual(12);
@@ -474,7 +436,7 @@ test('some steps during a rest do not end it for long, and one wrong position do
   expect(phone.request.accuracy).toBe(3);
   phone.feel('steps');
   await seconds(1, 0);
-  expect(phone.request.accuracy).toBe(4);
+  expect(phone.request.accuracy).toBe(5);
   await seconds(45, 0);
   expect(phone.request.accuracy).toBe(3);
   const track = trackOf(id);
@@ -485,7 +447,7 @@ test('some steps during a rest do not end it for long, and one wrong position do
   const at = iphone.at;
   iphone.at += 60;
   await seconds(2, 0);
-  expect(phone.request.accuracy).toBe(4);
+  expect(phone.request.accuracy).toBe(5);
   iphone.at = at;
   await seconds(3, 0);
   expect(phone.request.accuracy).toBe(3);
@@ -514,50 +476,37 @@ test('GPS that is wrong for some minutes does not end a rest for long', async ()
   phone.goes('active');
 });
 
-test('rests can be turned off, and there are none in Saver', async () => {
+test('rests can be turned off', async () => {
   store.setSetting('restSaver', 'off');
   await setOff();
   phone.goes('background');
   await seconds(100, 1.2);
   await seconds(300, 0);
-  expect(phone.request.accuracy).toBe(4);
+  expect(phone.request.accuracy).toBe(5);
   store.setSetting('restSaver', 'on');
 
   await seconds(30, 1.2);
   await seconds(60, 0);
   expect(phone.request.accuracy).toBe(3);
   expect(phone.resting).toBe(true);
-  // The battery is low by the time of the next look.
-  phone.level = 0.15;
-  await seconds(70, 0);
-  expect(phone.request).toMatchObject({ accuracy: 3, deferredUpdatesInterval: 300_000 });
-  expect(phone.resting).toBe(false);
   phone.goes('active');
 });
 
-test('with the app open, positions are exact, also with a low battery or during a rest', async () => {
+test('with the app open, positions are exact, also during a rest', async () => {
   const at = (north: number, accuracy: number, ago = 0) => ({
     timestamp: Date.now() - ago, coords: { latitude: 47 + north / 111195, longitude: 9, accuracy, speed: 1, altitude: 500 },
   });
   const hand = (...locations: unknown[]) => phone.moved!({ data: { locations }, error: null });
-  phone.level = 0.15;
   phone.answers = [{ after: 24 * 3_600_000, accuracy: 5 }];
   await vi.advanceTimersByTimeAsync(++hikes * 5 * 3_600_000);
   await startHike();
   const { id } = store.activeHike()!;
   await hand(at(0, 5));
-  phone.goes('background');
-  await vi.advanceTimersByTimeAsync(60_000);
-  expect(phone.request).toMatchObject({ accuracy: 3, distanceInterval: 30 });
-  phone.goes('active');
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(phone.request.accuracy).toBe(4);
+  expect(phone.request.accuracy).toBe(5);
   expect(phone.request.distanceInterval).toBeUndefined();
-  // The first is from before, when it could be rough. Its height is worth nothing then.
+  await vi.advanceTimersByTimeAsync(60_000);
   await hand(at(50, 90, 20_000), at(62, 90), at(75, 5));
-  expect(store.hikePoints(id).map((p) => [Math.round((p.lat - 47) * 111195), p.ele])).toEqual([[0, 500], [50, null], [75, 500]]);
-
-  phone.level = 0.8;
+  expect(store.hikePoints(id).map((p) => Math.round((p.lat - 47) * 111195))).toEqual([0, 75]);
   await vi.advanceTimersByTimeAsync(10_000);
   await hand(at(90, 5));
   phone.goes('background');
@@ -566,9 +515,9 @@ test('with the app open, positions are exact, also with a low battery or during 
   expect(phone.request.accuracy).toBe(3); // It rests.
   phone.goes('active');
   await vi.advanceTimersByTimeAsync(1000);
-  expect(phone.request.accuracy).toBe(4);
+  expect(phone.request.accuracy).toBe(5);
   await hand(at(105, 5));
-  expect(store.hikePoints(id)).toHaveLength(5); // The first steps after it are in the track.
+  expect(store.hikePoints(id)).toHaveLength(4); // The first steps after it are in the track.
   phone.goes('background');
   await vi.advanceTimersByTimeAsync(0);
   expect(phone.request.accuracy).toBe(3); // The sensor does not say that the rest is over.
@@ -581,7 +530,7 @@ test('on a bike, GPS stays on at every stop, and the points are further apart', 
   expect(store.getHike(id)).toMatchObject({ sport: 'ride', name: expect.stringMatching(/^\d{8}_Ride$/) });
   phone.goes('background');
   await seconds(120, 7, true);
-  expect(phone.request).toMatchObject({ accuracy: 4, distanceInterval: 20, deferredUpdatesInterval: 120_000 });
+  expect(phone.request).toMatchObject({ accuracy: 5, distanceInterval: 10, deferredUpdatesInterval: 120_000 });
   const before = iphone.gps;
   await seconds(300, 0);
   expect(iphone.gps - before).toBe(300);
@@ -600,9 +549,9 @@ test('a wrong turn is noticed sooner by those who are faster', async () => {
   await seconds(20, 1);
   expect(phone.request.deferredUpdatesInterval).toBe(60_000);
   await changeSport('run');
-  expect(phone.request).toMatchObject({ distanceInterval: 10, deferredUpdatesInterval: 30_000 });
+  expect(phone.request).toMatchObject({ distanceInterval: 5, deferredUpdatesInterval: 30_000 });
   await changeSport('ride');
-  expect(phone.request).toMatchObject({ distanceInterval: 20, deferredUpdatesInterval: 15_000 });
+  expect(phone.request).toMatchObject({ distanceInterval: 10, deferredUpdatesInterval: 15_000 });
   phone.goes('active');
   phone.follows = false;
 });

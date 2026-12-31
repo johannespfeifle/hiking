@@ -233,7 +233,7 @@ if [ "$test" = look ]; then
   picture look-03-located 6000
   tap 'My position'
   picture look-04-compass
-  step "longPressOn: 'Record'"
+  tap Record Hike
   picture look-04-sports 2000
   tap Close
   # Moving the map ends the compass. Without it, the location has to come back to the middle after "Start walking".
@@ -475,7 +475,8 @@ if [ "$test" = pins ] || [ "$test" = first ]; then
   alive
   exit $?
 fi
-tap Record 'Show the recording'
+tap Record Hike
+tap Hike 'Show the recording'
 tapAll
 sleep 8
 show 2-recording

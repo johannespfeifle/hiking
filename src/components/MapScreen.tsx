@@ -585,7 +585,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   };
 
   const [starting, setStarting] = useState(false);
-  const record = async (sport?: Sport) => {
+  const record = async (sport: Sport) => {
     if (starting) return;
     setSportsOpen(false);
     setStarting(true);
@@ -872,18 +872,18 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const onlyNumbers = numbers && !pagesShown && !searchWindow;
   /** On both sides of the words of the menu, so that they fit in one line on narrow screens. */
   const beside = width < 340 ? 4 : width < (MOUSE ? 370 : 390) ? 7 : 12;
-  /** The banner and the red circle switch between the map and the numbers. */
-  const pressRecord = () => {
-    if (!hike) return void record();
-    if (pageOpen) closePages();
-    closeWindows();
-    showRecording(onlyNumbers);
-  };
   const openSports = () => {
     if (!leavePage()) return;
     closeWindows();
     setMap({ mapWhileRecording: true, candidate: null });
     setSportsOpen(true);
+  };
+  /** During a recording, the banner and the circle switch between the map and the numbers. Before one, the circle asks what it is. */
+  const pressRecord = () => {
+    if (!hike) return sports ? setSportsOpen(false) : openSports();
+    if (pageOpen) closePages();
+    closeWindows();
+    showRecording(onlyNumbers);
   };
   const pickSport = (sport: Sport) => {
     if (!hike) return void record(sport);

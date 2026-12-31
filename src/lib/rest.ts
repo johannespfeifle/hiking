@@ -1,4 +1,4 @@
-import { distance, type Fix } from './geo';
+import { distance, isExact, type Fix } from './geo';
 
 /** What the motion sensor of the phone notices. `steps` only come during a rest, and may be few. */
 export type Motion = 'walks' | 'stands' | 'steps';
@@ -10,8 +10,6 @@ const LOOK = 60_000;
 /** Without an exact position after this time, there is probably a roof. Then the next look can wait. */
 const LOOK_TIME = 15_000;
 const NO_GPS = 5 * 60_000;
-/** Only a position as exact as this shows where the person rests, and that they are still there. Those from Wi-Fi mostly are not. */
-export const isExact = ({ accuracy }: Fix) => accuracy !== null && accuracy >= 0 && accuracy <= 20;
 /** Someone is gone when positions are further away than this and their own inaccuracy, for so long. */
 const GONE = 15; // m
 const SURE = 5000;

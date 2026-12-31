@@ -108,7 +108,7 @@ the menu shows time, kilometres and metres climbed in red, whatever else is open
 switches between the map and a screen with only numbers: average speed without breaks, ascent, descent, altitude,
 what is left of the route, pause, finish, and the way back.
 
-**Hold the circle to choose the sport:** hike, run or ride. A tap starts the one from the last time. Holding it during a recording changes the sport of that one, and "Edit" on
+**Hike, run or ride:** a tap on the grey circle asks for that, and the answer starts the recording. The screen with the numbers can change it on the way, and "Edit" on
 the page of a finished one does too. A run shows the pace right now and on average, a ride the speed right now, on average and the highest. "Right now" is the last half minute,
 and the highest speed has to last for ten seconds. The list has a filter as soon as there is more than one sport. Routes are still planned for hikers.
 
@@ -271,16 +271,15 @@ the second device shows a code too, and the first scans it.
 The largest consumers on a hike are the mobile radio in poor reception, the screen, and the GPS receiver. So:
 
 - One GPS request for everything. Watching the route happens when iOS hands over points anyway, so it wakes nothing extra.
-- With the screen off, points arrive in batches: every minute with a route, every 2 minutes without, every 5 in Saver.
+- With the screen off, points arrive in batches: every minute with a route, every 2 minutes without.
 - **While the app is open** (iPhone), every position arrives at once, also from someone who stands still, and with it the points that iOS had kept back.
   The screen needs far more than GPS then.
-- Three GPS modes. At 20 % battery the app switches to Saver by itself, and back after charging (iPhone). "Saver at 20 % battery" in Settings turns that off.
-- **GPS is off while you stand still** (iPhone): half a minute after the last step it goes off, and it is on again after a few steps. The motion sensor of
+- **None of that makes the track rougher.** GPS is always the best of the phone, however low the battery is. There was a Saver mode until 31 December 2026, and it ruined the tracks.
+- **GPS is off while you stand still** (iPhone, only on a hike): half a minute after the last step it goes off, and it is on again after a few steps. The motion sensor of
   the phone notices both, which runs all the time anyway. But GPS has the last word. It has to confirm that you stand still before it goes off, so a cable car is no rest. And
   once a minute it looks if you are still there. If the sensor misses that you walk on, less than 100 m are missing from the track, and after the second time GPS stays on.
   Replayed with the exact first hour of a real hike, the track was as exact as with GPS always on, and GPS was off 17 % of the time. On an imitated day with breaks it was 29 %.
   This needs the permission "Motion & Fitness". Without it, or if it is turned off in Settings, GPS stays on.
-- Nothing else makes the track rougher: an exact track matters more, and no log shows yet that Saver saves much.
 - The numbers of a recording show the use per hour as soon as it is known.
 - During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
@@ -296,14 +295,15 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 
 ### The track
 
-On a real hike, half of the points in Normal were within 1.3 m of the trail on the map, and 9 of 10 within 3.4 m. So they are stored as they are, without smoothing:
+Every recording asks for the best GPS of the phone (`kCLLocationAccuracyBest` on the iPhone). One step below, at 10 m, half of the points of a real hike were within 1.3 m of the trail
+on the map, and 9 of 10 within 3.4 m. The points are stored as they are, without smoothing:
 
-- Only positions exact to 35 m count, in Saver to 120 m.
+- Only positions exact to 20 m count. When there is none for half a minute, for example in a gorge, one exact to 35 m is better than none.
 - One that jumps away is left out until the next one agrees with it: when nobody could have walked that fast, and the phone itself does not say that it is on a ride.
 - The map shows the current position, which can be a few metres ahead of the last point.
 
-A hike and a run have a point every 10 m, a ride every 20 m. With the screen off and a route, positions are handed over every minute on a hike, every 30 seconds on a run and every 15 on a
-ride, so that a wrong turn is noticed after about the same distance. On a bike, GPS stays on during breaks, because the motion sensor waits for steps. So a ride costs more battery.
+A hike and a run have a point every 5 m, a ride every 10 m. With the screen off and a route, positions are handed over every minute on a hike, every 30 seconds on a run and every 15 on a
+ride, so that a wrong turn is noticed after about the same distance. GPS stays on during the breaks of a ride, because the motion sensor waits for steps, and of a run, because it has hardly any.
 
 ### Heights
 
@@ -323,7 +323,7 @@ a connection. Then ascent, descent, the profile and the GPX file come from that.
 
 ### Measuring it
 
-While recording, the app notes whenever something changes: the battery level, the GPS mode, rests, and whether the map, only the
+While recording, the app notes whenever something changes: the battery level, rests, and whether the map, only the
 numbers, another app or nothing was on the screen. Without a change it adds a line every 5 minutes. It never wakes the phone for that, and the log holds no positions.
 "Share battery log" on the page of a finished hike sends it as a text file, with the use per hour at the top. That
 is measured between the moments when the level reached a new step, so it is more exact than the two levels of the hike.

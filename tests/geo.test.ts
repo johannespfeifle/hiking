@@ -34,6 +34,16 @@ function kept(places: [metres: number, seconds: number, speed?: number][]) {
   return good.map((f) => Math.round((f.lat - 47) * 111195));
 }
 
+test('a rough position only counts without an exact one for a while', () => {
+  const accept = trackFilter();
+  const at = (metres: number, seconds: number, accuracy: number): Fix => ({ lat: 47 + metres / 111195, lng: 11, ele: null, accuracy, speed: 1, t: seconds * 1000 });
+  expect(accept(at(0, 5, 30), 0, null)).toBe(false); // GPS is still starting.
+  expect(accept(at(10, 10, 5), 0, null)).toBe(true);
+  expect(accept(at(20, 20, 25), 0, at(10, 10, 5))).toBe(false);
+  expect(accept(at(40, 41, 25), 0, at(10, 10, 5))).toBe(true); // A gorge.
+  expect(accept(at(40, 41, 50), 0, at(10, 10, 5))).toBe(false);
+});
+
 test('a position that jumps away needs a second one that agrees', () => {
   // Out and back again, as rough positions do.
   expect(kept([[0, 0], [10, 10], [60, 11], [20, 20], [30, 30]])).toEqual([0, 10, 20, 30]);
@@ -131,6 +141,6 @@ test('what is a jump depends on the sport', () => {
   // 45 m in 3 s. The phone only says 6 m/s.
   const far = { ...near, lat: 47 + 45 * m, t: 3000 };
   expect(trackFilter()(far, 0, near)).toBe(false);
-  expect(trackFilter()(far, 0, near, 35, 20)).toBe(true);
-  expect(trackFilter()({ ...far, lat: 47 + 90 * m }, 0, near, 35, 20)).toBe(false);
+  expect(trackFilter()(far, 0, near, 20)).toBe(true);
+  expect(trackFilter()({ ...far, lat: 47 + 90 * m }, 0, near, 20)).toBe(false);
 });

@@ -6,7 +6,7 @@ import { Text } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../data';
 import { formatDistance, formatHeight, formatPace, formatSpeed, formatTime, paceText, speedText, walkedText } from '../lib/format';
-import { SPORTS, toSport } from '../lib/sports';
+import { SPORT_NAMES, SPORTS, toSport } from '../lib/sports';
 import { hikeStats, lately, topSpeed, type HikeStats } from '../lib/track';
 import { advance, ahead, compass, nextBend, paceOf, placesAhead, placesNear, timeLeft, type NavLine } from '../lib/nav';
 import { sunset } from '../lib/sun';
@@ -15,11 +15,11 @@ import { getMap, setMap, showRecording } from '../services/mapState';
 import { getNavigation, setNavigation } from '../services/navigation';
 import { changeable, changeRoute } from '../services/walk';
 import { allowNotifications, canNotify } from '../services/notify';
-import { batteryUse, finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
+import { batteryUse, changeSport, finishHike, pauseHike, resumeHike, updateGps } from '../services/recording';
 import { PULL } from '../services/useSheet';
 import { useVisible } from '../services/useVisible';
 import { useSwipe, WindowTitle } from './Menu';
-import { attempt, Button, colors, Stats, STRONG, styles } from './ui';
+import { attempt, Button, Choice, colors, Stats, STRONG, styles } from './ui';
 
 type Props = { hike: Hike; points: TrackPoint[] };
 
@@ -87,7 +87,7 @@ function useRecording({ hike, points }: Props) {
     basics: walkedText({ time: active, distance: stats.distance, up: stats.ascent }, guide?.total ? { ...guide.total, time: active + guide.total.left } : null),
     /** What matters right now, or null. */
     note: !recording ? 'Paused' : guide ? guide.headline : waiting ? 'Waiting for GPS…' : null,
-    title: guide?.nav.name ?? SPORTS[sport].name,
+    title: guide?.nav.name ?? 'Recording',
     /** What the banner does not show. */
     more: [
       ...speeds(stats, points, latest),
@@ -289,6 +289,11 @@ export function RecordScreen({ room, ...props }: Props & { room: number }) {
     >
       <View style={{ gap: 16 }}>
         <WindowTitle title={title} />
+        <Choice
+          titles={SPORT_NAMES}
+          value={toSport(hike.sport)}
+          onChange={(sport) => void attempt('Could not change the sport', () => changeSport(sport))}
+        />
         {!!guide?.notes.length && (
           <View style={{ gap: 6 }}>
             {guide.notes.map((n) => <Text key={n} style={styles.text}>{n}</Text>)}
