@@ -6,7 +6,7 @@ import { GEORGIA, LIGHT, Text, TextInput } from './Text';
 
 const WEB = Platform.OS === 'web';
 /** The main way to point at things is not a finger. */
-const MOUSE = WEB && typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches;
+export const MOUSE = WEB && typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches;
 /** The web version takes the colors from index.html, where they follow the bright or dark mode. */
 const themed = (name: string, color: string) => (WEB ? `var(--${name})` : color);
 
@@ -18,6 +18,10 @@ export const colors = {
   line: themed('line', '#333333'),
   /** Filled buttons, switches and areas. */
   fill: themed('fill', '#2c2c2c'),
+  /** What is chosen in a filled bar. */
+  chosen: themed('chosen', '#4a4a4a'),
+  /** A switch that is off. */
+  off: themed('off', '#4a4a4a'),
   /** The line of the recording, which is one piece with the menu below it. Its red is easier to read than the one of the button. */
   raised: themed('raised', '#1f1f1f'),
   record: themed('record', '#ff453a'),
@@ -52,7 +56,10 @@ type ButtonProps = {
   onPress: () => void;
 };
 
-/** A word. Symbols are only in the menu and in the first line of a window. There is one filled button per window at most. */
+/**
+ * A word. Symbols are only in the menu and in the first line of a window. There is one filled button per window at most, for the main step. It is as
+ * wide as its line allows.
+ */
 export function Button({ title, kind = 'plain', large, disabled, onPress, onPressIn }: ButtonProps) {
   return (
     <Pressable
@@ -64,7 +71,7 @@ export function Button({ title, kind = 'plain', large, disabled, onPress, onPres
       style={({ pressed }) => [
         styles.button,
         large && { flex: 1, minHeight: CONTROL },
-        kind === 'primary' && { backgroundColor: colors.text },
+        kind === 'primary' && local.main,
         (pressed || disabled) && { opacity: 0.5 },
       ]}
     >
@@ -73,26 +80,24 @@ export function Button({ title, kind = 'plain', large, disabled, onPress, onPres
   );
 }
 
-/** Several views in the same place. The open one is marked like the open window in the menu. `children` stand at the end of the line. */
-export function Tabs<K extends string>({ titles, open, onOpen, children }: {
-  titles: Record<K, string>; open: K; onOpen: (key: K) => void; children?: ReactNode;
+/** One of a few that all fit in one bar. With `tabs`, each one is a view in the same place. */
+export function Choice<K extends string>({ titles, value, onChange, tabs }: {
+  titles: Record<K, string>; value: K; onChange: (key: K) => void; tabs?: boolean;
 }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+    <View role={tabs ? 'tablist' : 'radiogroup'} style={local.bar}>
       {(Object.keys(titles) as K[]).map((key) => (
         <Pressable
           key={key}
-          accessibilityRole="tab"
-          aria-selected={key === open}
-          onPress={() => onOpen(key)}
+          accessibilityRole={tabs ? 'tab' : 'radio'}
+          {...(tabs ? { 'aria-selected': key === value } : { 'aria-checked': key === value })}
+          onPress={() => onChange(key)}
           hitSlop={REACH}
-          style={[styles.button, key !== open && { backgroundColor: 'transparent' }]}
+          style={({ pressed }) => [local.part, key === value && { backgroundColor: colors.chosen }, pressed && { opacity: 0.6 }]}
         >
-          <Text style={[styles.buttonText, key !== open && { color: colors.muted }]}>{titles[key]}</Text>
+          <Text numberOfLines={1} style={[styles.buttonText, key !== value && { color: colors.muted }]}>{titles[key]}</Text>
         </Pressable>
       ))}
-      <View style={{ flex: 1 }} />
-      {children}
     </View>
   );
 }
@@ -100,7 +105,7 @@ export function Tabs<K extends string>({ titles, open, onOpen, children }: {
 /** A part of a page. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ gap: 6, marginTop: 6 }}>
+    <View style={{ gap: 6, marginTop: 2 }}>
       <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
       {children}
     </View>
@@ -184,12 +189,13 @@ export const onHold = (act: () => void) => ({
 });
 
 /**
- * Opens a page. In lists, where every row does, `on` marks the one on the map and there are no arrows. With `chosen`, a tap ticks it instead. Who holds
+ * Opens a page. In lists, where every row does, `on` marks the one on the map and there are no arrows. `picture` stands at the end of its second line,
+ * so that the title has the whole first one. With `chosen`, a tap ticks it instead. Who holds
  * a row with a `menu` sees its buttons at the end of it, and a tap puts them away again. Nothing moves for them, because the finger is still there.
  * With a mouse, there are also three dots for that.
  */
-export function Row({ title, detail, last, on, chosen, menu, onPress }: {
-  title: string; detail?: string; last?: boolean; on?: boolean; chosen?: boolean; menu?: RowMenu; onPress: () => void;
+export function Row({ title, detail, picture, last, on, chosen, menu, onPress }: {
+  title: string; detail?: string; picture?: ReactNode; last?: boolean; on?: boolean; chosen?: boolean; menu?: RowMenu; onPress: () => void;
 }) {
   const ticks = chosen !== undefined;
   /** The mouse is here, or the keyboard. A finger is never. */
@@ -214,7 +220,12 @@ export function Row({ title, detail, last, on, chosen, menu, onPress }: {
       {ticks && <Icon name={chosen ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={chosen ? colors.text : colors.muted} />}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.text} numberOfLines={1}>{title}</Text>
-        {!!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
+        {picture ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text style={[styles.rowDetail, { flex: 1 }]} numberOfLines={2}>{detail}</Text>
+            {picture}
+          </View>
+        ) : !!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
       </View>
       {on === undefined && !ticks && <Icon name="chevron-forward" size={18} color={colors.muted} />}
     </Pressable>
@@ -264,44 +275,49 @@ export function Empty({ title, text }: { title: string; text: string }) {
   );
 }
 
-// Browsers use a green knob unless told otherwise, through a property the phone does not have.
-const WEB_KNOB = WEB ? { activeThumbColor: '#fff' } : {};
-
-export function OnOff({ label, value, onChange }: { label: string; value: boolean; onChange: (on: boolean) => void }) {
+/** Turns something on or off. The phone has its own. */
+/** A switch that reads out what it is for, so hide the words next to it from screen readers. */
+export function OnOff({ label, detail, value, onChange }: { label: string; detail?: string; value: boolean; onChange: (on: boolean) => void }) {
+  if (WEB) {
+    return (
+      <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={detail} aria-checked={value} onPress={() => onChange(!value)} style={[local.track, value && local.trackOn]}>
+        <View style={local.knob} />
+      </Pressable>
+    );
+  }
   return (
     <Switch
       accessibilityLabel={label}
+      accessibilityHint={detail}
       value={value}
-      trackColor={{ true: colors.muted, false: colors.line }}
+      trackColor={{ true: colors.route, false: colors.off }}
       thumbColor="#fff"
       style={{ alignSelf: 'center' }} // Otherwise the phone puts it at the top of its line.
       onValueChange={onChange}
-      {...WEB_KNOB}
     />
   );
 }
 
+/** A line with a switch at its end, below a fine line. */
 export function Toggle({ label, detail, value, onChange }: {
   label: string; detail?: string; value: boolean; onChange: (on: boolean) => void;
 }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <View style={{ flex: 1 }}>
+    <View style={styles.line}>
+      <View aria-hidden style={{ flex: 1 }}>
         <Text style={styles.text}>{label}</Text>
         {!!detail && <Text style={styles.small}>{detail}</Text>}
       </View>
-      <OnOff label={label} value={value} onChange={onChange} />
+      <OnOff label={label} detail={detail} value={value} onChange={onChange} />
     </View>
   );
 }
 
-/** Turns something on or off, or chooses one of several. A ring marks what is chosen, in `color` if it has its own. */
-export function Chip({ title, role, on, color = colors.text, onPress }: {
-  title: string; role: 'switch' | 'radio'; on: boolean; color?: string; onPress: () => void;
-}) {
+/** One of more than fit in a bar, see Choice. A ring marks what is chosen, in its own color. */
+export function Chip({ title, on, color, onPress }: { title: string; on: boolean; color: string; onPress: () => void }) {
   return (
     <Pressable
-      accessibilityRole={role}
+      accessibilityRole="radio"
       aria-checked={on}
       onPress={onPress}
       hitSlop={REACH}
@@ -329,10 +345,12 @@ export function confirmDelete(what: string, onConfirm: () => void) {
 }
 
 /** The height of the menu, of fields and of lines that can be tapped. */
-export const CONTROL = WEB ? 33 : 44;
-/** Buttons are lower. On the phone, a tap right above or below them still counts. */
-const BUTTON = WEB ? 28 : 34;
-const REACH = WEB ? undefined : { top: 4, bottom: 4 };
+export const CONTROL = MOUSE ? 33 : 44;
+/** Buttons are a bit lower. On the phone, a tap right above or below them still counts. */
+const BUTTON = MOUSE ? 30 : 40;
+const REACH = WEB ? undefined : { top: 2, bottom: 2 };
+/** Between a filled bar and what is chosen in it. */
+const RIM = 3;
 
 /** Of titles and numbers. Nothing is bold for now: with '700' here they all are again. */
 export const STRONG = LIGHT;
@@ -347,6 +365,9 @@ const small = { fontSize: 13, lineHeight: 18, color: colors.muted } as const;
 const title = { ...strong, fontFamily: GEORGIA } as const;
 const heading = { ...small, fontFamily: GEORGIA, fontWeight: STRONG, color: colors.text } as const;
 
+/** The height of a switch in the browser. */
+const TRACK = MOUSE ? 22 : 28;
+
 const local = StyleSheet.create({
   on: { backgroundColor: colors.fill },
   /** Otherwise, holding a row would mark its text. */
@@ -357,6 +378,13 @@ const local = StyleSheet.create({
     backgroundColor: colors.background,
   },
   dots: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill },
+  /** The main step. */
+  main: { backgroundColor: colors.text, flexGrow: 1 },
+  bar: { flexDirection: 'row', alignSelf: 'flex-start', maxWidth: '100%', padding: RIM, borderRadius: 11, backgroundColor: colors.fill },
+  part: { flexShrink: 1, minHeight: BUTTON - 2 * RIM, paddingHorizontal: 13, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  track: { width: TRACK * 1.7, height: TRACK, padding: 3, borderRadius: TRACK / 2, backgroundColor: colors.off },
+  trackOn: { backgroundColor: colors.route, alignItems: 'flex-end' },
+  knob: { width: TRACK - 6, height: TRACK - 6, borderRadius: TRACK / 2, backgroundColor: '#fff' },
   /** The keyboard still finds it. A finger must not hit what it does not see. */
   unseen: { opacity: 0, pointerEvents: 'none' },
 });
@@ -376,23 +404,30 @@ export const styles = StyleSheet.create({
   /** Every window: a title with symbols in the corner, what it is about, and buttons at the bottom. */
   window: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 16, gap: 10 },
   // The width only matters on large screens.
-  content: { padding: 16, paddingTop: 6, gap: 14, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  content: { padding: 16, paddingTop: 0, gap: 14, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  /** Buttons that stay in view while the rest of the window scrolls. */
+  footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
+  /** One of several lines with something to do. */
+  line: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: CONTROL, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', minHeight: BUTTON,
-    paddingHorizontal: 10, borderRadius: 99, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.fill,
+    paddingHorizontal: MOUSE ? 12 : 15, borderRadius: 99, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.fill,
   },
   buttonText: { ...small, color: colors.text },
   strong,
   input: {
     minHeight: CONTROL, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.background,
-    paddingHorizontal: 12, paddingVertical: WEB ? 5 : 10, fontSize: text.fontSize, color: colors.text,
+    paddingHorizontal: 12, paddingVertical: MOUSE ? 5 : 10, fontSize: text.fontSize, color: colors.text,
   },
   stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
-  value: { ...(WEB ? strong : big), fontVariant: ['tabular-nums'] },
+  value: { ...(MOUSE ? strong : big), fontVariant: ['tabular-nums'] },
   statLabel: small,
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: WEB ? 48 : 56, paddingHorizontal: 16, paddingVertical: 7,
+    flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MOUSE ? 48 : 56, paddingHorizontal: 16, paddingVertical: 7,
     backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   rowDetail: small,

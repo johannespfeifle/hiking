@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
-import { Chip, Section, styles } from './ui';
+import { Choice, Section } from './ui';
 
 const THEMES = { auto: 'Like your device', bright: 'Bright', dark: 'Dark' };
 
@@ -18,11 +17,7 @@ export function Appearance() {
   };
   return (
     <Section title="Appearance">
-      <View style={styles.buttons}>
-        {Object.entries(THEMES).map(([key, title]) => (
-          <Chip key={key} role="radio" title={title} on={theme === key} onPress={() => choose(key)} />
-        ))}
-      </View>
+      <Choice titles={THEMES} value={theme in THEMES ? (theme as keyof typeof THEMES) : 'auto'} onChange={choose} />
     </Section>
   );
 }

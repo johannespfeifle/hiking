@@ -144,7 +144,7 @@ type RouteRow = Omit<Route, 'waypoints' | 'overnight' | 'days' | 'points'> & {
 };
 
 /** `days` is empty for routes saved before multi-day planning existed. */
-export type RouteListItem = Pick<Route, 'id' | 'name' | 'days' | 'distance' | 'ascent' | 'descent'>;
+export type RouteListItem = Pick<Route, 'id' | 'name' | 'days' | 'distance' | 'ascent' | 'descent'> & { updatedAt: number };
 
 function toRoute(r: RouteRow): Route {
   const points = JSON.parse(r.points) as Pt[];
@@ -339,7 +339,7 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     routeList: () =>
       db
         .getAllSync<Omit<RouteListItem, 'days'> & { days: string | null }>(
-          'SELECT id, name, days, distance, ascent, descent FROM routes ORDER BY createdAt DESC',
+          'SELECT id, name, days, distance, ascent, descent, updatedAt FROM routes ORDER BY createdAt DESC',
           [],
         )
         .map((r): RouteListItem => ({ ...r, days: r.days ? (JSON.parse(r.days) as Day[]) : [] })),
@@ -359,7 +359,12 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       db
         .getAllSync<{ id: string }>('SELECT id FROM routes WHERE coalesce(heights, 0) <> ? AND (waypoints IS NOT NULL OR ascent IS NULL)', [source])
         .map((r) => r.id),
-    deleteRoute: (id: string) => change(() => remove('routes', id)),
+    deleteRoute: (id: string) =>
+      change(() => {
+        remove('routes', id);
+        // The names of its points, see services/usePointNames.
+        db.runSync('DELETE FROM settings WHERE key = ?', [`pointNames/${id}`]);
+      }),
 
     // Hikes
     hikes: () =>

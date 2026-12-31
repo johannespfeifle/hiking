@@ -40,6 +40,7 @@ export const SPORTS: Record<Sport, Kind> = {
 };
 
 export const ALL_SPORTS = Object.keys(SPORTS) as Sport[];
+export const SPORT_NAMES = Object.fromEntries(ALL_SPORTS.map((s) => [s, SPORTS[s].name])) as Record<Sport, string>;
 
 /** Everything from before there were others is a hike. */
 export const toSport = (v: string | null | undefined): Sport => (v === 'run' || v === 'ride' ? v : 'hike');

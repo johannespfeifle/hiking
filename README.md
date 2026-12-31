@@ -51,7 +51,8 @@ screen, so sync or export regularly.
 
 The map always fills the window. At its top right are a north arrow, which turns a rotated map back, and a button that shows and
 follows your location. The menu is one line at the bottom left: settings, places, hikes, plan and the search. What you choose opens in a
-window that stands on the menu, and its word is lit. Maps and layers are in Settings.
+window that stands on the menu, and its word is lit. All windows have the same height at first. Maps and layers are in Settings: a small picture of every map, and a
+switch for every layer.
 
 **There is only one window at a time**, and the way around is always the menu, or a button inside the window:
 
@@ -69,7 +70,11 @@ Hold a place, a route or a hike in a list, and "Edit" and "Delete" appear at the
 right mouse button does the same, or the three dots that appear when the mouse is over a line.
 
 The page of a hike or a route has its places as the title and the day below. A route of several days shows its totals and all days at a
-glance, and a tap on a day shows more. "Before you go" has what needs the internet: saving the map (on the phone) and looking for closed trails.
+glance, and a tap on a day shows more. Two lines are for the time before you leave, because they need the internet: saving the map (on the phone) and looking for
+closed trails. "Start walking" and "Other way round" stay in view below.
+
+The profile has the colors of the line on the map: blue for paths, yellow for gravel, grey for asphalt and pink where the ground is not known. Its dots are the points of
+the route, with their names below where there is room. The small one in the list is always drawn to the same scale, so a flat route looks flat.
 
 On a computer, a window stands beside the map and takes the height it needs. On a narrow screen, a page covers at most half of the height at
 first, a list a bit more. There, the button with an arrow on top of every window makes it as tall as the screen, and lower again. In the
@@ -77,7 +82,7 @@ iPhone app, there are only gestures for that: the window follows your finger, wh
 content scrolls. Swipe down to make it lower again (in the content, pull at its beginning), and once more to make it small. Swiping a small
 window up opens it, and swiping the banner of a recording up shows its numbers.
 
-All planned hikes are on the map, in blue, a bit see-through next to the opened one. "Show all on the map" above the list turns them off, and
+All planned hikes are on the map, in blue, a bit see-through next to the opened one. "On the map" above the list turns them off, and
 the recorded ones on, in orange. A tap on a line opens it.
 
 The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
@@ -324,7 +329,7 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | Mapterhorn | Heights | The map area of a route or a finished hike |
 | Terrain Tiles on AWS | Shading of our own map | The map area you look at |
 | brouter.de | Routes along trails, only where we have no trail files | The points you tap there while "Follow trails" is on |
-| OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, places from Google lists | The search text, the start and end of a route or hike, or name and rough position |
+| OpenStreetMap (Nominatim) | Searching the map after Enter or "Search further", names of routes and hikes outside Switzerland, places from Google lists | The search text, the start and end of a route or hike and some points in between, or name and rough position |
 | Apple or Google, not in the web version | Searching the map if OpenStreetMap finds nothing | The search text |
 | Transitous | Suggestions while you type in the search. Stops, departures and lines, only while that layer is on | The search text, the map area you look at, the stop you tap |
 | geo.admin.ch | Closed trails, names of routes and hikes in Switzerland | The area around the route, the start and end of a route or hike |

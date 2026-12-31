@@ -5,11 +5,15 @@ import type { Spot } from './osmSearch';
 
 const WORLD = 40_075_017; // m, around the equator
 
+/** A day the way names begin with it, like 20261224. */
+export function dayOf(t: number): string {
+  const d = new Date(t);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('');
+}
+
 /** The name of every new route and hike: 20261224_Grindelwald-Faulhorn. A round trip has no end: 20261224_Grindelwald. */
 export function tripName(t: number, start: string | null, end: string | null): string {
-  const d = new Date(t);
-  const date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, '0')).join('');
-  return `${date}_${[...new Set([start, end].filter((name) => !!name))].join('-')}`;
+  return `${dayOf(t)}_${[...new Set([start, end].filter((name) => !!name))].join('-')}`;
 }
 
 /** The name as long as the places are not known, for example offline. */

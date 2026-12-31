@@ -7,7 +7,7 @@ import { Alert } from './alert';
 import { Text, TextInput } from './Text';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArticlePanel } from './ArticlePanel';
-import { MapChips } from './LayersPanel';
+import { MapChoice } from './LayersPanel';
 import { Camera, Corner, GeoJSONSource, Images, Layer, Map as MapView, Marker, RasterSource, type CameraRef, type LngLat } from './map';
 import { CloseButton, closePages, MenuItem, PageItem, PositionButton, RecordButton, SmallWindow, TALL_BUTTON, TallButton, WindowTitle } from './Menu';
 import { Sheet, SheetScroll } from './Sheet';
@@ -18,7 +18,7 @@ import { SportsPanel } from './SportsPanel';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
-import { attempt, Button, colors, CONTROL, groundColors, STRONG, styles, WIDE } from './ui';
+import { attempt, Button, colors, CONTROL, groundColors, MOUSE, STRONG, styles, WIDE } from './ui';
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, heldPoint, isSame, movePoint, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
@@ -105,6 +105,8 @@ const BUSY = ['/sync', '/import'];
 const SIDEBAR = 440;
 /** The north arrow that the map library draws on the phone. */
 const COMPASS = 40;
+/** Enough for a plan without scrolling, in screen points. */
+const LOW = 392;
 /** The height of the menu. */
 const MENU = CONTROL + 8;
 const DRAFT = 'draftPlan';
@@ -869,7 +871,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   /** Nothing covers the numbers. */
   const onlyNumbers = numbers && !pagesShown && !searchWindow;
   /** On both sides of the words of the menu, so that they fit in one line on narrow screens. */
-  const beside = width < 340 ? 4 : width < (WEB ? 370 : 390) ? 7 : 12;
+  const beside = width < 340 ? 4 : width < (MOUSE ? 370 : 390) ? 7 : 12;
   /** The banner and the red circle switch between the map and the numbers. */
   const pressRecord = () => {
     if (!hike) return void record();
@@ -918,8 +920,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const tall = !!tallWindow && !free;
   const upper = useRef(0);
   const makeTall = (to: boolean) => setTallWindow(to ? openWindow : '');
-  /** How much of the height a window takes at first, so that the map stays in view. What it is about is on the map, so lists get more. */
-  const share = free ? 1 : layers || sports || /^\/(route|hike|place)\//.test(path) ? 0.5 : 0.6;
+  /**
+   * All windows are as tall as each other at first, so that nothing jumps from one to the next and the map stays in view. In a low browser they take a
+   * bit more. Only what is short may be lower: the sports, a stop, and a plan that waits for its first points.
+   */
+  const space = height - insets.top - 12 - bottom - room;
+  const low = Math.round(Math.max(space * 0.56, Math.min(LOW, space * 0.62)));
+  const fixed = !free && !keyboard && (pagesShown || layers || (planWindow && plan.waypoints.length > 1));
   const full = (WEB ? `calc(100% - ${TALL_BUTTON}px)` : '100%') as '100%';
   const smaller = () => {
     const [, type, id] = path.match(/^\/(route|hike|place)\/([^/]+)$/) ?? [];
@@ -966,6 +973,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           {WEB && !wide && !!openWindow && !keyboard && <TallButton tall={tall} onTall={makeTall} />}
           <Sheet
             swipes={!!openWindow && !keyboard}
+            button={openWindow === '/hikes'}
             tall={tall}
             onTall={makeTall}
             onSmaller={smaller}
@@ -983,16 +991,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               joined && local.window,
               // The phone counts a minHeight in percent from the space with the menu, and pushes the window under the clock.
               WEB ? { minHeight: tall ? full : 0 } : tall && { flexGrow: 1 },
-              { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : tall ? full : keyboard ? '100%' : `${share * 100}%` },
+              fixed && !tall && { height: low },
+              { maxHeight: searchWindow && seenHeight ? seenHeight - MENU - 24 : tall ? full : free || keyboard ? '100%' : low },
               WEB && local.web,
               empty && { display: 'none' },
             ]}
           >
-            {planWindow && (
-              <SheetScroll key="plan" style={local.plan} contentContainerStyle={styles.window}>
-                <PlanPanel plan={plan} route={planned} followTrails={followTrails} />
-              </SheetScroll>
-            )}
+            {planWindow && <PlanPanel key="plan" plan={plan} route={planned} followTrails={followTrails} />}
             {/* Stays mounted while closed, because it holds the navigation. */}
             <View key="pages" id="pages" style={[local.pages, !WEB && { height: pageHeight }, !pagesShown && { display: 'none' }]}>
               {/* The pages are not at the edge of the screen. */}
@@ -1004,9 +1009,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
               </View>
             )}
             {layers && (
-              <View key="layers" style={[styles.window, { flexShrink: 1 }]}>
+              <View key="layers" style={[styles.window, { flexShrink: 1, paddingBottom: 0 }]}>
                 <WindowTitle title="Layers" onBack={openPlan} onClose={() => setLayersOpen(false)} />
-                <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}><MapChips /></SheetScroll>
+                <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14, paddingBottom: 16 }}><MapChoice /></SheetScroll>
               </View>
             )}
             {sports && (
@@ -1094,10 +1099,8 @@ const local = StyleSheet.create({
   web: WEB ? ({ flexShrink: 1, transitionProperty: 'min-height, max-height', transitionDuration: '180ms' } as object) : {},
   noRing: WEB ? ({ outlineStyle: 'none' } as object) : {},
   search: { width: '100%', height: CONTROL, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.fill },
-  /** Shrinks last, because the page below can scroll. */
-  plan: { flexGrow: 0, flexShrink: 1, minHeight: 60 },
-  /** In the web version, useFit sets the height to that of the page. */
-  pages: { height: 600, minHeight: 200, flexShrink: 1000, overflow: 'hidden' },
+  /** In the web version, useFit sets the height to that of the page. It only counts where a window is as tall as it wants to be. */
+  pages: { height: 600, minHeight: 200, flexGrow: 1, flexShrink: 1000, overflow: 'hidden' },
   hint: { alignSelf: 'flex-start', backgroundColor: colors.background, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6 },
   /** Larger than the icon, so that it is easy to hit. */
   /** The name of a place, above its symbol. Only says what it is. */

@@ -3,10 +3,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderHandlers } from 'react-native';
 import { Text } from './Text';
 import { setMap } from '../services/mapState';
-import { colors, CONTROL, Icon, onHold, styles, type IconName } from './ui';
+import { colors, CONTROL, Icon, MOUSE, onHold, styles, type IconName } from './ui';
 
 const WEB = Platform.OS === 'web';
-const SQUARE = WEB ? CONTROL : 38;
+const SQUARE = MOUSE ? CONTROL : 38;
 /** From a symbol to the edge of what can be tapped. */
 const EDGE = (SQUARE - 20) / 2;
 
@@ -43,7 +43,7 @@ export function BackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** The first line of every window. An x in the corner closes it, `corner` is for symbols that make it smaller or larger. */
+/** The first line of every window. An x in the corner closes it, `corner` is for what stands before that. */
 export function WindowTitle({ title, back, onBack, corner, onClose }: {
   title: string; back?: ReactNode; onBack?: () => void; corner?: ReactNode; onClose?: () => void;
 }) {
@@ -64,7 +64,7 @@ export function WindowTitle({ title, back, onBack, corner, onClose }: {
 
 /** The same line for the pages. */
 export function PageHeader({ options, back, navigation }: {
-  options: { title?: string; headerLeft?: (props: object) => ReactNode }; back?: unknown; navigation: { goBack: () => void };
+  options: { title?: string; headerLeft?: (props: object) => ReactNode; headerRight?: (props: { canGoBack: boolean }) => ReactNode }; back?: unknown; navigation: { goBack: () => void };
 }) {
   const path = usePathname();
   const list = listOf(path);
@@ -75,6 +75,7 @@ export function PageHeader({ options, back, navigation }: {
         // While a page is edited, it leads back to reading it.
         back={options.headerLeft?.({})}
         // Always to the same list, however the page was opened.
+        corner={options.headerRight?.({ canGoBack: !!list })}
         onBack={list ? () => router.dismissTo(list) : back ? () => navigation.goBack() : undefined}
         onClose={() => leave(path)}
       />
@@ -110,10 +111,15 @@ export function useSwipe(up?: () => void, down?: () => void) {
   return responder.panHandlers;
 }
 
-/** Lies over the title of an open window, between its symbols. On the phone it shows the grip, and a tap on it does the same as a swipe, for screen readers. */
-export function Handle({ tall, onPress, pan }: { tall: boolean; onPress: () => void; /** For the browser, where only this part can be dragged. */ pan?: GestureResponderHandlers }) {
+/**
+ * Lies over the title of an open window, between its symbols. On the phone it shows the grip, and a tap on it does the same as a swipe, for screen readers.
+ * `button`: the title has one at its end, which must stay free.
+ */
+export function Handle({ tall, button, onPress, pan }: {
+  tall: boolean; button?: boolean; onPress: () => void; /** For the browser, where only this part can be dragged. */ pan?: GestureResponderHandlers;
+}) {
   return (
-    <View {...pan} style={[local.handle, WEB && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object)]}>
+    <View {...pan} style={[local.handle, button && { right: 2 * (EDGE + SQUARE) + 90 }, WEB && ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object)]}>
       {!WEB && (
         <Pressable accessibilityRole="button" accessibilityLabel={tall ? 'Lower window' : 'Taller window'} onPress={onPress} style={local.grip}>
           <View style={local.pill} />
@@ -208,7 +214,7 @@ export function PositionButton({ active, found, turning, onPress }: { active: bo
       onPress={onPress}
       style={[styles.round, active && { backgroundColor: found ? colors.text : colors.muted }]}
     >
-      <Icon name={turning ? 'compass-outline' : 'locate-outline'} size={WEB ? 20 : 24} color={active ? colors.background : colors.text} />
+      <Icon name={turning ? 'compass-outline' : 'locate-outline'} size={MOUSE ? 20 : 24} color={active ? colors.background : colors.text} />
     </Pressable>
   );
 }

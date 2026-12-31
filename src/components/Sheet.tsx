@@ -16,8 +16,10 @@ const animate = () => {
  * can start anywhere in it, see useSheetScroll. In the browser only at its title, and there is a button too, see TallButton.
  * Only this part is drawn again while the finger moves, not what is in the window or the map.
  */
-export function Sheet({ swipes, tall, onTall, onSmaller, max, onHeight, style, children }: {
+export function Sheet({ swipes, button, tall, onTall, onSmaller, max, onHeight, style, children }: {
   swipes: boolean;
+  /** The title of the window has a button, see Handle. */
+  button: boolean;
   tall: boolean;
   onTall: (tall: boolean) => void;
   onSmaller: () => void;
@@ -100,7 +102,7 @@ export function Sheet({ swipes, tall, onTall, onSmaller, max, onHeight, style, c
       ]}
     >
       <SheetContext.Provider value={sheet}>{children}</SheetContext.Provider>
-      {swipes && <Handle tall={tall} onPress={() => change(!tall)} pan={WEB ? pan : undefined} />}
+      {swipes && <Handle tall={tall} button={button} onPress={() => change(!tall)} pan={WEB ? pan : undefined} />}
     </View>
   );
 }

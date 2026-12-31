@@ -188,8 +188,8 @@ test('the list of routes shows the same as the routes, without their points', ()
   const s = testStore();
   fill(s);
   const [route] = s.routes();
-  const { id, name, days, distance, ascent, descent } = route;
-  expect(s.routeList()).toEqual([{ id, name, days, distance, ascent, descent }]);
+  const { id, name, days, distance, ascent, descent, updatedAt } = route;
+  expect(s.routeList()).toEqual([{ id, name, days, distance, ascent, descent, updatedAt }]);
 });
 
 test('the positions stay as GPS measured them, and its heights stay beside the better ones', () => {

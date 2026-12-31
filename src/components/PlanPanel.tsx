@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
 import { store, useStore } from '../data';
@@ -11,11 +11,14 @@ import { nameToSave } from '../services/names';
 import { isFollowed } from '../services/navigation';
 import { canRecord } from '../services/recording';
 import type { PlannedRoute } from '../services/usePlannedRoute';
+import { usePointNames } from '../services/usePointNames';
 import { walk, walkOn } from '../services/walk';
 import { DayStrip } from './DayStrip';
 import { MenuItem, WindowTitle } from './Menu';
-import { Button, Chip, Stats, styles } from './ui';
-import { WaySummary } from './WaySummary';
+import { Profile } from './Profile';
+import { SheetScroll } from './Sheet';
+import { Button, colors, Stats, styles, Toggle, WIDE } from './ui';
+import { GroundLegend, WayTypes } from './WaySummary';
 
 type Plan = NonNullable<MapState['plan']>;
 
@@ -47,17 +50,22 @@ export function planText({ waypoints }: Plan, { measured, status }: PlannedRoute
   return formatDistance(measured.distance) + time;
 }
 
+/** It fills its window. The buttons stay in view while the rest scrolls. */
 export function PlanPanel({ plan, route, followTrails }: {
   plan: Plan;
   route: PlannedRoute;
   followTrails: boolean;
 }) {
+  const { width, height } = useWindowDimensions();
   const { waypoints, overnight, routeId } = plan;
   const last = waypoints.length - 1;
   const dayEnded = overnight.includes(last);
   const { measured, status, problem } = route;
   const enough = waypoints.length >= 2;
   const done = status === 'done';
+  /** Without heights, only the ground is left to show. */
+  const flat = done && measured.ascent === null;
+  const marks = usePointNames({ line: measured.points, waypoints: enough ? waypoints : null, overnight, routeId: null, ready: done });
 
   const update = (next: PlanPoints) => setMap({ plan: { ...next, routeId } });
   const multiDay = measured.days.length > 1;
@@ -81,46 +89,60 @@ export function PlanPanel({ plan, route, followTrails }: {
   };
 
   return (
-    <View style={{ gap: 10 }}>
-      <WindowTitle
-        title="Plan a route"
-        corner={waypoints.length > 0 && <UndoItem plan={plan} />}
-        onClose={closePlan}
-      />
-      {enough && multiDay ? (
-        <>
-          <DayStrip days={measured.days} status={status} />
-          <Text style={styles.small}>
-            {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
-          </Text>
-        </>
-      ) : enough ? (
-        <Stats
-          items={[
-            ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
-            ['Ascent', done ? formatHeight(measured.ascent) : '…'],
-            ['Descent', done ? formatHeight(measured.descent) : '…'],
-            ['Time', done ? formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent)) : '…'],
-          ]}
-        />
-      ) : (
-        <Text style={styles.text}>{planText(plan, route)}</Text>
-      )}
-      {enough && <WaySummary compact days={route.paths} routing={status === 'routing'} />}
-      {dayEnded && <Text style={styles.small}>The day ends here. Tap the map to plan the next one.</Text>}
-      {enough && (
-        <Text style={styles.small}>
-          Hold a point to move it.{waypoints.length > 2 && overnight.length === 0 && ' More than one day? Tap any point to stay overnight there.'}
-        </Text>
-      )}
-      {enough && problem && <Text style={styles.small}>{problem}</Text>}
-      <View style={styles.buttons}>
-        {walking && <Button title="Follow" kind="primary" disabled={!enough || status === 'routing'} onPress={follow} />}
-        {!followed && <Button title="Save" kind={walking ? undefined : 'primary'} disabled={!enough || status === 'routing'} onPress={save} />}
-        <Button title={dayEnded ? 'Continue day' : 'End day'} disabled={!enough} onPress={() => update(toggleOvernight(plan, last))} />
-        <Button title="Loop" disabled={!enough} onPress={() => update({ ...plan, waypoints: [...waypoints, waypoints[0]] })} />
-        <Chip role="switch" title="Follow trails" on={followTrails} onPress={() => store.setSetting('followTrails', followTrails ? 'off' : 'on')} />
+    <View style={local.panel}>
+      <View style={[styles.window, local.title]}>
+        <WindowTitle title="Plan a route" corner={waypoints.length > 0 && <UndoItem plan={plan} />} onClose={closePlan} />
       </View>
+      <SheetScroll style={local.panel} contentContainerStyle={local.content}>
+        {enough && multiDay ? (
+          <>
+            <DayStrip days={measured.days} status={status} />
+            <Text style={styles.small}>
+              {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
+            </Text>
+          </>
+        ) : enough ? (
+          <Stats
+            items={[
+              ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
+              ['Ascent', done ? formatHeight(measured.ascent) : '…'],
+              ['Descent', done ? formatHeight(measured.descent) : '…'],
+              ['Time', done ? formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent)) : '…'],
+            ]}
+          />
+        ) : (
+          <Text style={styles.text}>{planText(plan, route)}</Text>
+        )}
+        {enough && problem && <Text style={styles.small}>{problem}</Text>}
+        {enough && (
+          <>
+            <Profile plan={{ routing: status === 'routing' }} points={measured.points} color={colors.route} marks={marks} height={flat ? 40 : width < WIDE && height > 750 ? 122 : 90} />
+            <GroundLegend days={route.paths} routing={status === 'routing'} />
+          </>
+        )}
+        {dayEnded && <Text style={styles.small}>The day ends here. Tap the map to plan the next one.</Text>}
+        <Toggle label="Follow trails" value={followTrails} onChange={(on) => store.setSetting('followTrails', on ? 'on' : 'off')} />
+        {enough && (
+          <Text style={styles.small}>
+            Hold a point to move it.{waypoints.length > 2 && overnight.length === 0 && ' More than one day? Tap any point to stay overnight there.'}
+          </Text>
+        )}
+        {enough && <WayTypes days={route.paths} routing={status === 'routing'} />}
+      </SheetScroll>
+      {enough && (
+        <View style={styles.footer}>
+          <Button title="Loop" onPress={() => update({ ...plan, waypoints: [...waypoints, waypoints[0]] })} />
+          <Button title={dayEnded ? 'Continue day' : 'End day'} onPress={() => update(toggleOvernight(plan, last))} />
+          {!followed && <Button title="Save" kind={walking ? undefined : 'primary'} disabled={status === 'routing'} onPress={save} />}
+          {walking && <Button title="Follow" kind="primary" disabled={status === 'routing'} onPress={follow} />}
+        </View>
+      )}
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  panel: { flexGrow: 1, flexShrink: 1 },
+  title: { paddingBottom: 4 },
+  content: { gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
+});

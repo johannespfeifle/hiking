@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { NAMES } from '../../lib/hikingMap';
-import { colors, styles } from '../ui';
+import { colors, styles, WIDE } from '../ui';
 
 /** The parts of the native map library that this app uses, on top of its browser version. */
 export type LngLat = [number, number];
@@ -56,6 +56,31 @@ interface MapProps {
   [unused: string]: unknown;
 }
 
+const SOURCES = 5000; // ms
+/** Shows the sources of a map for some seconds. Then only an "i" is left, which shows them again. Returns what makes them appear for a new map. */
+function shrinkSources(map: GlMap) {
+  const line = map.getContainer().querySelector('.maplibregl-ctrl-attrib')!;
+  const OPEN = 'maplibregl-compact-show';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wanted = false;
+  line.addEventListener('click', () => {
+    wanted = line.classList.contains(OPEN);
+  });
+  // The library opens it when the first sources are known, which can take a while.
+  const watch = new MutationObserver(() => {
+    clearTimeout(timer);
+    if (line.classList.contains(OPEN)) timer = setTimeout(() => wanted || line.classList.remove(OPEN), SOURCES);
+  });
+  watch.observe(line, { attributeFilter: ['class'] });
+  return {
+    show: () => line.classList.contains('maplibregl-compact') && line.classList.add(OPEN),
+    stop: () => {
+      clearTimeout(timer);
+      watch.disconnect();
+    },
+  };
+}
+
 export function Map({ style, mapStyle, children, ...events }: MapProps) {
   const container = useRef<HTMLDivElement>(null);
   const latest = useRef(events);
@@ -69,7 +94,9 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
     const map = new GlMap({
       container: container.current!, style: shownStyle.current, ...start, attributionControl: false, fadeDuration: 0,
     });
-    map.addControl(new AttributionControl({ compact: true }), 'top-right');
+    // On a phone, where it is in the app too. On a computer, a window can be there.
+    map.addControl(new AttributionControl({ compact: true }), innerWidth < WIDE ? 'top-left' : 'top-right');
+    const sources = shrinkSources(map);
     const corner = document.createElement('div');
     corner.className = 'corner';
     map.addControl({ onAdd: () => corner, onRemove: () => corner.remove() }, 'top-right');
@@ -84,6 +111,7 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
     const canDrag = (at: LngLat) => latest.current.canDrag?.(at) ?? false;
     const gesture: Gesture = { over: false, canDrag: (at) => canDrag(spot(at)) };
     map.on('style.load', () => {
+      sources.show();
       setState((s) => ({ map, corner, gesture, version: (s?.version ?? 0) + 1 }));
       latest.current.onDidFinishLoadingStyle?.();
     });
@@ -184,6 +212,7 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
     return () => {
       cancel();
       letGo();
+      sources.stop();
       resize.disconnect();
       map.remove();
       setState(null);

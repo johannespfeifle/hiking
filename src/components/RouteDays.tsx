@@ -1,21 +1,19 @@
-import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useStore } from '../data';
 import { dayPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
 import { distance, walkingTimeMs } from '../lib/geo';
 import type { Pt, Route } from '../lib/types';
-import { ElevationProfile } from './ElevationProfile';
+import { Profile } from './Profile';
 import { Text } from './Text';
 import { Button, colors, Icon, Stats, styles } from './ui';
 
 const NEAR = 150; // m
 
-/** The days of a multi-day route. Tapping a day opens its details. */
-export function RouteDays({ route, onShow, onWalk }: {
-  route: Route; onShow: (points: Pt[]) => void; onWalk?: (day: number) => void;
+/** The days of a multi-day route. Tapping a day opens its details, and the button of the page then starts that one. */
+export function RouteDays({ route, open, onOpen, onShow }: {
+  route: Route; open: number | null; onOpen: (day: number | null) => void; onShow: (points: Pt[]) => void;
 }) {
-  const [open, setOpen] = useState<number | null>(null);
   const places = useStore((s) => s.places());
   const parts = dayPoints(route.points, route.days);
 
@@ -30,7 +28,7 @@ export function RouteDays({ route, onShow, onWalk }: {
             <Pressable
               accessibilityRole="button"
               aria-expanded={isOpen}
-              onPress={() => setOpen(isOpen ? null : i)}
+              onPress={() => onOpen(isOpen ? null : i)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}
             >
               <View style={{ flex: 1 }}>
@@ -49,10 +47,9 @@ export function RouteDays({ route, onShow, onWalk }: {
               <View style={{ gap: 12 }}>
                 <Stats items={[['Ascent', formatHeight(day.ascent)], ['Descent', formatHeight(day.descent)]]} />
                 <View style={styles.buttons}>
-                  {onWalk && <Button title={`Start day ${i + 1}`} kind="primary" onPress={() => onWalk(i)} />}
                   <Button title={`Show day ${i + 1} on map`} onPress={() => onShow(parts[i])} />
                 </View>
-                <ElevationProfile points={parts[i]} />
+                <Profile points={parts[i]} color={colors.route} />
               </View>
             )}
           </View>

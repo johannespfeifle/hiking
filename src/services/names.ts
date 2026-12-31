@@ -13,10 +13,24 @@ const busy = new Set<string>();
 /** Remembers which name the app gave, so that it never replaces one that was typed. */
 const given = (id: string) => `givenName/${id}`;
 
-async function nameOf(spot: Spot): Promise<string | null> {
+/** What was asked since the app was opened. A plan asks for its points, and later for the first and the last one again. */
+const asked = new Map<string, Promise<string | null>>();
+export const spotKey = ({ lat, lng }: Spot) => `${lat.toFixed(5)},${lng.toFixed(5)}`;
+
+export async function nameOf(spot: Spot): Promise<string | null> {
   const [place] = store.places().filter((p) => !p.rough).map((p) => ({ name: p.name.trim(), far: distance(p, spot) }))
     .filter((p) => p.name && p.far <= NEAR).sort((a, b) => a.far - b.far);
   if (place) return place.name;
+  const key = spotKey(spot);
+  if (!asked.has(key)) {
+    const answer = ask(spot);
+    asked.set(key, answer);
+    answer.catch(() => asked.delete(key));
+  }
+  return asked.get(key)!;
+}
+
+async function ask(spot: Spot): Promise<string | null> {
   if (inSwitzerland(spot)) {
     const name = readSwissName(await getJson(swissNamesUrl(spot), SERVICE), spot);
     if (name) return name;

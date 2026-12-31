@@ -5,8 +5,8 @@ import { Alert } from '../../components/alert';
 import { Page } from '../../components/Page';
 import { Text } from '../../components/Text';
 import { Appearance } from '../../components/Appearance';
-import { MapChips } from '../../components/LayersPanel';
-import { attempt, Button, Chip, More, Section, styles, Toggle } from '../../components/ui';
+import { AboutMaps, MapChoice } from '../../components/LayersPanel';
+import { attempt, Button, Choice, More, Section, styles, Toggle } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { exportBackup, importBackup } from '../../services/files';
 import { GPS_MODES, toGpsMode, type GpsMode } from '../../services/gpsModes';
@@ -15,6 +15,7 @@ import { removeMap, useSavedMaps } from '../../services/offlineMaps';
 import { canRecord, updateGps } from '../../services/recording';
 
 const setOnOff = (key: string) => (on: boolean) => store.setSetting(key, on ? 'on' : 'off');
+const GPS_NAMES = Object.fromEntries(Object.entries(GPS_MODES).map(([key, { name }]) => [key, name])) as Record<GpsMode, string>;
 const device = Platform.OS === 'web' ? 'browser' : 'phone';
 
 export default function Settings() {
@@ -45,7 +46,7 @@ export default function Settings() {
 
   return (
     <Page>
-      <MapChips explain />
+      <MapChoice />
       <Toggle label="Dim the map" detail="For the dark. In daylight, a bright map needs less screen brightness." value={dim} onChange={setOnOff('dimMap')} />
       <Appearance />
       {maps.length > 0 && (
@@ -62,23 +63,17 @@ export default function Settings() {
 
       {canRecord && (
         <Section title="GPS while recording">
-          <View style={styles.buttons}>
-            {(Object.keys(GPS_MODES) as GpsMode[]).map((key) => (
-              <Chip
-                key={key}
-                role="radio"
-                title={GPS_MODES[key].name}
-                on={key === gps}
-                onPress={() => {
-                  store.setSetting('gps', key);
-                  void attempt('Could not change GPS', updateGps);
-                }}
-              />
-            ))}
-          </View>
+          <Choice
+            titles={GPS_NAMES}
+            value={gps}
+            onChange={(key) => {
+              store.setSetting('gps', key);
+              void attempt('Could not change GPS', updateGps);
+            }}
+          />
           <Text style={styles.small}>{GPS_MODES[gps].text}</Text>
           {Platform.OS === 'ios' && (
-            <>
+            <View>
               <Toggle
                 label="Saver at 20 % battery"
                 detail="The recording may last longer then, but the track is rough, with gaps of some minutes."
@@ -91,7 +86,7 @@ export default function Settings() {
                 value={restSaver}
                 onChange={setOnOff('restSaver')}
               />
-            </>
+            </View>
           )}
           <Text style={styles.small}>
             The screen uses the most power, so lock your phone while you walk. Save the map of a route before you leave,
@@ -113,12 +108,13 @@ export default function Settings() {
       </Section>
 
       <View>
+        <AboutMaps />
         <More title="Privacy">
           <Text style={styles.small}>
             Places, routes, hikes and photos stay in this {device}, and on the devices you sync with. To show the map, the app loads map images and height data for
             the area you look at. If you search for a place on the map, the search text goes to OpenStreetMap{Platform.OS === 'web' ? '' : ', and if that finds nothing, to the search service of your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions to OpenStreetMap. When you sync, ntfy.sh passes on the network addresses of both devices, encrypted. If you turn on public transport or Wikipedia, the area you look at and what you tap go to transitous.org or Wikipedia. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the app loads the trails
-            of that area and finds the way by itself. Where it has none, the points you tap go to brouter.de. Turn it off while planning to keep the way to yourself. To name a planned route or a finished hike, the app asks geo.admin.ch what its start and
-            end are called, or OpenStreetMap outside Switzerland. It does not ask about your saved places.
+            of that area and finds the way by itself. Where it has none, the points you tap go to brouter.de. Turn it off while planning to keep the way to yourself. To name a planned route or a finished hike, and some points of a route below its
+            profile, the app asks geo.admin.ch what is there, or OpenStreetMap outside Switzerland. It does not ask about your saved places.
           </Text>
         </More>
         <More title="Safety">

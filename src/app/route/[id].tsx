@@ -1,13 +1,14 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { ElevationProfile } from '../../components/ElevationProfile';
+import { Pressable, View } from 'react-native';
+import { Alert } from '../../components/alert';
 import { RouteDays } from '../../components/RouteDays';
 import { BackButton } from '../../components/Menu';
 import { Page } from '../../components/Page';
+import { Profile } from '../../components/Profile';
 import { Text } from '../../components/Text';
-import { attempt, Button, confirmDelete, Empty, Field, Section, Stats, styles } from '../../components/ui';
-import { WaySummary } from '../../components/WaySummary';
+import { attempt, Button, colors, confirmDelete, Empty, Field, Icon, Stats, styles } from '../../components/ui';
+import { GroundLegend, WayTypes } from '../../components/WaySummary';
 import { store, useStore } from '../../data';
 import { dayPoints } from '../../lib/days';
 import { closuresUrl, parseClosures, type Closure } from '../../lib/closures';
@@ -27,15 +28,57 @@ import { canSaveMaps, removeMap, saveMap, useSavedMaps } from '../../services/of
 import { canRecord, lastSport } from '../../services/recording';
 import { deleteRoute } from '../../services/remove';
 import { getJson } from '../../services/request';
+import { usePointNames } from '../../services/usePointNames';
 import { useShowOnMap } from '../../services/useShowOnMap';
 import { stopEditing, useUnsaved } from '../../services/useUnsaved';
 import { editRoute, walk } from '../../services/walk';
 
-/** A button that asks for closed trails, and what it found. */
-function useClosures(route: Route | null) {
+/** Something to do before the walk, because it needs the internet. The circle is ticked when it is done. */
+function ToDo({ title, note, done, disabled, onPress }: { title: string; note: string; done: boolean; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      aria-checked={done}
+      accessibilityLabel={title}
+      accessibilityHint={note}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}
+    >
+      <Icon name={done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={done ? colors.route : colors.muted} />
+      <Text style={[styles.text, { flex: 1 }]} numberOfLines={1}>{title}</Text>
+      <Text style={styles.small}>{note}</Text>
+    </Pressable>
+  );
+}
+
+function SaveMap({ route }: { route: Route }) {
+  const saved = useSavedMaps().find((m) => m.routeId === route.id);
+  const chosen = toBasemap(useStore((s) => s.getSetting('basemap')));
+  const maps = mapsToSave(route.points);
+  // The one in view, unless it may not be saved here.
+  const map = maps.find((m) => m === chosen) ?? maps[0];
+  const save = () =>
+    attempt('Could not save the map', async () => {
+      await saveMap(route.id, route.name, dayPoints(route.points, route.days), map);
+      store.setSetting('basemap', map);
+    });
+  const remove = () =>
+    Alert.alert('Remove the saved map?', 'It can be saved again while you are online.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => attempt('Could not remove the map', () => removeMap(route.id)) },
+    ]);
+  const note = !saved
+    ? map === chosen ? 'for no signal' : BASEMAPS[map].name
+    : saved.percent >= 100
+      ? `${BASEMAPS[saved.map].name}, ${(saved.bytes / 1e6).toFixed(0)} MB`
+      : saved.failed ? `${saved.percent} %, goes on online` : `${saved.percent} %`;
+  return <ToDo title="Save the map" note={note} done={!!saved && saved.percent >= 100} onPress={saved ? remove : save} />;
+}
+
+function CheckClosures({ route }: { route: Route }) {
   const [found, setFound] = useState<Closure[] | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!route?.points.some(inSwitzerland)) return {};
   const check = async () => {
     setBusy(true);
     await attempt('Could not check for closures', async () => {
@@ -43,69 +86,33 @@ function useClosures(route: Route | null) {
     });
     setBusy(false);
   };
-  return {
-    button: <Button title={busy ? 'Checking…' : 'Check for closed trails'} disabled={busy} onPress={check} />,
-    result: found && (
-      <Section title="Closed trails">
-        {found.length === 0 && <Text style={styles.text}>No closure is reported on this route. Not every closure is reported, so follow the signs.</Text>}
-        {found.map((c) => (
-          <View key={c.title + c.duration + c.text} style={{ gap: 2 }}>
-            <Text style={styles.strong}>{[c.type, c.title].filter(Boolean).join(': ')}</Text>
-            <Text style={styles.rowDetail}>{[c.reason, c.duration].filter(Boolean).join(', ')}</Text>
-            {!!c.text && <Text style={styles.text}>{c.text}</Text>}
-          </View>
-        ))}
-        {found.length > 0 && <Text style={styles.small}>Source: Federal Roads Office (ASTRA)</Text>}
-      </Section>
-    ),
-  };
-}
-
-/** What needs the internet, so it has to be done before the walk: saving the map and looking for closed trails. */
-function BeforeYouGo({ route }: { route: Route }) {
-  const saved = useSavedMaps().find((m) => m.routeId === route.id);
-  const chosen = toBasemap(useStore((s) => s.getSetting('basemap')));
-  const closures = useClosures(route);
-  const maps = mapsToSave(route.points);
-  // The one in view, unless it may not be saved here.
-  const map = maps.find((m) => m === chosen) ?? maps[0];
-  if (!canSaveMaps && !closures.button) return null;
   return (
     <>
-      <Section title="Before you go">
-        <View style={styles.buttons}>
-          {canSaveMaps && !saved && (
-            <Button
-              title="Save the map"
-              onPress={() =>
-                attempt('Could not save the map', async () => {
-                  await saveMap(route.id, route.name, dayPoints(route.points, route.days), map);
-                  store.setSetting('basemap', map);
-                })
-              }
-            />
-          )}
-          {saved && <Button title="Remove map" onPress={() => attempt('Could not remove the map', () => removeMap(route.id))} />}
-          {closures.button}
+      <ToDo
+        title="Check for closed trails"
+        note={busy ? 'checking…' : found ? (found.length ? `${found.length} reported` : 'none reported') : 'needs internet'}
+        done={!!found && !busy}
+        disabled={busy}
+        onPress={check}
+      />
+      {found && (
+        <View style={{ gap: 6, paddingBottom: 8 }}>
+          {found.map((c) => (
+            <View key={c.title + c.duration + c.text} style={{ gap: 2 }}>
+              <Text style={styles.strong}>{[c.type, c.title].filter(Boolean).join(': ')}</Text>
+              <Text style={styles.rowDetail}>{[c.reason, c.duration].filter(Boolean).join(', ')}</Text>
+              {!!c.text && <Text style={styles.text}>{c.text}</Text>}
+            </View>
+          ))}
+          <Text style={styles.small}>Not every closure is reported, so follow the signs.{found.length > 0 && ' Source: Federal Roads Office (ASTRA)'}</Text>
         </View>
-        {canSaveMaps && (
-          <Text style={styles.small}>
-            {!saved
-              ? `Saves "${BASEMAPS[map].name}" for walking without signal, which also uses less battery.`
-              : saved.failed && saved.percent < 100
-                ? 'The map is only partly saved. It continues when you are online.'
-                : saved.percent < 100
-                  ? `Saving the map: ${saved.percent} %`
-                  : `${BASEMAPS[saved.map].name} is saved on this phone (${(saved.bytes / 1e6).toFixed(0)} MB).`}
-          </Text>
-        )}
-      </Section>
-      {closures.result}
+      )}
     </>
   );
 }
 
 const NONE: Pt[] = [];
+const NO_NIGHTS: number[] = [];
 
 export default function RouteScreen() {
   /** `edit`: straight from the list, and back to it. */
@@ -120,6 +127,11 @@ export default function RouteScreen() {
   const [note, setNote] = useState(route?.note ?? '');
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(!!edit);
+  /** Of a route of several days. */
+  const [openDay, setOpenDay] = useState<number | null>(null);
+  const marks = usePointNames({
+    line: route?.points ?? NONE, waypoints: route?.waypoints ?? null, overnight: route?.overnight ?? NO_NIGHTS, routeId: id, ready: true,
+  });
 
   const changed = !!route && (name.trim() !== route.name || note.trim() !== route.note);
   const release = useUnsaved(changed);
@@ -184,46 +196,38 @@ export default function RouteScreen() {
     );
   }
 
+  const days = dayPoints(route.points, route.days);
+  const inSwiss = route.points.some(inSwitzerland);
+  const start = (day: number | null, reverse = false) => walk({ type: 'route', id, day, reverse });
   return (
-    <Page>
-      {header}
-      {multiDay ? (
+    <Page
+      footer={canRecord && (
         <>
-          <Stats
-            items={[
-              ['Distance', formatDistance(route.distance)],
-              ['Ascent', formatHeight(route.ascent)],
-              ['Descent', formatHeight(route.descent)],
-            ]}
-          />
-          <RouteDays
-            route={route}
-            onShow={show}
-            onWalk={canRecord ? (day) => walk({ type: 'route', id, day, reverse: false }) : undefined}
-          />
-        </>
-      ) : (
-        <>
-          <Stats
-            items={[
-              ['Distance', formatDistance(route.distance)],
-              ['Ascent', formatHeight(route.ascent)],
-              ['Descent', formatHeight(route.descent)],
-              ['Time', formatDuration(walkingTimeMs(route.distance, route.ascent, route.descent))],
-            ]}
-          />
-          {canRecord && (
-            <View style={styles.buttons}>
-              <Button title={SPORTS[lastSport()].start} kind="primary" onPress={() => walk({ type: 'route', id, day: null, reverse: false })} />
-              <Button title="Other way round" onPress={() => walk({ type: 'route', id, day: null, reverse: true })} />
-            </View>
-          )}
-          <ElevationProfile points={route.points} />
+          <Button title={multiDay ? `Start day ${(openDay ?? 0) + 1}` : SPORTS[lastSport()].start} kind="primary" onPress={() => start(multiDay ? (openDay ?? 0) : null)} />
+          {!multiDay && <Button title="Other way round" onPress={() => start(null, true)} />}
         </>
       )}
+    >
+      {header}
+      <Stats
+        items={[
+          ['Distance', formatDistance(route.distance)],
+          ['Ascent', formatHeight(route.ascent)],
+          ['Descent', formatHeight(route.descent)],
+          ...(multiDay ? [] : [['Time', formatDuration(walkingTimeMs(route.distance, route.ascent, route.descent))] as [string, string]]),
+        ]}
+      />
+      <Profile points={route.points} color={colors.route} marks={marks} />
+      <GroundLegend days={days} />
+      {(canSaveMaps || inSwiss) && (
+        <View>
+          {canSaveMaps && <SaveMap route={route} />}
+          {inSwiss && <CheckClosures route={route} />}
+        </View>
+      )}
+      {multiDay && <RouteDays route={route} open={openDay} onOpen={setOpenDay} onShow={show} />}
       {!!route.note && <Text style={styles.text}>{route.note}</Text>}
-      <BeforeYouGo route={route} />
-      <WaySummary days={dayPoints(route.points, route.days)} />
+      <WayTypes days={days} />
       <View style={styles.buttons}>
         {route.ascent === null && <Button title={loading ? 'Loading heights…' : 'Load heights'} disabled={loading} onPress={loadHeights} />}
         <Button title="Edit" onPress={() => setEditing(true)} />

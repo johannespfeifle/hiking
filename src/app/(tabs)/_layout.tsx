@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router/js-tabs';
+import { ImportButton } from '../../components/ImportButton';
 import { PageHeader } from '../../components/Menu';
 import { colors } from '../../components/ui';
 
@@ -15,7 +16,7 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Map', headerShown: false }} />
-      <Tabs.Screen name="hikes" options={{ title: 'Hikes' }} />
+      <Tabs.Screen name="hikes" options={{ title: 'Hikes', headerRight: () => <ImportButton /> }} />
       <Tabs.Screen name="places" options={{ title: 'Places' }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
     </Tabs>

@@ -123,7 +123,8 @@ test('without a connection the route keeps its day and is named later', async ()
 
 test('a name that is typed while the answer is on its way wins', async () => {
   const { nameRoute } = await import('../src/services/names');
-  const id = plan('20261204_Route', UP);
+  // Somewhere that was not asked for before, because the app remembers the answers.
+  const id = plan('20261204_Route', [[village[0] + 0.001, village[1]], UP[1]]);
   answer = (url) => {
     store.saveRoute({ ...store.getRoute(id)!, name: 'Mine' });
     return both(url);
@@ -163,4 +164,16 @@ test('the title of a window shows both ends of a hike, and its day apart', () =>
   expect(nameTitle('20261224_Saint-Gervais-Chamonix', [first, faulhorn]).title).toBe('Saint-Gervais-Chamonix');
   expect(nameTitle('My own name', [first, faulhorn])).toEqual({ title: 'My own name', day: null });
   expect(nameTitle('20261224_Hike', [])).toEqual({ title: 'Hike', day });
+});
+
+test('what was asked once is not asked again', async () => {
+  const { nameOf } = await import('../src/services/names');
+  answer = both;
+  const spot = { lat: village[1] + 0.002, lng: village[0] };
+  const names = await Promise.all([nameOf(spot), nameOf(spot)]);
+  const questions = asked.length;
+  expect([...names, await nameOf(spot)]).toEqual(['Grindelwald', 'Grindelwald', 'Grindelwald']);
+  expect(asked).toHaveLength(questions);
+  const once = new Set(asked);
+  expect(once.size).toBe(questions);
 });

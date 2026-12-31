@@ -19,6 +19,7 @@ export function useFit(_rest = 0) {
         if (content.offsetHeight) pages.style.height = `${pages.clientHeight - scroller.clientHeight + content.offsetHeight}px`;
       });
       observer.observe(content);
+      observer.observe(scroller); // The title above it can get a second line.
       return () => observer.disconnect();
     }, []),
   );

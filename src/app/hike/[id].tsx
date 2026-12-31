@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { BackButton } from '../../components/Menu';
 import { Page } from '../../components/Page';
+import { Profile } from '../../components/Profile';
 import { Text } from '../../components/Text';
-import { ElevationProfile } from '../../components/ElevationProfile';
-import { attempt, Button, Chip, confirmDelete, Empty, Field, Section, Stats, styles } from '../../components/ui';
+import { attempt, Button, Choice, colors, confirmDelete, Empty, Field, Section, Stats, styles } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { nameTitle } from '../../lib/routeNames';
 import { formatBattery, formatDate, formatDistance, formatDuration, formatHeight, formatPace, formatSpeed, pausedMs, speedText, totalMs } from '../../lib/format';
-import { ALL_SPORTS, SPORTS, toSport } from '../../lib/sports';
+import { SPORT_NAMES, SPORTS, toSport } from '../../lib/sports';
 import { topSpeed } from '../../lib/track';
 import type { Sport } from '../../lib/types';
 import { shareBatteryLog, shareHike } from '../../services/files';
@@ -72,9 +72,7 @@ export default function HikeScreen() {
         {header}
         <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
         <Section title="Sport">
-          <View style={styles.buttons}>
-            {ALL_SPORTS.map((s) => <Chip key={s} role="radio" title={SPORTS[s].name} on={s === sport} onPress={() => setSport(s)} />)}
-          </View>
+          <Choice titles={SPORT_NAMES} value={sport} onChange={setSport} />
         </Section>
         <Field label="Note" value={note} onChangeText={setNote} multiline />
         <View style={styles.buttons}>
@@ -113,7 +111,7 @@ export default function HikeScreen() {
           ...(battery ? [['Battery used', battery] as [string, string]] : []),
         ]}
       />
-      <ElevationProfile points={points} />
+      <Profile points={points} color={colors.track} />
       {points.length === 0 && <Text style={styles.text}>No usable GPS signal was received during this {kind.toLowerCase()}.</Text>}
       {!!hike.note && <Text style={styles.text}>{hike.note}</Text>}
       <View style={styles.buttons}>

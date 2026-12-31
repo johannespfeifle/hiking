@@ -1,9 +1,8 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { Ground, Pt, WayType } from '../lib/types';
-import { wayLengths } from '../lib/ways';
+import { wayLengths, type WayLengths } from '../lib/ways';
 import { Text } from './Text';
-import { colors, groundColors, Icon, styles } from './ui';
+import { colors, groundColors, Section, styles } from './ui';
 
 const GROUNDS: Record<Ground, string> = { path: 'Path', gravel: 'Gravel', paved: 'Asphalt' };
 const TYPES: Record<WayType, [name: string, color: string]> = {
@@ -28,71 +27,47 @@ function Bar({ parts }: { parts: Part[] }) {
   );
 }
 
-/** What the colors of a bar mean, in a row that wraps. */
-function Legend({ parts, total, children }: { parts: Part[]; total: number; children?: ReactNode }) {
+/** What the colors mean, in a row that wraps. */
+function Legend({ parts }: { parts: Part[] }) {
+  const total = parts.reduce((sum, p) => sum + p.metres, 0);
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 }}>
       {parts.map((p) => {
         const share = (p.metres / total) * 100;
         return (
-          <View key={p.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 12, height: 12, backgroundColor: p.color }} />
+          <View key={p.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: p.color }} />
             <Text style={[styles.small, { color: colors.text }]}>{p.name}</Text>
             <Text style={styles.small}>{share < 1 ? '< 1 %' : `${Math.round(share)} %`}</Text>
           </View>
         );
       })}
-      {children}
     </View>
   );
 }
 
-/** The ground of a route in the colors of its line on the map, and the types of ways. */
-export function WaySummary({ days, compact, routing }: { days: Pt[][]; compact?: boolean; routing?: boolean }) {
-  const [open, setOpen] = useState(!compact);
+/** Without what is not worth a line: a few metres next to a trail. Sections that are still loading are not unknown yet either. */
+const worth = (parts: Part[], { unknown }: WayLengths, routing?: boolean) =>
+  [...parts, { name: 'Unknown', color: groundColors.unknown, metres: routing || unknown < 50 ? 0 : unknown }].filter((p) => p.metres >= 1);
+
+/** The ground of a route in the colors of its profile and of its line on the map. */
+export function GroundLegend({ days, routing }: { days: Pt[][]; routing?: boolean }) {
   const lengths = wayLengths(days);
   if (!lengths) return null;
-  // Sections that are still loading are not unknown yet, and a few metres next to a trail are not worth a line.
-  const unknown = routing || lengths.unknown < 50 ? 0 : lengths.unknown;
-  const rest: Part = { name: 'Unknown', color: groundColors.unknown, metres: unknown };
-  const worth = (p: Part) => p.metres >= 1;
-  const ground = [
-    ...(Object.keys(GROUNDS) as Ground[]).map((g) => ({ name: GROUNDS[g], color: groundColors[g], metres: lengths.ground[g] })),
-    rest,
-  ].filter(worth);
-  const types = [
-    ...(Object.keys(TYPES) as WayType[])
-      .map((t) => ({ name: TYPES[t][0], color: TYPES[t][1], metres: lengths.type[t] }))
-      .sort((a, b) => b.metres - a.metres),
-    rest,
-  ].filter(worth);
-  const total = lengths.known + unknown;
+  return <Legend parts={worth((Object.keys(GROUNDS) as Ground[]).map((g) => ({ name: GROUNDS[g], color: groundColors[g], metres: lengths.ground[g] })), lengths, routing)} />;
+}
 
+export function WayTypes({ days, routing }: { days: Pt[][]; routing?: boolean }) {
+  const lengths = wayLengths(days);
+  if (!lengths) return null;
+  const types = (Object.keys(TYPES) as WayType[])
+    .map((t) => ({ name: TYPES[t][0], color: TYPES[t][1], metres: lengths.type[t] }))
+    .sort((a, b) => b.metres - a.metres);
+  const parts = worth(types, lengths, routing);
   return (
-    <View style={{ gap: 8 }}>
-      {!compact && <Text style={styles.heading}>Ground</Text>}
-      <Bar parts={ground} />
-      <Legend parts={ground} total={total}>
-        {compact && (
-          <Pressable
-            accessibilityRole="button"
-            aria-expanded={open}
-            onPress={() => setOpen(!open)}
-            hitSlop={8}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
-          >
-            <Text style={styles.small}>Types of ways</Text>
-            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
-          </Pressable>
-        )}
-      </Legend>
-      {!compact && <Text style={[styles.heading, { marginTop: 8 }]}>Types of ways</Text>}
-      {open && (
-        <>
-          <Bar parts={types} />
-          <Legend parts={types} total={total} />
-        </>
-      )}
-    </View>
+    <Section title="Types of ways">
+      <Bar parts={parts} />
+      <Legend parts={parts} />
+    </Section>
   );
 }

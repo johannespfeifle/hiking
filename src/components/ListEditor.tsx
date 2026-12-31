@@ -80,7 +80,7 @@ export function ListEditor({ list, first, last, count, all, onAll, onDone }: {
       {look && (
         <>
           <View style={styles.buttons}>
-            {EMOJI.map((e) => <Chip key={e} role="radio" title={e} on={e === list.emoji} color={list.color} onPress={() => change({ emoji: e })} />)}
+            {EMOJI.map((e) => <Chip key={e} title={e} on={e === list.emoji} color={list.color} onPress={() => change({ emoji: e })} />)}
           </View>
           <View style={styles.buttons}>
             {COLORS.map((c, i) => (

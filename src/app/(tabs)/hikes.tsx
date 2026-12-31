@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, View } from 'react-native';
-import { attempt, Button, confirmDelete, Empty, Row, Stats, styles, Tabs, Toggle, useRowMenu } from '../../components/ui';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { SmallProfile } from '../../components/Profile';
+import { Text } from '../../components/Text';
+import { Choice, colors, confirmDelete, Empty, OnOff, Row, Stats, styles, useRowMenu } from '../../components/ui';
 import { store, useStore } from '../../data';
 import { formatDistance, formatHeight, hikeText, routeText } from '../../lib/format';
 import { ALL_SPORTS, SPORTS, toSport } from '../../lib/sports';
 import type { Sport } from '../../lib/types';
-import { importGpx } from '../../services/files';
 import { levelHikes, levelRoutes } from '../../services/level';
 import { useMapState } from '../../services/mapState';
 import { isFollowed } from '../../services/navigation';
@@ -17,12 +18,6 @@ import { useLineSetting } from '../../services/useSavedLines';
 
 const TABS = { planned: 'Planned', walked: 'Recorded' };
 
-const importFile = () =>
-  attempt('Import failed', async () => {
-    const id = await importGpx();
-    if (id) router.push(`/route/${id}`);
-  });
-
 export default function Hikes() {
   const [tab, setTab] = useState<keyof typeof TABS>('planned');
   const lines = tab === 'planned' ? 'plannedOnMap' : 'walkedOnMap';
@@ -30,11 +25,12 @@ export default function Hikes() {
   const [tabsHeight, setTabsHeight] = useState(0);
   return (
     <View style={styles.screen}>
-      <View style={{ paddingHorizontal: 16, paddingBottom: 8, gap: 12 }} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
-        <Tabs titles={TABS} open={tab} onOpen={setTab}>
-          {tab === 'planned' && <Button title="Import GPX" onPress={importFile} />}
-        </Tabs>
-        <Toggle label="Show all on the map" value={onMap} onChange={(on) => store.setSetting(lines, on ? 'on' : 'off')} />
+      <View style={local.top} onLayout={(e) => setTabsHeight(e.nativeEvent.layout.height)}>
+        <Choice tabs titles={TABS} value={tab} onChange={setTab} />
+        <View style={local.onMap}>
+          <Text aria-hidden style={[styles.small, { color: colors.text }]}>On the map</Text>
+          <OnOff label="On the map" value={onMap} onChange={(on) => store.setSetting(lines, on ? 'on' : 'off')} />
+        </View>
       </View>
       {tab === 'planned' ? <Planned rest={tabsHeight} /> : <Walked rest={tabsHeight} />}
     </View>
@@ -59,6 +55,7 @@ function Planned({ rest }: { rest: number }) {
         <Row
           title={r.name}
           detail={routeText(r)}
+          picture={<SmallProfile type="route" id={r.id} updatedAt={r.updatedAt} />}
           last={index === routes.length - 1}
           on={shown?.type === 'route' && shown.id === r.id}
           menu={menuOf(r.id, [
@@ -96,7 +93,7 @@ function Walked({ rest }: { rest: number }) {
       ListHeaderComponent={
         hikes.length > 0 ? (
           <View style={{ paddingHorizontal: 16, paddingVertical: 8, gap: 10 }}>
-            {has.length > 1 && <Tabs titles={titles} open={only} onOpen={setChosen} />}
+            {has.length > 1 && <Choice titles={titles} value={only} onChange={setChosen} />}
             <Stats
               items={[
                 [count, String(hikes.length)],
@@ -112,6 +109,7 @@ function Walked({ rest }: { rest: number }) {
         <Row
           title={h.name}
           detail={hikeText(h)}
+          picture={<SmallProfile type="hike" id={h.id} updatedAt={h.updatedAt ?? 0} />}
           last={index === hikes.length - 1}
           on={shown?.type === 'hike' && shown.id === h.id}
           menu={menuOf(h.id, [
@@ -124,3 +122,11 @@ function Walked({ rest }: { rest: number }) {
     />
   );
 }
+
+const local = StyleSheet.create({
+  top: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 16, paddingBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
+  },
+  onMap: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+});

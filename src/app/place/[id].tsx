@@ -134,7 +134,7 @@ export default function PlaceScreen() {
       <Section title="List">
         <View style={styles.buttons}>
           {lists.map((l) => (
-            <Chip key={l.id} role="radio" title={`${l.emoji} ${l.name}`} on={l.id === listId} color={l.color} onPress={() => setListId(l.id)} />
+            <Chip key={l.id} title={`${l.emoji} ${l.name}`} on={l.id === listId} color={l.color} onPress={() => setListId(l.id)} />
           ))}
         </View>
       </Section>

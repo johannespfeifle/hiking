@@ -1,4 +1,5 @@
 import { walkingTimeMs } from './geo';
+import { dayOf } from './routeNames';
 import { SPORTS, toSport } from './sports';
 import type { Hike, Route } from './types';
 
@@ -50,7 +51,7 @@ export function formatPace(m: number, ms: number): string {
 export function paceText(speed: number): string {
   const s = Math.round(1000 / speed);
   if (s >= 3600) return '–';
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min/km`;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} /km`;
 }
 
 /** From the start to the end of a finished hike, with all breaks. */
@@ -85,15 +86,18 @@ export function fileName(name: string): string {
   return safe || 'hike';
 }
 
-/** The most important numbers of a route in one line. */
+/** The most important numbers of a route in one line, next to its profile. */
 export function routeText(r: Pick<Route, 'days' | 'distance' | 'ascent' | 'descent'>): string {
-  const length = `${formatDistance(r.distance)}, ${formatHeight(r.ascent)} up`;
-  if (r.days.length > 1) return `${r.days.length} days, ${length}`;
-  return `${length}, about ${formatDuration(walkingTimeMs(r.distance, r.ascent, r.descent))}`;
+  const time = r.days.length > 1 ? `${r.days.length} days` : formatDuration(walkingTimeMs(r.distance, r.ascent, r.descent));
+  return `${formatDistance(r.distance)}, ${formatHeight(r.ascent)} up, ${time}`;
 }
 
-/** For a run or a ride it says so first. */
-export function hikeText(h: Pick<Hike, 'sport' | 'startedAt' | 'endedAt' | 'distance' | 'ascent'>): string {
+/** The same for what was recorded. For a run or a ride it says so first, and the day unless that is in the name. */
+export function hikeText(h: Pick<Hike, 'name' | 'sport' | 'startedAt' | 'endedAt' | 'distance' | 'ascent'>): string {
   const sport = toSport(h.sport);
-  return `${sport === 'hike' ? '' : `${SPORTS[sport].name}, `}${formatDate(h.startedAt)}, ${formatDistance(h.distance)}, ${formatHeight(h.ascent)} up, ${formatDuration(totalMs(h))}`;
+  return [
+    ...(sport === 'hike' ? [] : [SPORTS[sport].name]),
+    ...(h.name.startsWith(dayOf(h.startedAt)) ? [] : [formatDate(h.startedAt)]),
+    formatDistance(h.distance), `${formatHeight(h.ascent)} up`, formatDuration(totalMs(h)),
+  ].join(', ');
 }
