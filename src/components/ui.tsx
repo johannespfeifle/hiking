@@ -220,7 +220,7 @@ export function Row({ title, detail, picture, photo, last, on, chosen, menu, onP
       {ticks && <Icon name={chosen ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={chosen ? colors.text : colors.muted} />}
       {photo}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.text} numberOfLines={1}>{title}</Text>
+        <Text style={styles.item} numberOfLines={1}>{title}</Text>
         {picture ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Text style={[styles.rowDetail, { flex: 1 }]} numberOfLines={2}>{detail}</Text>
@@ -306,7 +306,7 @@ export function Toggle({ label, detail, value, onChange }: {
   return (
     <View style={styles.line}>
       <View aria-hidden style={{ flex: 1 }}>
-        <Text style={styles.text}>{label}</Text>
+        <Text style={styles.item}>{label}</Text>
         {!!detail && <Text style={styles.small}>{detail}</Text>}
       </View>
       <OnOff label={label} detail={detail} value={value} onChange={onChange} />
@@ -433,6 +433,8 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.background, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   rowDetail: small,
+  /** The name of a line in a list. Helvetica looks larger than the Georgia of the titles, so in the same size it would stand out more than they do. */
+  item: { ...small, color: colors.text },
   text,
   small,
   big,

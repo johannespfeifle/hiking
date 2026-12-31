@@ -46,7 +46,7 @@ function ToDo({ title, note, done, disabled, onPress }: { title: string; note: s
       style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}
     >
       <Icon name={done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={done ? colors.route : colors.muted} />
-      <Text style={[styles.text, { flex: 1 }]} numberOfLines={1}>{title}</Text>
+      <Text style={[styles.item, { flex: 1 }]} numberOfLines={1}>{title}</Text>
       <Text style={styles.small}>{note}</Text>
     </Pressable>
   );

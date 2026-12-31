@@ -54,7 +54,7 @@ export default function Settings() {
         <Section title={`Maps saved on this ${device}`}>
           {maps.map((m) => (
             <View key={m.routeId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={[styles.text, { flex: 1 }]} numberOfLines={1}>{m.name}</Text>
+              <Text style={[styles.item, { flex: 1 }]} numberOfLines={1}>{m.name}</Text>
               <Text style={styles.small}>{m.percent < 100 ? `${m.percent} %` : `${(m.bytes / 1e6).toFixed(0)} MB`}</Text>
               <Button title="Remove" onPress={() => attempt('Could not remove the map', () => removeMap(m.routeId))} />
             </View>
