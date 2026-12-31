@@ -456,16 +456,34 @@ if [ "$test" = pins ] || [ "$test" = first ]; then
       counted "Round $round"
       echo 'What arrived in the app:'; cat "$(data)/Documents/taps.txt"
     done
-    # The tool stays, and only the app starts anew.
-    start
-    for round in $(seq 12); do
-      step launchApp
-      step "extendedWaitUntil: { visible: 'My position', timeout: 20000 }"
-      step 'waitForAnimationToEnd: { timeout: 4000 }'
-      two
-    done
-    tapOnce many
-    counted '12 starts by the tool'
+    # The tool stays, and only the app starts anew: 8 times with the tap soon after it, and 8 times with 45 seconds in between.
+    rounds() {
+      start
+      for round in 1 2 3 4 5 6 7 8; do
+        [ "$round" = 1 ] || step "extendedWaitUntil: { notVisible: 'My position', timeout: 40000, optional: true }"
+        step "extendedWaitUntil: { visible: 'My position', timeout: 30000 }"
+        step "extendedWaitUntil: { visible: 'Never there', timeout: ${1}000, optional: true }"
+        [ "$round" != 1 ] || step "takeScreenshot: 'look-first-$1'"
+        two
+      done
+      # Not with `launchApp` of the tool. After that, no tap chose a place, with any version.
+      { for round in 1 2 3 4 5 6 7 8; do
+          until [ "$(grep -cE 'Pin 1.*(COMPLETED|WARNED)' "$out/steps.txt")" -ge "$round" ]; do sleep 1; done
+          echo "$(date +%T) Round $round arrived in the app: $(tr '\n' ' ' < "$(data)/Documents/taps.txt")"
+          [ "$round" = 8 ] || again sleep 6 # Long enough that the tool sees it is gone.
+        done; } &
+      local starts=$!
+      : > "$out/steps.txt"
+      tapOnce "$1"
+      kill "$starts" 2>/dev/null
+      counted "8 starts, $1 seconds"
+    }
+    again true
+    rounds 3
+    again true
+    rounds 45
+    find ~/.maestro/tests -name 'look-*.png' -exec cp {} "$out/" \;
+    show look-first-3; show look-first-45
     errors 40m
     alive
     exit $?
