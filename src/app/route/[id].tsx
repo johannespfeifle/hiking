@@ -174,24 +174,28 @@ export default function RouteScreen() {
   const header = <Stack.Screen options={{ title: day === null ? title : `${title}\n${formatDate(day)}`, headerLeft: editing ? () => <BackButton onPress={cancel} /> : undefined }} />;
   if (editing) {
     return (
-      <Page automaticallyAdjustKeyboardInsets>
+      <Page
+        automaticallyAdjustKeyboardInsets
+        footer={
+          <>
+            <Button title="Save" kind="primary" onPress={saveText} />
+            {route.waypoints && <Button title="Edit points" onPress={() => editRoute(route)} />}
+            <Button
+              title="Delete route"
+              onPress={() =>
+                confirmDelete(isFollowed(id) ? 'the route you are following' : 'this route', () => {
+                  release();
+                  router.back();
+                  deleteRoute(id);
+                })
+              }
+            />
+          </>
+        }
+      >
         {header}
         <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
         <Field label="Note" value={note} onChangeText={setNote} multiline />
-        <View style={styles.buttons}>
-          <Button title="Save" kind="primary" onPress={saveText} />
-          {route.waypoints && <Button title="Edit points" onPress={() => editRoute(route)} />}
-          <Button
-            title="Delete route"
-            onPress={() =>
-              confirmDelete(isFollowed(id) ? 'the route you are following' : 'this route', () => {
-                release();
-                router.back();
-                deleteRoute(id);
-              })
-            }
-          />
-        </View>
       </Page>
     );
   }

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|pins
+# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|pins|seal
 # look: opens all screens and takes pictures, one of each.
 # walk: records a walk, a rest and another walk while a different app is in front, and shows what was stored.
 # pins: taps saved places on the map, first with 3 of them, then with 200.
+# seal: gives the app the unencrypted data of an older version, and looks whether all of it is there and nothing can be read any more.
+# The app has to be built with EXPO_PUBLIC_TEST_KEY, the key of its database, and this script needs the same one.
 set -uo pipefail
 app=$1
 test=${2:-walk}
@@ -111,7 +113,9 @@ tapAll() {
   find ~/.maestro/tests -name 'look-*.png' -exec cp {} "$out/" \; # Where newer versions put them.
   for file in "$out"/look-*.png; do [ -f "$file" ] && show "$(basename "$file" .png)"; done
 }
-db() { sqlite3 "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/SQLite/hiking.db" "$1"; }
+data() { xcrun simctl get_app_container "$phone" "$id" data; }
+# The first line only says that there is a key.
+db() { sqlcipher "$(data)/Documents/SQLite/hiking.db" "PRAGMA key = \"x'$EXPO_PUBLIC_TEST_KEY'\"; $1" | sed '1{/^ok$/d;}'; }
 batteryLog() {
   echo 'Battery log:'; db 'SELECT data FROM powerLog ORDER BY id' | head -80
   [ "$(db 'SELECT count(*) FROM powerLog')" -gt 1 ] || { echo '##[error]The battery log is empty.'; failed=1; }
@@ -134,6 +138,64 @@ walk() { xcrun simctl location "$phone" start --speed=2.5 --interval=1 "$@"; }
 fresh
 show 1-map
 start
+if [ "$test" = seal ]; then
+  folder=$(data)/Documents
+  first() { [ -f "$1" ] && head -c 15 "$1" | LC_ALL=C tr -c 'a-zA-Z0-9 ' . || echo none; }
+  state() { echo "$1:"; ls -l "$folder/SQLite" "$folder/photos" 2>/dev/null; echo "The database begins with: $(first "$folder/SQLite/hiking.db")"; }
+  # readable words...: fails for each that can be read in a file of the app.
+  readable() {
+    for word in "$@"; do
+      found=$(grep -rlaF "$word" "$(data)" 2>/dev/null)
+      [ -z "$found" ] || { echo "##[error]$word can be read in $found"; failed=1; }
+    done
+  }
+  is() { [ "$2" = "$3" ] && echo "$1: $2" || { echo "##[error]$1: $2 instead of $3"; failed=1; }; }
+  state 'A new app'
+  is 'Lists in a new app' "$(db 'SELECT count(*) FROM lists')" 3
+  xcrun simctl terminate "$phone" "$id"; sleep 2
+  # The same as an older version left it: no encryption, and the newest changes beside the file.
+  db "ATTACH DATABASE '$out/old.db' AS old KEY ''; SELECT sqlcipher_export('old'); PRAGMA old.user_version = $(db 'PRAGMA user_version');"
+  rm "$folder"/SQLite/hiking.db*
+  mkdir -p "$folder/photos"
+  photo=$(find assets/maps -name '*.jpg' | head -1)
+  cp "$photo" "$folder/photos/photo1.jpg"
+  echo 'left over' > "$(data)/Library/Caches/hiking-backup-old.txt"
+  sqlite3 "$out/old.db" "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+    INSERT INTO places (id, listId, name, note, lat, lng, createdAt) VALUES ('p1', 'been-there', 'Testhut Alpha', 'Word of the note', 46.65, 8.05, 1);
+    INSERT INTO photos (id, placeId, file) VALUES ('photo1', 'p1', 'photo1.jpg');
+    INSERT INTO hikes (id, name, note, status, startedAt, endedAt, activeMs, segment, segmentStartedAt, distance, ascent, descent, movingMs) VALUES ('h1', 'Testhike Beta', '', 'finished', 1, 2, 3, 0, 1, 1.5, 0.1, 0, 0);
+    WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 49999) INSERT INTO trackPoints (hikeId, segment, lat, lng, ele, t) SELECT 'h1', 0, 46.6 + i / 7e5, 8 + i / 3e5, 1000 + i % 300, i FROM n;" ".shell cp '$out/old.db' '$folder/SQLite/hiking.db'; cp '$out/old.db-wal' '$folder/SQLite/hiking.db-wal'"
+  state 'Before'
+  is 'It begins with' "$(first "$folder/SQLite/hiking.db")" 'SQLite format 3'
+  xcrun simctl launch "$phone" "$id"
+  sleep 15
+  state 'After'
+  [ "$(first "$folder/SQLite/hiking.db")" != 'SQLite format 3' ] || { echo '##[error]The database is not encrypted.'; failed=1; }
+  is 'Places' "$(db 'SELECT name, note FROM places')" 'Testhut Alpha|Word of the note'
+  is 'Points of the hike' "$(db 'SELECT count(*), max(t) FROM trackPoints')" '50000|49999'
+  is 'Photos' "$(ls "$folder/photos" | xargs)" 'photo1.jpg.sealed'
+  is 'Databases' "$(cd "$folder/SQLite" && ls *.db | xargs)" 'hiking.db'
+  is 'Left over' "$(ls "$(data)/Library/Caches" | grep -c txt)" 0
+  readable 'Testhut Alpha' 'Word of the note' 'Testhike Beta'
+  tap Places 'Been there.*'
+  tap 'Been there, [0-9]+' 'Edit list Been there'
+  picture look-seal-1-list
+  tap 'Testhut Alpha.*' Directions
+  picture look-seal-2-photo 3000
+  tap Settings 'Hiking map'
+  step "scrollUntilVisible: { element: 'It is encrypted.*', timeout: 20000, optional: true }"
+  step "assertVisible: { text: 'It is encrypted on this phone.*' }"
+  picture look-seal-3-settings
+  tapAll
+  # Once more, now that it is encrypted.
+  xcrun simctl terminate "$phone" "$id"; sleep 2
+  xcrun simctl launch "$phone" "$id"; sleep 12
+  is 'Points after another start' "$(db 'SELECT count(*) FROM trackPoints')" 50000
+  readable 'Testhut Alpha' 'Word of the note' 'Testhike Beta'
+  echo 'What the app said:'; since 10m; grep -iE 'encrypt|could not|error' "$out/log.txt" | cut -c1-260 | tail -20
+  alive
+  exit $?
+fi
 if [ "$test" = look ]; then
   scroll() { step "scrollUntilVisible: { element: '$1', timeout: 15000, optional: true }"; }
   tap Settings 'Satellite.*'

@@ -68,26 +68,30 @@ export default function HikeScreen() {
   const header = <Stack.Screen options={{ title: `${title}\n${sport === 'hike' || title === kind ? '' : `${kind}, `}${formatDate(hike.startedAt)}`, headerLeft: editing ? () => <BackButton onPress={cancel} /> : undefined }} />;
   if (editing) {
     return (
-      <Page automaticallyAdjustKeyboardInsets>
+      <Page
+        automaticallyAdjustKeyboardInsets
+        footer={
+          <>
+            <Button title="Save" kind="primary" onPress={save} />
+            <Button
+              title={`Delete ${kind.toLowerCase()}`}
+              onPress={() =>
+                confirmDelete(`this ${kind.toLowerCase()}`, () => {
+                  release();
+                  router.back();
+                  deleteHike(id);
+                })
+              }
+            />
+          </>
+        }
+      >
         {header}
         <Field label="Name" value={name} onChangeText={setName} returnKeyType="done" />
         <Section title="Sport">
           <Choice titles={SPORT_NAMES} value={sport} onChange={setSport} />
         </Section>
         <Field label="Note" value={note} onChangeText={setNote} multiline />
-        <View style={styles.buttons}>
-          <Button title="Save" kind="primary" onPress={save} />
-          <Button
-            title={`Delete ${kind.toLowerCase()}`}
-            onPress={() =>
-              confirmDelete(`this ${kind.toLowerCase()}`, () => {
-                release();
-                router.back();
-                deleteHike(id);
-              })
-            }
-          />
-        </View>
       </Page>
     );
   }

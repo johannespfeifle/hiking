@@ -128,7 +128,30 @@ export default function PlaceScreen() {
   }
 
   return (
-    <Page automaticallyAdjustKeyboardInsets>
+    <Page
+      automaticallyAdjustKeyboardInsets
+      footer={
+        <>
+          <Button title="Save" kind="primary" onPress={save} />
+          {!isNew && (
+            <>
+              {!changed && !getMap().plan && <Button title="Move on the map" onPress={move} />}
+              <Button
+                title="Delete"
+                onPress={() =>
+                  confirmDelete('this place', () => {
+                    setMap({ selectedPlace: null });
+                    release();
+                    router.back();
+                    deletePlace(params.id);
+                  })
+                }
+              />
+            </>
+          )}
+        </>
+      }
+    >
       {header}
       <Field label="Name" value={name} onChangeText={setName} autoFocus={isNew && !name} returnKeyType="done" />
       <Section title="List">
@@ -140,25 +163,6 @@ export default function PlaceScreen() {
       </Section>
       <Field label="Note" value={note} onChangeText={setNote} multiline />
       {rough}
-      <View style={styles.buttons}>
-        <Button title="Save" kind="primary" onPress={save} />
-        {!isNew && (
-          <>
-            {!changed && !getMap().plan && <Button title="Move on the map" onPress={move} />}
-            <Button
-              title="Delete"
-              onPress={() =>
-                confirmDelete('this place', () => {
-                  setMap({ selectedPlace: null });
-                  release();
-                  router.back();
-                  deletePlace(params.id);
-                })
-              }
-            />
-          </>
-        )}
-      </View>
       {spot}
     </Page>
   );

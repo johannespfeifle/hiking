@@ -1,15 +1,35 @@
 import { useEffect, useState } from 'react';
+import { canSeal, replaceBySealed, seal, unseal, type Sealed } from '../data/browserSeal';
 import { getItem, removeItem, setItem } from '../data/browserStorage';
 import type { PickedFile } from './disk';
 
-const key = (name: string) => `photo/${name}`;
+const plainKey = (name: string) => `photo/${name}`;
+const key = (name: string) => `photo/${name}/sealed`;
+
+async function load(name: string): Promise<Blob | null> {
+  const sealed = await getItem<Sealed>(key(name));
+  if (sealed) return new Blob([await unseal(sealed)], { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg' });
+  return (await getItem<Blob>(plainKey(name))) ?? null;
+}
+
+const save = async (name: string, photo: Blob) =>
+  canSeal ? setItem(key(name), await seal(new Uint8Array(await photo.arrayBuffer()))) : setItem(plainKey(name), photo);
+
+/** At the start: encrypts the photos from before 2027. */
+export async function sealPhotos(names: string[]) {
+  if (!canSeal) return;
+  for (const name of names) {
+    const photo = await getItem<Blob>(plainKey(name));
+    if (photo) await replaceBySealed(plainKey(name), key(name), new Uint8Array(await photo.arrayBuffer()));
+  }
+}
 
 export function usePhotoUri(file: string): string | undefined {
   const [uri, setUri] = useState<string>();
   useEffect(() => {
     let url: string | undefined;
     let gone = false;
-    void getItem<Blob>(key(file)).then((photo) => {
+    void load(file).then((photo) => {
       if (!photo || gone) return;
       url = URL.createObjectURL(photo);
       setUri(url);
@@ -25,12 +45,12 @@ export function usePhotoUri(file: string): string | undefined {
 export async function keepPhoto(uri: string, id: string): Promise<string> {
   const photo = await (await fetch(uri)).blob();
   const name = `${id}.${photo.type === 'image/png' ? 'png' : 'jpg'}`;
-  await setItem(key(name), photo);
+  await save(name, photo);
   return name;
 }
 
 export async function readPhoto(name: string): Promise<string | null> {
-  const photo = await getItem<Blob>(key(name));
+  const photo = await load(name);
   if (!photo) return null;
   const url = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -43,11 +63,11 @@ export async function readPhoto(name: string): Promise<string | null> {
 
 export async function writePhoto(name: string, base64: string) {
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  await setItem(key(name), new Blob([bytes], { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg' }));
+  await save(name, new Blob([bytes], { type: name.endsWith('.png') ? 'image/png' : 'image/jpeg' }));
 }
 
 export function removePhoto(name: string) {
-  removeItem(key(name)).catch((e) => console.warn('Could not delete a photo:', e));
+  Promise.all([removeItem(key(name)), removeItem(plainKey(name))]).catch((e) => console.warn('Could not delete a photo:', e));
 }
 
 export async function shareFile(name: string, type: { mime: string }, parts: AsyncIterable<string>) {

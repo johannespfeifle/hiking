@@ -36,7 +36,11 @@ async function attempt<T>(connection: Promise<IDBDatabase>, mode: IDBTransaction
 }
 
 export const getItem = <T>(key: string) => run<T | undefined>('readonly', (items) => items.get(key));
-/** A function as the value gives the newest state, also if this has to be tried again. */
-export const setItem = (key: string, value: unknown) =>
-  run<void>('readwrite', (items) => items.put(typeof value === 'function' ? value() : value, key));
+export const setItem = (key: string, value: unknown) => run<void>('readwrite', (items) => items.put(value, key));
+/** Both or nothing. */
+export const replaceItem = (old: string, key: string, value: unknown) =>
+  run<void>('readwrite', (items) => {
+    items.delete(old);
+    return items.put(value, key);
+  });
 export const removeItem = (key: string) => run<void>('readwrite', (items) => items.delete(key));

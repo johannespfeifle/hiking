@@ -9,14 +9,16 @@ on:
         options: [macos-26, macos-26-intel]
         default: macos-26
       test:
-        description: "look: pictures of all screens. walk: records a hike in the background for 20 minutes. pins: taps saved places."
+        description: "look: pictures of all screens. walk: records a hike in the background for 20 minutes. pins: taps saved places. seal: encrypts the data of an older version."
         type: choice
-        options: [look, walk, both, pins]
+        options: [look, walk, both, pins, seal]
         default: both
 permissions:
   contents: read
 env:
   APP: app/HikingApp.app
+  # Only this app gets a known key, so that the test can look into its database. On a phone, each app makes its own.
+  EXPO_PUBLIC_TEST_KEY: 7e577e577e577e577e577e577e577e577e577e577e577e577e577e577e577e57
 jobs:
   build:
     # Macs cost money in private repositories.
@@ -77,6 +79,7 @@ jobs:
           curl -fsSL -o maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
           unzip -q maestro.zip -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+          brew install --quiet sqlcipher
       - name: Try it
         env: { MAESTRO_CLI_NO_ANALYTICS: '1' }
         run: bash scripts/try-ios.sh "$APP" ${{ matrix.test }}

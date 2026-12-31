@@ -30,8 +30,19 @@ You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) 26.4 o
 With a free Apple ID the app stops opening after 7 days. Run step 5 again **without deleting the app**, and your data stays.
 Deleting the app deletes the data, so export a backup in Settings now and then.
 
-After an update, run `npm install` and `npx expo prebuild --platform ios --no-clean` before step 5. Otherwise, new permissions are missing. Without
+After an update, export a backup, then run `npm install` and `npx expo prebuild --platform ios --no-clean` before step 5. Otherwise, new permissions and the encryption are missing. Without
 `--no-clean`, Expo makes the `ios` folder anew, and you have to choose your team again.
+
+## Your data is encrypted
+
+- **On the phone**, the database is encrypted with [SQLCipher](https://www.zetetic.net/sqlcipher/) (AES, 256 bits), and each photo of a place on its own. The app makes the key at its first start and
+  keeps it in the keychain of the phone. There is no password. Data of an older version is encrypted at the first start: into a copy, which has to be the same in every table before it takes the place of
+  the old file.
+- **Before you change your phone**, export a backup or sync with the new one. The key moves along when you copy one iPhone directly to the next, but not with a backup in iCloud.
+- **In the browser**, the data is encrypted too (AES-GCM), with a key that no website can read. This helps against someone who copies files off the computer, not against someone who
+  opens the page in your browser. Safari protects this key with the keychain, other browsers keep it in their own folder. It needs https or localhost.
+- **Not encrypted:** exported backups and GPX files, so that every app and device can read them, and what comes from the internet: map images, saved maps with the name of their route, and trails.
+- Settings, Your data says whether it worked, and why not if it did not.
 
 ## Web version
 
@@ -358,7 +369,7 @@ npm run lint
 
 - `src/app`: screens. `src/components`: shared parts of the interface.
 - `src/lib`: pure logic without phone APIs, covered by `tests`.
-- `src/data`: the SQLite database. To change its layout, append to `MIGRATIONS` in `store.ts`.
+- `src/data`: the SQLite database. To change its layout, append to `MIGRATIONS` in `store.ts`. `seal.ts` encrypts it on the phone, `browserSeal.ts` in the browser.
   Screens read it with `useStore`, which reads again after every change except new GPS points. Those only reach `useTrack`.
 - `src/services`: GPS recording, navigation, files, routing, heights, saved maps, stops and departures.
 - Files ending in `.web.ts` replace their neighbour in the browser. Give both the same ending (`.ts` or `.tsx`).

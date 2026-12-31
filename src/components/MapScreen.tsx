@@ -660,7 +660,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         onPress={saveCandidate}
         onClose={() => setMap({ candidate: null })}
       >
-        <Button title="Save place" kind="primary" onPress={saveCandidate} />
+        {/* Without a view around it, the filled button takes all the room on the phone, also that of the name. */}
+        <View>
+          <Button title="Save place" kind="primary" onPress={saveCandidate} />
+        </View>
       </SmallWindow>
     );
   } else if (place && !plan) {
