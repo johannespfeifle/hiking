@@ -194,8 +194,8 @@ export const onHold = (act: () => void) => ({
  * a row with a `menu` sees its buttons at the end of it, and a tap puts them away again. Nothing moves for them, because the finger is still there.
  * With a mouse, there are also three dots for that.
  */
-export function Row({ title, detail, picture, last, on, chosen, menu, onPress }: {
-  title: string; detail?: string; picture?: ReactNode; last?: boolean; on?: boolean; chosen?: boolean; menu?: RowMenu; onPress: () => void;
+export function Row({ title, detail, picture, photo, last, on, chosen, menu, onPress }: {
+  title: string; detail?: string; /** At the end of the detail. */ picture?: ReactNode; /** In front of both. */ photo?: ReactNode; last?: boolean; on?: boolean; chosen?: boolean; menu?: RowMenu; onPress: () => void;
 }) {
   const ticks = chosen !== undefined;
   /** The mouse is here, or the keyboard. A finger is never. */
@@ -215,9 +215,10 @@ export function Row({ title, detail, picture, last, on, chosen, menu, onPress }:
         accessibilityActions: menu.actions.map((a) => ({ name: a.title, label: a.title })),
         onAccessibilityAction: (e: AccessibilityActionEvent) => menu.actions.find((a) => a.title === e.nativeEvent.actionName)?.onPress(),
       })}
-      style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, on && local.on, WEB && !!menu && local.held, pressed && { opacity: 0.6 }]}
+      style={({ pressed }) => [styles.row, last && { borderBottomWidth: 0 }, !!photo && local.withPhoto, on && local.on, WEB && !!menu && local.held, pressed && { opacity: 0.6 }]}
     >
       {ticks && <Icon name={chosen ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={chosen ? colors.text : colors.muted} />}
+      {photo}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.text} numberOfLines={1}>{title}</Text>
         {picture ? (
@@ -225,7 +226,7 @@ export function Row({ title, detail, picture, last, on, chosen, menu, onPress }:
             <Text style={[styles.rowDetail, { flex: 1 }]} numberOfLines={2}>{detail}</Text>
             {picture}
           </View>
-        ) : !!detail && <Text style={styles.rowDetail} numberOfLines={2}>{detail}</Text>}
+        ) : !!detail && <Text style={styles.rowDetail} numberOfLines={photo ? 1 : 2}>{detail}</Text>}
       </View>
       {on === undefined && !ticks && <Icon name="chevron-forward" size={18} color={colors.muted} />}
     </Pressable>
@@ -370,6 +371,7 @@ const TRACK = MOUSE ? 22 : 28;
 
 const local = StyleSheet.create({
   on: { backgroundColor: colors.fill },
+  withPhoto: { minHeight: 0, paddingVertical: 5, borderBottomWidth: 0 },
   /** Otherwise, holding a row would mark its text. */
   held: { userSelect: 'none', WebkitTouchCallout: 'none' } as object,
   /** Covers the end of the text. */

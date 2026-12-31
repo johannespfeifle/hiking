@@ -71,11 +71,12 @@ test('only sends roughly where the map is', () => {
 
 test('finds what the person saved', () => {
   const saved = {
-    lists: [{ id: 'l', name: 'Want to go', emoji: '🚩' }], places: [{ id: 'p', listId: 'l', name: 'Faulhorn', lat: 1, lng: 2 }],
+    lists: [{ id: 'l', name: 'Want to go', emoji: '🚩' }], places: [{ id: 'p', listId: 'l', name: 'Faulhorn', note: 'Hut on top', lat: 1, lng: 2 }],
     routes: [{ id: 'r', name: 'First to Faulhorn', distance: 6000 }],
     hikes: [{ id: 'h', name: '20261224_Faulhorn', status: 'finished' }, { id: 'now', name: 'Faulhorn', status: 'recording' }],
   } as unknown as Parameters<typeof findOwn>[1];
   expect(findOwn('faulh', saved).map((h) => `${h.own?.id} ${h.detail}`)).toEqual(['p 🚩 Want to go', 'r Planned route, 6.0 km', 'h Recorded hike']);
+  expect(findOwn('hut on', saved).map((h) => h.detail)).toEqual(['🚩 Want to go, Hut on top']);
 });
 
 test('reads coordinates', () => {

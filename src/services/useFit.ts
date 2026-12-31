@@ -26,7 +26,10 @@ export function useFit(rest = 0) {
       };
     }, [fit]),
   );
+  /** Only for the page itself, the web version measures with it. */
+  const ref = useRef<any>(null);
   return {
+    ref,
     ...useSheetScroll(),
     onContentSizeChange: (_width: number, height: number) => {
       content.current = height;

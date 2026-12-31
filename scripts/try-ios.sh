@@ -218,6 +218,8 @@ if [ "$test" = look ]; then
   tap Close
   tap Places 'Been there.*'
   picture look-14-places
+  tap 'Been there, [0-9]+' 'Edit list Been there' # The last of the three comes to the top.
+  picture look-14-places-open 2000
   swipe UP
   picture look-14-places-tall
   tap 'New list' Icon
@@ -271,14 +273,16 @@ if [ "$test" = look ]; then
   picture look-20-place 5000
   tap Close
   tap Places 'Been there.*'
+  tap 'Favourites, [0-9]+' 'Edit list Favourites'
+  picture look-21-photos 5000
   tap 'Faulhorn.*' Directions # Opens the page and moves the map.
   picture look-21-place 5000
   tap Edit Note
   picture look-21-place-edit
   tap Back Directions
   tap Back 'Been there.*'
-  tap 'Favourites, [0-9]+' # Folds the list.
-  picture look-22-folded 2000
+  tap 'Favourites, [0-9]+' # Closes the list.
+  picture look-22-closed 2000
   tap Close
   picture look-23-closed 3000
   tap Settings 'Black map'

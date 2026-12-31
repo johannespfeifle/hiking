@@ -1,6 +1,7 @@
 import type { BackgroundLayerSpecification, RasterLayerSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
 import { namesFromHere, NO_FADING } from './hikingMap';
-import { isItaly, SHARP_ZOOM, type PhotoArea } from './photos';
+import { areaAt, isItaly, SHARP_ZOOM, type PhotoArea } from './photos';
+import { worldX, worldY } from './tiles';
 
 /** West, south, east, north. */
 type Bounds = [number, number, number, number];
@@ -52,6 +53,30 @@ const PHOTOS: Record<PhotoArea, Photos> = {
   italy2022: agea(2022), italy2023: agea(2023), italy2024: agea(2024),
   others: VERSATILES,
 };
+
+/** Half of the way around the world in the projection of these maps, in metres. */
+const HALF = 20037508.342789244;
+/** So close that a lake or a hut with its surroundings fills the small picture of a place. */
+const PLACE_ZOOM = 15;
+
+/**
+ * One image with this place, and how to lay it into a square of `side` points so that the place is in its middle, or near it at the edge of the image.
+ * All show the same width of about 400 m, only where there are none but the photos from space it is 3 km.
+ */
+export function photoOf({ lat, lng }: { lat: number; lng: number }, side: number) {
+  const area = areaAt([lng, lat]);
+  const zoom = area ? PLACE_ZOOM : WORLD_ZOOM;
+  const [across, down] = [worldX(lng) * 2 ** zoom, worldY(lat) * 2 ** zoom];
+  const [x, y] = [Math.floor(across), Math.floor(down)];
+  const metres = (2 * HALF) / 2 ** zoom;
+  const [west, north] = [x * metres - HALF, HALF - y * metres];
+  const box = [west, north - metres, west + metres, north].join(',');
+  const parts: Record<string, string> = { '{z}': `${zoom}`, '{x}': `${x}`, '{y}': `${y}`, '{bbox-epsg-3857}': box };
+  const uri = Object.entries(parts).reduce((url, [part, value]) => url.replace(part, value), PHOTOS[area ?? 'others'].tiles[0]);
+  const size = side * 2;
+  const move = (inside: number) => -Math.min(size - side, Math.max(0, inside * size - side / 2));
+  return { uri, size, left: move(across - x), top: move(down - y) };
+}
 
 /** `light`: 1 is full, less is darker. */
 export const background = (light: number): BackgroundLayerSpecification => ({

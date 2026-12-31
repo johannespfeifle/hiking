@@ -63,8 +63,10 @@ switch for every layer.
 
 A place or a hike in a list opens its page, and the map moves to it. The page is for reading. "Edit" changes the name, the note, the list of a
 place or the points of a route, and deletes it. A place on the map shows its name and one line on the menu, which opens the page. An open
-window stays as it is meanwhile. A second tap on the symbol hides the name. A tap on the title of a list folds it, which the app remembers.
-"Edit" beside it changes the list right there: its name, icon, color and place in the order. Tick some of its places to move them to another list or delete them. There is nothing to save.
+window stays as it is meanwhile. A second tap on the symbol hides the name.
+
+Every list of places is one line. A tap on it opens the list and closes the one that was open, and the app remembers which. Each place shows how it looks from above, about 400 m wide, or the
+symbol of its list where no photo could be loaded. "Edit" beside the title of the open list changes it right there: its name, icon, color and place in the order. Tick some of its places to move them to another list or delete them. There is nothing to save.
 
 Hold a place, a route or a hike in a list, and "Edit" and "Delete" appear at the end of its line. Holding the title of a list edits the list. On a computer, the
 right mouse button does the same, or the three dots that appear when the mouse is over a line.
@@ -86,7 +88,7 @@ All planned hikes are on the map, in blue, a bit see-through next to the opened 
 the recorded ones on, in orange. A tap on a line opens it.
 
 The search opens a field and lists what fits while you type: first your own places, routes and hikes, which also works offline, then
-summits, huts, passes, lakes, villages and stops, the ones near the middle of the map first. Enter also asks OpenStreetMap and goes
+summits, huts, passes, lakes, villages and stops, the ones near the middle of the map first. It also finds words in the notes of your places. Enter also asks OpenStreetMap and goes
 straight there if only one place has that name. Coordinates such as `46.6749, 7.9993` work too.
 
 On the phone, the menu ends with a circle that records. It is grey, and red while a hike is recorded or paused. As long as the hike lasts, a slim banner above
@@ -325,7 +327,7 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | Service | Used for | Receives |
 | --- | --- | --- |
 | OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles, trails) | Maps, finding the way | The map area you look at |
-| swisstopo, basemap.at, Province of Bolzano, IGN, AGEA, VersaTiles | Satellite map, one or two of them at a time | The map area you look at |
+| swisstopo, basemap.at, Province of Bolzano, IGN, AGEA, VersaTiles | Satellite map, one or two of them at a time. Small photos of the places in a list that is open | The map area you look at, the area around these places |
 | Mapterhorn | Heights | The map area of a route or a finished hike |
 | Terrain Tiles on AWS | Shading of our own map | The map area you look at |
 | brouter.de | Routes along trails, only where we have no trail files | The points you tap there while "Follow trails" is on |

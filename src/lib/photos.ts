@@ -12,7 +12,7 @@ export const isItaly = (area: string) => area.startsWith('italy');
 
 const isIn = (key: PhotoArea, at: LngLat) => rings[key].some((ring) => isInside(ring, at));
 /** The area with sharp photos at this place, or null. */
-const areaAt = (at: LngLat): PhotoArea | null => PHOTO_AREAS.find((key) => isIn(key, at)) ?? null;
+export const areaAt = (at: LngLat): PhotoArea | null => PHOTO_AREAS.find((key) => isIn(key, at)) ?? null;
 const italyIn = (box: Box): PhotoArea[] => ITALY.filter((key) => rings[key].some((ring) => touches(ring, box)));
 
 /** From this zoom on, the sharp photos are shown instead of the ones from space. */

@@ -120,13 +120,15 @@ export function findOwn(text: string, saved: { places: Place[]; lists: PlaceList
   const all: Hit[] = [
     ...places.map((p): Hit => {
       const list = lists.find((l) => l.id === p.listId);
-      return { name: p.name, lat: p.lat, lng: p.lng, detail: list ? `${list.emoji} ${list.name}` : 'Saved place', weight: 0, own: { type: 'place', id: p.id } };
+      // The note only counts, and shows, if the name does not fit.
+      const detail = [list ? `${list.emoji} ${list.name}` : 'Saved place', fit(text, p.name) < 4 ? '' : p.note].filter(Boolean).join(', ');
+      return { name: p.name, lat: p.lat, lng: p.lng, detail, weight: 0, own: { type: 'place', id: p.id } };
     }),
     ...routes.map((r): Hit => ({ name: r.name, lat: 0, lng: 0, detail: `Planned route, ${formatDistance(r.distance)}`, weight: 0, own: { type: 'route', id: r.id } })),
     ...hikes.filter((h) => h.status === 'finished').map((h): Hit => ({ name: h.name, lat: 0, lng: 0, detail: `Recorded ${SPORTS[toSport(h.sport)].name.toLowerCase()}`, weight: 0, own: { type: 'hike', id: h.id } })),
   ];
   return all
-    .map((h) => ({ h, fits: fit(text, h.name) }))
+    .map((h) => ({ h, fits: fit(text, h.name, h.own?.type === 'place' ? h.detail : '') }))
     .filter((s) => s.fits < 4)
     .sort((a, b) => a.fits - b.fits)
     .slice(0, 4)

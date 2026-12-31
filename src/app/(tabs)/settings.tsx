@@ -114,7 +114,8 @@ export default function Settings() {
             Places, routes, hikes and photos stay in this {device}, and on the devices you sync with. To show the map, the app loads map images and height data for
             the area you look at. If you search for a place on the map, the search text goes to OpenStreetMap{Platform.OS === 'web' ? '' : ', and if that finds nothing, to the search service of your phone (Apple or Google)'}. Looking up places from a Google Maps export sends their names and rough positions to OpenStreetMap. When you sync, ntfy.sh passes on the network addresses of both devices, encrypted. If you turn on public transport or Wikipedia, the area you look at and what you tap go to transitous.org or Wikipedia. Checking for closed trails sends the area around the route to geo.admin.ch. If you plan a route with &quot;Follow trails&quot;, the app loads the trails
             of that area and finds the way by itself. Where it has none, the points you tap go to brouter.de. Turn it off while planning to keep the way to yourself. To name a planned route or a finished hike, and some points of a route below its
-            profile, the app asks geo.admin.ch what is there, or OpenStreetMap outside Switzerland. It does not ask about your saved places.
+            profile, the app asks geo.admin.ch what is there, or OpenStreetMap outside Switzerland. An open list of places loads the photo from above of each place in view, which tells the
+            map service where it is.
           </Text>
         </More>
         <More title="Safety">
