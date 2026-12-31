@@ -451,11 +451,15 @@ if [ "$test" = pins ] || [ "$test" = first ]; then
     }
     # The tool has to start anew each time. It no longer sees an app that something else restarted, and after its own `launchApp`, no tap
     # chose a place, with any version.
-    for round in $(seq 12); do
-      [ "$round" = 1 ] || again true
+    if xcrun -sdk iphonesimulator clang -dynamiclib -fobjc-arc -arch "$(uname -m)" -mios-simulator-version-min=16.4 -framework UIKit -framework Foundation \
+      scripts/touches.m -o "$out/touches.dylib"; then export SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$out/touches.dylib"; else failed=1; fi
+    for round in $(seq 14); do
+      again true
       start; two; tapOnce "$round"
       counted "Round $round"
       echo "Arrived in round $round:"; cat "$(data)/Documents/taps.txt"
+      # The first round shows what is normal.
+      if [ "$round" = 1 ] || grep -q 'Pin 0.*WARNED' "$out/steps.txt"; then echo "What iOS did in round $round:"; head -c 20000 "$(data)/Documents/touches.txt"; fi
     done
     errors 40m
     alive
