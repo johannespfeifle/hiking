@@ -9,10 +9,13 @@ on:
         options: [macos-26, macos-26-intel]
         default: macos-26
       test:
-        description: "look: pictures of all screens. walk: records a hike in the background for 20 minutes. pins: taps saved places. seal: encrypts the data of an older version."
+        description: "look: pictures of all screens. walk: records a hike in the background for 20 minutes. pins: taps saved places. first: only the first tap after a start, many times. seal: encrypts the data of an older version."
         type: choice
-        options: [look, walk, both, pins, seal]
+        options: [look, walk, both, pins, first, seal]
         default: both
+      code:
+        description: An older commit whose app is tried, to compare, with its whole id. The test itself is always the newest.
+        type: string
 permissions:
   contents: read
 env:
@@ -27,6 +30,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.code || github.sha }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci

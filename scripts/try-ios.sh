@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|pins|seal
+# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|pins|first|seal
 # look: opens all screens and takes pictures, one of each.
 # walk: records a walk, a rest and another walk while a different app is in front, and shows what was stored.
 # pins: taps saved places on the map, first with 3 of them, then with 200.
+# first: only the first tap on a place after a start, many times, because one that gets lost is easily missed.
 # seal: gives the app the unencrypted data of an older version, and looks whether all of it is there and nothing can be read any more.
 # The app has to be built with EXPO_PUBLIC_TEST_KEY, the key of its database, and this script needs the same one.
 set -uo pipefail
@@ -115,7 +116,11 @@ tapAll() {
 }
 data() { xcrun simctl get_app_container "$phone" "$id" data; }
 # The first line only says that there is a key.
-db() { sqlcipher "$(data)/Documents/SQLite/hiking.db" "PRAGMA key = \"x'$EXPO_PUBLIC_TEST_KEY'\"; $1" | sed '1{/^ok$/d;}'; }
+db() {
+  local file; file=$(data)/Documents/SQLite/hiking.db
+  if [ "$(head -c 15 "$file")" = 'SQLite format 3' ]; then sqlite3 "$file" "$1"; return; fi # An app from before the encryption.
+  sqlcipher "$file" "PRAGMA key = \"x'$EXPO_PUBLIC_TEST_KEY'\"; $1" | sed '1{/^ok$/d;}'
+}
 batteryLog() {
   echo 'Battery log:'; db 'SELECT data FROM powerLog ORDER BY id' | head -80
   [ "$(db 'SELECT count(*) FROM powerLog')" -gt 1 ] || { echo '##[error]The battery log is empty.'; failed=1; }
@@ -368,7 +373,7 @@ if [ "$test" = look ]; then
   alive
   exit $?
 fi
-if [ "$test" = pins ]; then
+if [ "$test" = pins ] || [ "$test" = first ]; then
   # The map starts with the phone in the middle at zoom 13, where 1 % of the width is about 26 m and 1 % of the height about 57 m.
   pin() { db "INSERT INTO places (id, listId, name, note, lat, lng, createdAt) SELECT 'pin$1', id, 'Pin $1', '', $2, $3, 0 FROM lists ORDER BY rowid LIMIT 1"; }
   # point where name chosen: taps there, and the line on the menu has to show this place, or none for "-".
@@ -436,6 +441,35 @@ if [ "$test" = pins ]; then
   picture look-start 9000
   tapAll
   again few
+  if [ "$test" = first ]; then
+    # The second tap shows whether only the first one gets lost.
+    two() { for i in 0 1; do step "tapOn: { point: '$((70 - i * 40))%,50%', retryTapIfNoChange: false }"; step "assertVisible: { text: 'Pin $i.*Favourites', optional: true }"; done; }
+    # counted what: how many of the taps chose their place.
+    counted() {
+      for i in 0 1; do echo "$1, tap $((i + 1)): $(grep -c "Pin $i.*COMPLETED" "$out/steps.txt") arrived, $(grep -c "Pin $i.*WARNED" "$out/steps.txt") lost"; done
+      ! grep -q 'Favourites.*WARNED' "$out/steps.txt" || failed=1
+    }
+    # The tool starts anew each time, long after the app, as in the other tests.
+    for round in 1 2 3 4 5 6; do
+      [ "$round" = 1 ] || again true
+      start; two; tapOnce "$round"
+      counted "Round $round"
+      echo 'What arrived in the app:'; cat "$(data)/Documents/taps.txt"
+    done
+    # The tool stays, and only the app starts anew.
+    start
+    for round in $(seq 12); do
+      step launchApp
+      step "extendedWaitUntil: { visible: 'My position', timeout: 20000 }"
+      step 'waitForAnimationToEnd: { timeout: 4000 }'
+      two
+    done
+    tapOnce many
+    counted '12 starts by the tool'
+    errors 40m
+    alive
+    exit $?
+  fi
   spots few
   again many
   echo "Places: $(db 'SELECT count(*) FROM places')"
