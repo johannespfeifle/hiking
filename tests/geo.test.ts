@@ -28,7 +28,7 @@ function kept(places: [metres: number, seconds: number, speed?: number][]) {
   const accept = trackFilter();
   const good: Fix[] = [];
   for (const [metres, seconds, speed = -1] of places) {
-    const fix = { lat: 47 + metres / 111195, lng: 11, ele: null, accuracy: 20, speed, t: seconds * 1000 };
+    const fix = { lat: 47 + metres / 111195, lng: 11, ele: null, accuracy: 5, speed, t: seconds * 1000 };
     if (accept(fix, 0, good.at(-1) ?? null)) good.push(fix);
   }
   return good.map((f) => Math.round((f.lat - 47) * 111195));

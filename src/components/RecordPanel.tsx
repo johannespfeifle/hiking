@@ -94,6 +94,8 @@ function useRecording({ hike, points }: Props) {
       ['Ascent', formatHeight(stats.ascent)],
       ['Descent', formatHeight(stats.descent)],
       ['Altitude', formatHeight(points.findLast((p) => p.ele !== null)?.ele ?? null)],
+      // So that a bad signal is noticed on the way, and not afterwards.
+      ['GPS exact to', last?.accuracy == null ? '–' : `${Math.round(last.accuracy)} m`],
     ] as [string, string][],
   };
 }

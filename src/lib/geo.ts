@@ -155,7 +155,11 @@ export const MAX_ACCURACY = 35; // m
 /** Positions from GPS mostly are this exact, those from Wi-Fi mostly are not. */
 export const isExact = ({ accuracy }: Pick<Fix, 'accuracy'>) => accuracy !== null && accuracy >= 0 && accuracy <= 20;
 /** Without an exact one for so long, for example in a gorge, a rougher one is better than none. */
-const NO_EXACT = 30_000;
+const NO_EXACT = 10_000;
+/** Negative on the iPhone if it does not know. */
+const hasSpeed = ({ speed }: Fix) => speed != null && speed >= 0;
+/** GPS measures at every full second, within 2 ms on a real hike. Wi-Fi is found at any time. */
+const isOnSecond = ({ t }: Fix) => Math.abs(t - Math.round(t / 1000) * 1000) <= 2;
 const MAX_SPEED = 60; // m/s, for phones that do not say how fast they are
 
 /** Whoever is faster than `fastest`, for example in a bus, is about as fast as the phone itself says. */
@@ -164,18 +168,29 @@ function isPossible(from: Spot & { t: number }, to: Fix, fastest: number): boole
   return distance(from, to) / ((to.t - from.t) / 1000) <= limit;
 }
 
-/** Decides for one raw GPS fix after the other whether it is good enough to store. */
+/**
+ * Decides for one raw position after the other whether it is good enough to store. Only GPS knows the speed of the person, and it measures
+ * at full seconds. A position with neither is from Wi-Fi and can be 50 m off, whatever it says, above all while the person stands still and nothing else comes.
+ */
 export function trackFilter() {
   /** One that jumped away. If the next one agrees with it, the person really is there, for example after a ride without signal. */
   let doubt: Fix | null = null;
+  /** Some phones never say it. */
+  let knowsSpeed = false;
   return (fix: Fix, segmentStartedAt: number, previous: (Spot & { t: number }) | null, fastest = SPORTS.hike.fastest): boolean => {
     if (fix.accuracy === null || fix.accuracy < 0 || fix.accuracy > MAX_ACCURACY) return false;
     // iOS first delivers a cached position from before the start.
     if (fix.t < segmentStartedAt || (previous && fix.t <= previous.t)) return false;
-    if (!isExact(fix) && fix.t - (previous?.t ?? segmentStartedAt) < NO_EXACT) return false;
-    const good = !previous || isPossible(previous, fix, fastest) || (doubt !== null && fix.t > doubt.t && isPossible(doubt, fix, fastest));
+    knowsSpeed ||= hasSpeed(fix);
+    const isLate = fix.t - (previous?.t ?? segmentStartedAt) >= NO_EXACT;
+    if (!previous) return isExact(fix) || isLate;
+    const isGps = hasSpeed(fix) || isOnSecond(fix) || !knowsSpeed;
+    if (!(isExact(fix) && isGps) && !isLate) return false;
+    const agrees = doubt !== null && fix.t > doubt.t && isPossible(doubt, fix, fastest);
+    const good = agrees || (isGps && isPossible(previous, fix, fastest));
     doubt = good ? null : fix;
-    return good;
+    // Steps shorter than the error are no walking, but a zigzag.
+    return good && distance(previous, fix) >= fix.accuracy * 0.9;
   };
 }
 

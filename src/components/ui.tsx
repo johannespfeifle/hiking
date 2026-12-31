@@ -245,7 +245,7 @@ export function Row({ title, detail, picture, photo, last, on, chosen, menu, onP
       {(WEB || menu.open) && (
         <View style={[local.menu, WEB && !near && !menu.open && local.unseen]}>
           {menu.open && (
-            <View style={styles.buttons}>
+            <View style={local.actions}>
               {menu.actions.map((a) => (
                 <Button key={a.title} title={a.title} onPressIn={() => (lifted.current = 0)} onPress={() => Date.now() > lifted.current && a.onPress()} />
               ))}
@@ -382,6 +382,8 @@ const local = StyleSheet.create({
     position: 'absolute', right: 6, top: 4, bottom: 4, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, borderRadius: 20,
     backgroundColor: colors.background,
   },
+  /** Never in two lines. The box is as wide as they are, and on some phones that is rounded down. */
+  actions: { flexDirection: 'row', flexShrink: 0, gap: 8 },
   dots: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill },
   /** The main step. */
   main: { backgroundColor: colors.text },

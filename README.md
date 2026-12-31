@@ -275,11 +275,11 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 - **While the app is open** (iPhone), every position arrives at once, also from someone who stands still, and with it the points that iOS had kept back.
   The screen needs far more than GPS then.
 - **None of that makes the track rougher.** GPS is always the best of the phone, however low the battery is. There was a Saver mode until 31 December 2026, and it ruined the tracks.
-- **GPS is off while you stand still** (iPhone, only on a hike): half a minute after the last step it goes off, and it is on again after a few steps. The motion sensor of
+- **GPS can be off while you stand still** (iPhone, only on a hike, and only if it is turned on in Settings, because it was never tried on a real hike): half a minute after the last step it goes off, and it is on again after a few steps. The motion sensor of
   the phone notices both, which runs all the time anyway. But GPS has the last word. It has to confirm that you stand still before it goes off, so a cable car is no rest. And
   once a minute it looks if you are still there. If the sensor misses that you walk on, less than 100 m are missing from the track, and after the second time GPS stays on.
   Replayed with the exact first hour of a real hike, the track was as exact as with GPS always on, and GPS was off 17 % of the time. On an imitated day with breaks it was 29 %.
-  This needs the permission "Motion & Fitness". Without it, or if it is turned off in Settings, GPS stays on.
+  This needs the permission "Motion & Fitness". Without it, GPS stays on.
 - The numbers of a recording show the use per hour as soon as it is known.
 - During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
@@ -298,7 +298,11 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 Every recording asks for the best GPS of the phone (`kCLLocationAccuracyBest` on the iPhone). One step below, at 10 m, half of the points of a real hike were within 1.3 m of the trail
 on the map, and 9 of 10 within 3.4 m. The points are stored as they are, without smoothing:
 
-- Only positions exact to 20 m count. When there is none for half a minute, for example in a gorge, one exact to 35 m is better than none.
+- Only positions exact to 20 m count. When there is none for ten seconds, for example in a gorge, one exact to 35 m is better than none.
+- Only GPS knows how fast you are, and it measures at full seconds. A position with neither is from Wi-Fi and only counts if there is no other and the next one agrees.
+- Two points are at least as far apart as the error of the second one. Otherwise they make a zigzag where you stand or the signal is weak.
+- The length is added up over steps of 8 m, because the small errors of many short steps would make it too long.
+- The numbers of a recording show how exact GPS is right now.
 - One that jumps away is left out until the next one agrees with it: when nobody could have walked that fast, and the phone itself does not say that it is on a ride.
 - The map shows the current position, which can be a few metres ahead of the last point.
 

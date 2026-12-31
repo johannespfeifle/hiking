@@ -56,7 +56,8 @@ export function WindowTitle({ title, back, onBack, corner, onClose }: {
         <Text accessibilityRole="header" style={styles.title} numberOfLines={2}>{heading}</Text>
         {!!detail && <Text style={styles.small}>{detail}</Text>}
       </View>
-      {corner}
+      {/* In a box of its own, because a button alone would stand at the top of the line. */}
+      {!!corner && <View>{corner}</View>}
       {onClose && <CloseButton onPress={onClose} />}
     </View>
   );

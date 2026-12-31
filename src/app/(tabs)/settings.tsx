@@ -19,7 +19,7 @@ const device = Platform.OS === 'web' ? 'browser' : 'phone';
 
 export default function Settings() {
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
-  const restSaver = useStore((s) => s.getSetting('restSaver')) !== 'off';
+  const restSaver = useStore((s) => s.getSetting('restSaver')) === 'on';
   const maps = useSavedMaps();
   const [busy, setBusy] = useState(false);
 
@@ -64,7 +64,7 @@ export default function Settings() {
           {Platform.OS === 'ios' && (
             <Toggle
               label="GPS off while you stand still"
-              detail='Only on a hike. Saves battery, and a few steps turn it on again. Needs the permission "Motion & Fitness", otherwise GPS stays on.'
+              detail='Only on a hike. Saves battery, but some metres can be missing if the phone notices late that you walk on. Needs the permission "Motion & Fitness".'
               value={restSaver}
               onChange={(on) => {
                 setOnOff('restSaver')(on);

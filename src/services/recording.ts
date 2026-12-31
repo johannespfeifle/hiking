@@ -77,7 +77,8 @@ const isRecording = () => store.activeHike()?.status === 'recording';
 const kind = () => SPORTS[toSport(store.activeHike()?.sport)];
 const step = () => kind().apart * STEP;
 
-const canRest = () => CAN_ADAPT && isRecording() && kind().rests && store.getSetting('restSaver') !== 'off';
+/** Only for who turned it on. If the motion sensor is wrong, some 50 m are missing, and it was never tried on a real hike. */
+const canRest = () => CAN_ADAPT && isRecording() && kind().rests && store.getSetting('restSaver') === 'on';
 /** Until there is a first point, GPS is still searching. */
 const hasPoint = () => {
   const hike = store.activeHike();

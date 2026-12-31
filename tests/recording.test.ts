@@ -66,6 +66,7 @@ const { getMap } = await import('../src/services/mapState');
 beforeEach(() => {
   vi.useFakeTimers();
   phone.asked = 0;
+  store.setSetting('restSaver', 'on');
 });
 afterEach(async () => {
   phone.answers = [{ after: 0, accuracy: 5 }];

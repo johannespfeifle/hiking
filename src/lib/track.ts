@@ -61,6 +61,12 @@ export interface HikeStats {
   movingMs: number;
 }
 
+/**
+ * The points are 5 m apart, so that no bend is cut off. But each is some metres beside the way, now left and now right. Added up over 5 m, that made a slow
+ * walk up to 10 % too long in a trial with imitated GPS. Over 8 m, it was 1 % too short to 4 % too long.
+ */
+const STEP = 8;
+
 /** `final`: the heights were put together from all that is known, and are not just what GPS says. */
 export function hikeStats(points: TrackPoint[], final = false, sport: Sport = 'hike'): HikeStats {
   const { slowest } = SPORTS[sport];
@@ -70,9 +76,12 @@ export function hikeStats(points: TrackPoint[], final = false, sport: Sport = 'h
   let walked = 0;
   // Pauses split a hike into segments. The gap between two segments is not walked distance.
   for (const segment of segments(points)) {
+    let from = 0;
     for (let i = 1; i < segment.length; i++) {
-      const d = distance(segment[i - 1], segment[i]);
-      const ms = segment[i].t - segment[i - 1].t;
+      const d = distance(segment[from], segment[i]);
+      if (d < STEP && i < segment.length - 1) continue;
+      const ms = segment[i].t - segment[from].t;
+      from = i;
       stats.distance += d;
       if (ms <= 0) continue;
       if (d / (ms / 1000) < slowest) {
