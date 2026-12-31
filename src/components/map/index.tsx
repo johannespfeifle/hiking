@@ -4,7 +4,7 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, type GestureResponderEvent } from 'react-native';
 
 // Map images that were already seen are kept, so that the mobile radio stays idle.
 OfflineManager.setMaximumAmbientCacheSize(300 * 1024 * 1024).catch((e) => console.warn('Map memory:', e));
@@ -27,6 +27,13 @@ const note = (what: string) => {
   tapFile.write(taps.join('\n') + '\n');
 };
 
+/** Shows whether a tap that did nothing reached the app at all. */
+const touches = taps && {
+  onTouchStart: (e: GestureResponderEvent) => note(`touch ${Math.round(e.nativeEvent.pageX)},${Math.round(e.nativeEvent.pageY)}`),
+  onTouchEnd: () => note('touch over'),
+  onTouchCancel: () => note('touch cancelled'),
+};
+
 /**
  * The library sends all lines and the style to the map as text, and writes that text anew whenever anything on the screen changes, such as at
  * every GPS point. Here it is written once for each object.
@@ -44,6 +51,7 @@ let lost = 0;
 export const Map = ({ mapStyle, onPress, onLongPress, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
   <NativeMap
     {...props}
+    {...touches}
     mapStyle={asText(mapStyle)}
     onPress={(e) => {
       const real = Date.now() - lost > 100;
