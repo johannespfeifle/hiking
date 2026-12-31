@@ -219,7 +219,7 @@ export function PositionButton({ active, found, turning, onPress }: { active: bo
   );
 }
 
-/** The circle opens the list of sports, and each of them starts a recording. During one, it switches between the map and the numbers, and holding it opens the list. */
+/** The circle opens the buttons for the sports, and each of them starts a recording. During one, it switches between the map and the numbers, and holding it opens the buttons. */
 export function RecordButton({ recording, open, busy, onPress, onSports }: {
   recording: boolean; open: boolean; busy: boolean; onPress: () => void; onSports: () => void;
 }) {

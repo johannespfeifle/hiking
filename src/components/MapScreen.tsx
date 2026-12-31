@@ -14,7 +14,7 @@ import { Sheet, SheetScroll } from './Sheet';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordScreen } from './RecordPanel';
-import { SportsPanel } from './SportsPanel';
+import { SportButtons } from './SportButtons';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
 import { StopPanel } from './StopPanel';
@@ -35,7 +35,7 @@ import { getMap, setMap, showRecording, useMapState, type MapState } from '../se
 import { askForPosition, watchPosition, type Position } from '../services/position';
 import { getNavigation } from '../services/navigation';
 import { isDim, isDrawn, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
-import { canRecord, changeSport, lastSport, startHike } from '../services/recording';
+import { canRecord, changeSport, startHike } from '../services/recording';
 import { isSure, type Hit } from '../lib/search';
 import { ENOUGH, useSearch } from '../services/useSearch';
 import { useSeenHeight } from '../services/useSeenHeight';
@@ -229,7 +229,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
     setSearching(false);
     setQuery('');
   };
-  /** The list of sports, for the circle. */
+  /** The buttons for the sports, above the menu. They are no window, so a tap on the map closes them. */
   const [sportsOpen, setSportsOpen] = useState(false);
   const sports = sportsOpen && !pagesShown && !searchWindow && !numbers;
   const closeWindows = () => {
@@ -502,6 +502,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const pressMap = ([lng, lat]: LngLat) => {
     const zoom = lastView?.zoom ?? 14;
     Keyboard.dismiss();
+    setSportsOpen(false);
     if (putPlace([lng, lat]) || putPoint([lng, lat])) return;
     const current = planWaits ? null : getMap().plan;
     // The symbols are smaller than a finger, so a tap right next to one means it too. A plan needs the exact spot.
@@ -910,7 +911,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   }, [overNumbers]);
   const details = !searchWindow && !pagesShown && !layers && !sports && !numbers && !planWindow && (about || chosenItem);
   /** The open window, by name. A swipe or a button makes it taller. */
-  const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : sports ? 'sports' : planWindow ? 'plan' : about ? 'about' : '';
+  const openWindow = searchWindow ? '' : pagesShown ? path : layers ? 'layers' : planWindow ? 'plan' : about ? 'about' : '';
   const [tallWindow, setTallWindow] = useState('');
   if (tallWindow && tallWindow !== openWindow) setTallWindow('');
   // What was chosen in a tall list is somewhere below it.
@@ -922,7 +923,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const makeTall = (to: boolean) => setTallWindow(to ? openWindow : '');
   /**
    * All windows are as tall as each other at first, so that nothing jumps from one to the next and the map stays in view. In a low browser they take a
-   * bit more. Only what is short may be lower: the sports, a stop, and a plan that waits for its first points.
+   * bit more. Only what is short may be lower: a stop, and a plan that waits for its first points.
    */
   const space = height - insets.top - 12 - bottom - room;
   const low = Math.round(Math.max(space * 0.56, Math.min(LOW, space * 0.62)));
@@ -935,11 +936,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       else if (type === 'route' || type === 'hike') setMap({ shown: { type, id }, selectedPlace: null, candidate: null, focus: fitted.current?.points ?? null });
       closePages();
     } else if (layers) setLayersOpen(false);
-    else if (sports) setSportsOpen(false);
     else if (planWindow) setPlanSmall(true);
     else setMap({ candidate: null });
   };
-  const empty = !planWindow && !searchWindow && !pagesShown && !layers && !sports && !details;
+  const empty = !planWindow && !searchWindow && !pagesShown && !layers && !details;
   /** The window stands on the menu. While something is typed on a page, the menu is not there. */
   const joined = !empty && !away;
   useEffect(() => {
@@ -1014,11 +1014,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
                 <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14, paddingBottom: 16 }}><MapChoice /></SheetScroll>
               </View>
             )}
-            {sports && (
-              <View key="sports">
-                <SportsPanel recording={!!hike} now={hike ? toSport(hike.sport) : lastSport()} onPick={pickSport} onClose={() => setSportsOpen(false)} />
-              </View>
-            )}
             {details && <View key="details" style={[!!about && styles.window, { flexShrink: 1 }, tall && { flexGrow: 1 }]}>{details}</View>}
           </Sheet>
         </View>
@@ -1033,6 +1028,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
           <View pointerEvents={away ? 'none' : 'auto'} style={[styles.card, edge, { width: wide ? sidebar : '100%' }, joined && local.menu, away && local.away]}>
           {/* Stays there as long as the hike lasts. Only while something is typed on a page, there is no room for it. */}
           {hike && !away && <RecordBanner hike={hike} points={track} open={onlyNumbers} onPress={pressRecord} />}
+          {sports && !searching && !away && <SportButtons now={hike ? toSport(hike.sport) : null} onPick={pickSport} />}
           <View role="navigation" style={local.bar}>
             {!searching && (
               <>

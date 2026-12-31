@@ -235,7 +235,7 @@ if [ "$test" = look ]; then
   picture look-04-compass
   tap Record Hike
   picture look-04-sports 2000
-  tap Close
+  tap Record # Closes them.
   # Moving the map ends the compass. Without it, the location has to come back to the middle after "Start walking".
   step "swipe: { start: '50%,40%', end: '30%,30%', duration: 600 }"
   tap 'My position'
