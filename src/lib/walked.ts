@@ -2,6 +2,12 @@ import { distance, pathLength, type Fix } from './geo';
 
 /** In metres. Rough positions say little about the place, and so they count little in the line. But they also tell where someone goes, and how fast. */
 const ROUGH = 50;
+/** As exact as GPS soon gets after it was turned on. */
+const EXACT = 10;
+/** Whoever took fewer steps since the start still stands there, and only put the phone away. */
+const FIRST_STEPS = 5;
+/** Nobody waits longer than this for the first point, for example under a roof. */
+const WAITS = 180_000;
 
 /** Negative on the iPhone if it does not know. */
 const speedOf = ({ speed }: Fix) => (speed != null && speed >= 0 ? speed : null);
@@ -55,6 +61,8 @@ export interface Way {
 export function findWay(start: number) {
   /** The last point of the track. */
   let last: Fix | null = null;
+  /** Before the track has one: the most exact position at the start. */
+  let first: Fix | null = null;
   let latest = start;
   let signs = 0;
   let noSigns = 0;
@@ -77,6 +85,16 @@ export function findWay(start: number) {
 
   const isFast = (fix: Fix) => (speedOf(fix) ?? 0) >= Math.max(MOVES, SURE_SPEED * (fix.speedAccuracy ?? 0));
   const moves = async (fix: Fix, steps: Way['steps']) => recent.every(isFast) || ((await steps?.(fix.t - STEPS_TIME, fix.t)) ?? 0) >= STEPS;
+  /**
+   * GPS is rough when it was just turned on, and gets more exact from second to second. So for whoever still stands at the start, the track begins
+   * when it is exact, or when they leave, with the most exact position until then. From the very first one, a hook would lead to the real start.
+   */
+  async function begin(fix: Fix, steps: Way['steps']): Promise<Fix[]> {
+    const count = (await steps?.(start, fix.t)) ?? null;
+    const left = count === null || count >= FIRST_STEPS || (recent.length === TIMES && recent.every(isFast));
+    if (!first || (!left && !isFast(fix) && fix.accuracy! <= first.accuracy!)) first = fix;
+    return left || first.accuracy! <= EXACT || fix.t - start >= WAITS ? [first] : [];
+  }
   const isFurther = (from: Fix, to: Fix, step: number) => distance(from, to) >= step * 0.9;
   const isGone = (from: Fix, to: Fix, times: number) => distance(from, to) > GONE + times * to.accuracy!;
   /** Those of them that are so far apart. */
@@ -100,10 +118,8 @@ export function findWay(start: number) {
     return lengthOf(from, held, step) / ((fix.t - held[0].t) / 1000) < fastest / 2 ? thin(from, held, () => step).slice(1) : [];
   }
 
-  async function next(fix: Fix, way: Way): Promise<Fix[]> {
+  async function next(last: Fix, fix: Fix, way: Way): Promise<Fix[]> {
     const { step, fastest, steps } = way;
-    if (!isGood(fix)) return [];
-    if (!last) return [fix];
     const isResting = fix.t - last.t > REST && !isGone(last, fix, 2);
     const before = fix.t - last.t < STEPS_TIME ? [last, ...recent] : recent;
     const slow = Math.min(CREEPS, STOPPED * Math.max(...before.map((f) => speedOf(f) ?? 0)));
@@ -121,12 +137,16 @@ export function findWay(start: number) {
   /** Takes in what GPS measured, and returns the new points of the track. */
   return async (fixes: Fix[], way: Way): Promise<Fix[]> => {
     const points: Fix[] = [];
-    for (const fix of [...fixes].sort((a, b) => a.t - b.t)) {
-      const news = await next(fix, way);
-      if (news.length === 0) continue;
+    function add(news: Fix[]) {
+      if (news.length === 0) return;
       points.push(...news);
       last = news.at(-1)!;
       [held, gone] = [[], null];
+    }
+    for (const fix of [...fixes].sort((a, b) => a.t - b.t)) {
+      if (!isGood(fix)) continue;
+      if (!last) add(await begin(fix, way.steps));
+      if (last && last !== fix) add(await next(last, fix, way));
     }
     return points;
   };

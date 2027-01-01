@@ -23,6 +23,28 @@ test('rough positions count, for example while GPS starts or in a gorge, but not
   expect(await kept([...line(0, 20, 0), [60, 55, { accuracy: 30 }], [100, 95, { accuracy: 55 }]])).toEqual([0, 10, 20, 60]);
 });
 
+test('whoever still stands at the start begins at the most exact position, not at the very first one', async () => {
+  const stands: Place[] = [[-25, 2, 40], [-12, 6, 25], [2, 10, 14], [-9, 13, 22]].map(([m, s, accuracy]) => [m, s, { accuracy, speed: 0.2 }]);
+  const walks = line(10, 50, 20);
+  const from = (second: number) => async (_: number, to: number) => Math.max(0, to / 1000 - second) * 2;
+  expect(await kept([...stands, ...walks], { steps: from(14) }, 0)).toEqual([2, 10, 20, 30, 40, 50]);
+  // An exact one is there at once.
+  expect(await kept([...stands, [3, 14, { speed: 0 }], ...walks], { steps: from(60) }, 0)).toEqual([3, 10, 20, 30, 40, 50]);
+  // Under a roof it never gets exact. Then one is better than none.
+  expect(await kept(Array.from({ length: 30 }, (_, i): Place => [i % 4, i * 10, { accuracy: 30, speed: 0 }]), { steps: async () => 0 }, 0)).toHaveLength(1);
+});
+
+test('whoever goes at once loses nothing of the start, however rough it is', async () => {
+  const goes: Place[] = [[0, 1, 45], [7, 6, 38], [14, 11, 30], [21, 16, 21]].map(([m, s, accuracy]) => [m, s, { accuracy }]);
+  const all = [0, 7, 14, 21, 30, 40];
+  expect(await kept([...goes, ...line(30, 40, 24)], { steps: async (from, to) => (to - from) / 500 }, 0)).toEqual(all);
+  // Without a step counter, nobody knows that they stand.
+  expect(await kept([...goes, ...line(30, 40, 24)], { steps: async () => null }, 0)).toEqual(all);
+  // On a bike, without steps, it takes four positions to be sure. The line still begins where the ride did.
+  const rides = [0, 20, 40, 60, 80, 100].map((m, i): Place => [m, 1 + i * 4, { accuracy: 40 - 4 * i, speed: 5 }]);
+  expect(await kept(rides, { step: 10, fastest: 20, steps: async () => 0 }, 0)).toEqual([0, 60, 80, 100]);
+});
+
 test('a position that jumps away needs a second one that agrees', async () => {
   // Out and back again, as rough positions do.
   expect(await kept([[0, 0], [10, 10], [60, 11], [20, 20], [30, 30]])).toEqual([0, 10, 20, 30]);

@@ -320,7 +320,7 @@ What you can do yourself matters more than all of that: lock the phone while you
 
 Each position of GPS is some metres off. Joined as they are, they make a zigzag. So the line is made in three steps.
 
-**First, which positions count** (`lib/walked.ts`). Two things would put lines into a track that nobody walked:
+**First, which positions count** (`lib/walked.ts`). Three things would put lines into a track that nobody walked:
 
 - **Wrong positions.** Only GPS knows how fast you are, and it measures at full seconds. A position with neither is from Wi-Fi, can be 50 m off, and never counts. Neither does one that is rougher than 50 m.
   One that jumps away needs a second one that agrees: when nobody could have moved that fast, and the phone itself does not say that it did.
@@ -328,6 +328,8 @@ Each position of GPS is some metres off. Joined as they are, they make a zigzag.
   row, and is sure of it, or there were 20 steps in half a minute. Whoever is suddenly less than a third as fast as just before, and slower than 0.8 m/s, has stopped: GPS measures that at once, the step
   counter notices it half a minute later. After a minute of rest, a position also has to be 15 m and twice its inaccuracy away. The others are held back. If they show that you moved after all, they count,
   so nothing gets lost if the phone is wrong about both.
+- **The start.** GPS is rough when it was just turned on, and gets more exact from second to second. While you still stand there, the track waits until it is exact to 10 m, or until you take your first
+  steps, and begins with the best position so far. From the very first one, a hook would lead to your door. Nobody waits longer than three minutes.
 
 **Then, where you really were** (`lib/clean.ts`). GPS also measures your speed and direction, and far better than places. A Kalman filter takes all of that together, runs over the track forwards and then
 backwards, as usual for tracks, and finds the most likely place for each position. Rough ones count little, and those that are far off even less. Bends and hairpins stay, because the direction tells when you
@@ -349,7 +351,8 @@ On imitated walks on real ways, so many of the points were within 3 m:
 | the way is not on the map, or there is none | 53 to 90 % | the same |
 | forest, 12 m beside a way for the whole walk | 56 % | 48 % |
 
-The last one is the price: nobody can tell from so weak a signal that it was not the way.
+The last one is the price: nobody can tell from so weak a signal that it was not the way. In a harder test, with people 4 m beside every way in town, also beside footpaths, the ways help less there: 9 of 10
+points were within 5.4 to 6.7 m instead of 7.3 to 10.5 m, and only half of them within 3 m. So 3 m are not reached in a town.
 
 - "Export GPX" also writes what GPS measured at each point (`app:gps`), so that the line can be checked. Other apps skip that.
 - The numbers of a recording show how exact GPS is right now.
