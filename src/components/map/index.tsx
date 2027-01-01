@@ -58,7 +58,13 @@ function useFrames() {
   return { frames: moves ? MOVES : RESTS, move, rest };
 }
 
-export function Map({ mapStyle, style, onPress, onRegionWillChange, onRegionDidChange, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) {
+type Props = MapProps & {
+  mapStyle: NonNullable<MapProps['mapStyle']>;
+  /** The app itself moves the map, with the compass. */
+  turning?: boolean;
+};
+
+export function Map({ mapStyle, turning, style, onPress, onRegionWillChange, onRegionDidChange, ...props }: Props) {
   const { frames, move, rest } = useFrames();
   return (
     <View
@@ -73,7 +79,7 @@ export function Map({ mapStyle, style, onPress, onRegionWillChange, onRegionDidC
         {...props}
         mapStyle={asText(mapStyle)}
         // Android only draws when there is something new.
-        preferredFramesPerSecond={Platform.OS === 'ios' ? frames : MOVES}
+        preferredFramesPerSecond={Platform.OS === 'ios' && !turning ? frames : MOVES}
         onRegionWillChange={(e) => {
           if (e.nativeEvent.userInteraction) move();
           onRegionWillChange?.(e);
