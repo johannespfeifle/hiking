@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|pins|first|seal
+# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|power|pins|first|seal
 # look: opens all screens and takes pictures, one of each.
 # walk: records a walk, a rest and another walk while a different app is in front, and shows what was stored.
+# power: how much the app calculates while it records, on the screen and behind another app. That is all a Mac can tell about the battery.
 # pins: taps saved places on the map, first with 3 of them, then with 200.
 # first: only the first tap on a place after a start, many times, because one that gets lost is easily missed.
 # seal: gives the app the unencrypted data of an older version, and looks whether all of it is there and nothing can be read any more.
@@ -475,11 +476,45 @@ if [ "$test" = pins ] || [ "$test" = first ]; then
   alive
   exit $?
 fi
+if [ "$test" = power ]; then
+  app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
+  used() { ps -o time= -p "$app_pid" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; print s }'; }
+  # work what: in two minutes, how long the processor was busy for the app, and how often the app woke it up.
+  work() {
+    sleep 15
+    local before; before=$(used)
+    top -l 2 -s 110 -pid "$app_pid" -stats pid,cpu,idlew,csw,power > "$out/top.txt" 2>/dev/null &
+    sleep 120
+    awk -v a="$before" -v b="$(used)" -v what="$1" 'BEGIN { printf "WORK %s: %.2f s in 120 s, %.2f %%\n", what, b - a, (b - a) / 1.2 }'
+    echo "  woke up, switches, power: $(tail -1 "$out/top.txt")"
+  }
+  # Who is busy? Waiting does not count.
+  who() { sample "$app_pid" 20 1 -mayDie 2>/dev/null | sed -n '/Sort by top of stack/,/Binary Images/p' | grep -vE 'mach_msg|kevent|__psynch|semaphore|workq_kernreturn|__ulock' | head -25; }
+  behind() { xcrun simctl launch "$phone" com.apple.Preferences > /dev/null; }
+  work 'map, no recording'
+  behind; work 'behind, no recording'
+  xcrun simctl launch "$phone" "$id" > /dev/null; sleep 5
+fi
 tap Record Hike
 tap Hike 'Show the recording'
 tapAll
 sleep 8
 show 2-recording
+if [ "$test" = power ]; then
+  app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
+  long() { walk 46.6500,8.0500 46.7300,8.0500; }
+  long; work 'map, recording, walks'
+  behind; sleep 5; work 'behind, recording, walks'
+  work 'behind, recording, walks, again'
+  who
+  points 'after that'
+  xcrun simctl location "$phone" clear; xcrun simctl location "$phone" set 46.6700,8.0500
+  work 'behind, recording, stands'
+  who
+  batteryLog
+  alive
+  exit $?
+fi
 points 'started'
 
 walk 46.6500,8.0500 46.6550,8.0500 # 556 m, almost 4 minutes
