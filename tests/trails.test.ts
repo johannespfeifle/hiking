@@ -2,7 +2,7 @@ import { deflateSync } from 'fflate';
 import { expect, test } from 'vitest';
 import { NoPathError } from '../src/lib/brouter';
 import { squareBox, worldX, worldY } from '../src/lib/tiles';
-import { findTrail, OutsideError, readSquare, squaresAround, TRAIL_ZOOM, type Square } from '../src/lib/trails';
+import { costsOf, findTrail, OutsideError, readSquare, squaresAround, TRAIL_ZOOM, type Square } from '../src/lib/trails';
 import type { LngLat } from '../src/lib/types';
 
 /** A way from one crossing to another: names of the crossings, kind, and spots in between. */
@@ -10,7 +10,7 @@ type Edge = [from: string, to: string, kind: number, between?: LngLat[]];
 const KINDS: [cost: number, tags: string][] = [[1, 'highway=path'], [5, 'highway=secondary surface=asphalt']];
 
 /** Writes a square like scripts/trails/TrailTiles.java does. */
-function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string, number> = {}, climbs: [up: number, down: number][] = []): Uint8Array {
+function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string, number> = {}, climbs: [up: number, down: number][] = [], kinds = KINDS): Uint8Array {
   const out: number[] = [];
   const number = (v: number) => {
     for (; v > 127; v >>>= 7) out.push((v & 127) | 128);
@@ -19,8 +19,8 @@ function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string
   const signed = (v: number) => number(v < 0 ? -v * 2 - 1 : v * 2);
   const unit = ([lng, lat]: LngLat) => [Math.round(lng * 1e5), Math.round(lat * 1e5)];
   number(1);
-  number(KINDS.length);
-  for (const [cost, tags] of KINDS) {
+  number(kinds.length);
+  for (const [cost, tags] of kinds) {
     number(cost * 100);
     number(tags.length);
     for (const c of tags) out.push(c.charCodeAt(0));
@@ -94,9 +94,10 @@ test('reads a square', () => {
   const s = readSquare(pack(nodes, edges), X, Y);
   expect([s.nodes, s.edges, s.tags, s.factors]).toEqual([3, 3, KINDS.map((k) => k[1]), [1, 5]]);
   // About 3.06 km, five times as unpleasant.
-  expect(s.forth[0] / 5).toBeGreaterThan(3000);
-  expect(s.forth[0] / 5).toBeLessThan(3100);
-  expect(s.back).toEqual(s.forth);
+  const { forth, back } = costsOf(s, 'hike');
+  expect(forth[0] / 5).toBeGreaterThan(3000);
+  expect(forth[0] / 5).toBeLessThan(3100);
+  expect(back).toEqual(forth);
   expect(Array.from(s.first)).toEqual([0, 3, 5, 6]);
 });
 
@@ -223,9 +224,25 @@ test('a spot in the middle of a way only has its part of the climb', async () =>
   const s = readSquare(pack(nodes, edges, {}, [[100, 0], [0, 30], [7, 200]]), X, Y);
   expect(s.hasClimbs).toBe(true);
   expect(readSquare(pack(nodes, edges), X, Y).hasClimbs).toBe(false);
-  expect(s.forth[0] - s.back[0]).toBeCloseTo(100 * (13 - 4), 6);
-  expect(s.back[1] - s.forth[1]).toBeCloseTo(30 * (13 - 4), 6);
+  const { forth, back } = costsOf(s, 'hike');
+  expect(forth[0] - back[0]).toBeCloseTo(100 * (13 - 4), 6);
+  expect(back[1] - forth[1]).toBeCloseTo(30 * (13 - 4), 6);
   const net = load({ '0/0': pack(nodes, edges, {}, [[0, 0], [100, 0], [0, 0]]) });
   expect((await findTrail(at(1, 0.55), at(-1, 0.55), net)).map(short)).toHaveLength(3);
   expect((await findTrail(at(-1, 0.55), at(2, 0), net)).map(short)).toEqual([[-1, 0.5], [0, 1], [2, 0]]);
+});
+
+test('a run goes another way than a hike: no hard ground, no stony trail, and not straight up', async () => {
+  const kinds: [cost: number, tags: string][] = [[1.5, 'highway=path'], [2, 'highway=track surface=gravel'], [1.6, 'highway=path sac_scale=demanding_mountain_hiking'], [1.9, 'highway=service surface=asphalt']];
+  const nodes = { a: at(-1, 0), b: at(1, 0), n: at(0, 0.3) };
+  /** Whether a run and a hike go straight, or over the other way, which is a bit longer. */
+  const ways = async (straight: number, around: number, climbs: [number, number][] = []) => {
+    const net = load({ '0/0': pack(nodes, [['a', 'b', straight], ['a', 'n', around], ['n', 'b', around]], {}, climbs, kinds) });
+    const points = await Promise.all((['hike', 'run'] as const).map((sport) => findTrail(at(-1, 0), at(1, 0), net, sport)));
+    return points.map((l) => (l.length === 2 ? 'straight' : 'around'));
+  };
+  expect(await ways(0, 1)).toEqual(['straight', 'straight']);
+  expect(await ways(3, 1)).toEqual(['straight', 'around']);
+  expect(await ways(2, 0)).toEqual(['straight', 'around']);
+  expect(await ways(0, 1, [[40, 40], [0, 0], [0, 0]])).toEqual(['straight', 'around']);
 });

@@ -2,7 +2,8 @@ import { Pressable, View } from 'react-native';
 import { useStore } from '../data';
 import { dayPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
-import { distance, walkingTimeMs } from '../lib/geo';
+import { distance } from '../lib/geo';
+import { timeFor, toSport } from '../lib/sports';
 import type { Pt, Route } from '../lib/types';
 import { Profile } from './Profile';
 import { Text } from './Text';
@@ -38,7 +39,7 @@ export function RouteDays({ route, open, onOpen, onShow }: {
                 <Text style={styles.value}>{formatDistance(day.distance)}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.text}>{formatDuration(walkingTimeMs(day.distance, day.ascent, day.descent))}</Text>
+                <Text style={styles.text}>{formatDuration(timeFor(toSport(route.sport), day.distance, day.ascent, day.descent))}</Text>
                 <Text style={styles.statLabel}>{formatHeight(day.ascent)} up</Text>
               </View>
               <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />

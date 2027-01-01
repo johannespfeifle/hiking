@@ -76,6 +76,8 @@ export interface Route {
   /** Null when no height data is known. */
   ascent: number | null;
   descent: number | null;
+  /** What it was planned for. Missing in everything from before 1 January 2027 and in imported routes, which are for walking. */
+  sport?: Sport | null;
   /** 1 if they are from the height model in services/heights. Older ones were up to 60 % too high. */
   heights?: number | null;
   createdAt: number;

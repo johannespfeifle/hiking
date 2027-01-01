@@ -21,7 +21,8 @@ interface Kind {
 export const SPORTS: Record<Sport, Kind> = {
   hike: {
     name: 'Hike', many: 'Hikes', start: 'Start walking', gpx: 'hiking', slowest: 0.3, fastest: 3, apart: 1, watch: 60_000,
-    // Like on the yellow signs, see walkingTimeMs.
+    // Like on the yellow signs in Switzerland, without breaks. They count each slope on its own, see hikingTime in https://github.com/geoadmin/web-mapviewer.
+    // This comes close to it: on 17 stages of SwitzerlandMobility it is 4 % too short to 5 % too long. DIN 33466 (4 km/h, 300 m/h up, 500 m/h down) was 17 to 43 % too long.
     time: [13, 10, 3],
   },
   run: {

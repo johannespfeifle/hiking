@@ -25,7 +25,7 @@ export const walk = (target: Target) =>
     try {
       await allowNotifications();
       if (store.activeHike()) await updateGps();
-      else await startHike();
+      else await startHike(target.type === 'route' ? (store.getRoute(target.id)?.sport ?? undefined) : undefined);
     } catch (e) {
       setNavigation(null);
       throw e;
@@ -58,7 +58,7 @@ const spot = ([lng, lat]: LngLat) => ({ lng, lat });
 
 export function editRoute(route: Route) {
   reuseTrails(route);
-  openAsPlan({ routeId: route.id, waypoints: route.waypoints!, overnight: route.overnight }, route.points);
+  openAsPlan({ routeId: route.id, sport: route.sport, waypoints: route.waypoints!, overnight: route.overnight }, route.points);
 }
 
 /** The route that is being followed, if its points can be changed. An imported one has none. */
@@ -85,5 +85,5 @@ export function changeRoute(here: LngLat | null) {
   const plan = here ? planFromHere(old, line, state, day, here) : old;
   const rest = line.points.filter((_, i) => line.at[i] >= state.progress);
   // The other way round, it becomes a route of its own. The saved one keeps its direction.
-  openAsPlan({ routeId: reverse ? null : route.id, ...plan }, here ? [spot(here), ...rest] : rest);
+  openAsPlan({ routeId: reverse ? null : route.id, sport: route.sport, ...plan }, here ? [spot(here), ...rest] : rest);
 }

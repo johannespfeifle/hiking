@@ -2,11 +2,13 @@ import { useSyncExternalStore } from 'react';
 import type { PlanPoints } from '../lib/days';
 import type { MapStop } from '../lib/stops';
 import type { NameSide } from '../lib/tiles';
+import type { Sport } from '../lib/types';
 import type { Article } from '../lib/wikipedia';
 
 /** What the map currently shows. Lives outside React so that other screens can set it. */
 export interface MapState {
-  plan: ({ routeId: string | null } & PlanPoints) | null;
+  /** `sport` is missing in a plan for walking. */
+  plan: ({ routeId: string | null; sport?: Sport | null } & PlanPoints) | null;
   shown: { type: 'route' | 'hike'; id: string } | null;
   selectedPlace: string | null;
   /** Where its name is. Above it, unless it was tapped near an edge of the screen. */

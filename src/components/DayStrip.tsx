@@ -1,13 +1,13 @@
 import { useRef } from 'react';
 import { ScrollView, View, type ScrollViewInstance } from 'react-native';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
-import { walkingTimeMs } from '../lib/geo';
-import type { Day } from '../lib/types';
+import { timeFor } from '../lib/sports';
+import type { Day, Sport } from '../lib/types';
 import { Text } from './Text';
 import { colors, styles } from './ui';
 
 /** The days of a plan next to each other. Scrolls to the newest one. */
-export function DayStrip({ days, status }: { days: Day[]; status: 'routing' | 'heights' | 'done' }) {
+export function DayStrip({ days, sport, status }: { days: Day[]; sport: Sport; status: 'routing' | 'heights' | 'done' }) {
   const scroll = useRef<ScrollViewInstance>(null);
   return (
     <ScrollView
@@ -25,7 +25,7 @@ export function DayStrip({ days, status }: { days: Day[]; status: 'routing' | 'h
           <Text style={styles.value}>{status === 'routing' ? '…' : formatDistance(d.distance)}</Text>
           <Text style={styles.statLabel}>{status === 'done' ? `${formatHeight(d.ascent)} up` : '…'}</Text>
           <Text style={styles.statLabel}>
-            {status === 'done' ? formatDuration(walkingTimeMs(d.distance, d.ascent, d.descent)) : '…'}
+            {status === 'done' ? formatDuration(timeFor(sport, d.distance, d.ascent, d.descent)) : '…'}
           </Text>
         </View>
       ))}

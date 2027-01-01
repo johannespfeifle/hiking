@@ -258,7 +258,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
   const bar = useBarStyle();
   const followTrails = useStore((s) => s.getSetting('followTrails')) !== 'off';
-  const planned = usePlannedRoute(plan?.waypoints ?? NO_WAYPOINTS, plan?.overnight ?? NO_STOPS, followTrails);
+  const planned = usePlannedRoute(plan?.waypoints ?? NO_WAYPOINTS, plan?.overnight ?? NO_STOPS, followTrails, toSport(plan?.sport));
   const lists = useStore((s) => s.lists());
   const places = useStore((s) => s.places());
   const shownKey = shown ? `${shown.type}/${shown.id}` : '';

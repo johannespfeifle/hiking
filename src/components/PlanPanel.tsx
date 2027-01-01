@@ -5,7 +5,7 @@ import { Text } from './Text';
 import { store, useStore } from '../data';
 import { keepHeights, toggleOvernight, undo, type PlanPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
-import { walkingTimeMs } from '../lib/geo';
+import { timeFor, toSport } from '../lib/sports';
 import { getMap, setMap, showRecording, type MapState } from '../services/mapState';
 import { nameToSave } from '../services/names';
 import { isFollowed } from '../services/navigation';
@@ -42,11 +42,11 @@ export const UndoItem = ({ plan }: { plan: Plan }) => (
 );
 
 /** What to do next, or how long the way is. */
-export function planText({ waypoints }: Plan, { measured, status }: PlannedRoute): string {
+export function planText({ waypoints, sport }: Plan, { measured, status }: PlannedRoute): string {
   if (waypoints.length === 0) return 'Tap the map where you want to start.';
   if (waypoints.length === 1) return 'Tap where you want to go next.';
   if (status === 'routing') return '…';
-  const time = status === 'done' ? `, about ${formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent))}` : '';
+  const time = status === 'done' ? `, about ${formatDuration(timeFor(toSport(sport), measured.distance, measured.ascent, measured.descent))}` : '';
   return formatDistance(measured.distance) + time;
 }
 
@@ -67,7 +67,7 @@ export function PlanPanel({ plan, route, followTrails }: {
   const flat = done && measured.ascent === null;
   const marks = usePointNames({ line: measured.points, waypoints: enough ? waypoints : null, overnight, routeId: null, ready: done });
 
-  const update = (next: PlanPoints) => setMap({ plan: { ...next, routeId } });
+  const update = (next: PlanPoints) => setMap({ plan: { ...next, routeId, sport: plan.sport } });
   const multiDay = measured.days.length > 1;
   /** During a hike, a plan can be followed right away. */
   const walking = useStore((s) => canRecord && !!s.activeHike());
@@ -75,7 +75,7 @@ export function PlanPanel({ plan, route, followTrails }: {
   const saveRoute = () => {
     const old = routeId ? store.getRoute(routeId) : null;
     const base = { note: '', ...old, name: nameToSave(old, waypoints) };
-    return store.saveRoute({ ...base, waypoints, overnight: overnight.filter((i) => i < last), ...keepHeights(measured, plan, old) });
+    return store.saveRoute({ ...base, waypoints, overnight: overnight.filter((i) => i < last), sport: toSport(plan.sport), ...keepHeights(measured, plan, old) });
   };
   const follow = () => {
     const id = saveRoute();
@@ -96,7 +96,7 @@ export function PlanPanel({ plan, route, followTrails }: {
       <SheetScroll style={local.panel} contentContainerStyle={local.content}>
         {enough && multiDay ? (
           <>
-            <DayStrip days={measured.days} status={status} />
+            <DayStrip days={measured.days} sport={toSport(plan.sport)} status={status} />
             <Text style={styles.small}>
               {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
             </Text>
@@ -107,7 +107,7 @@ export function PlanPanel({ plan, route, followTrails }: {
               ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
               ['Ascent', done ? formatHeight(measured.ascent) : '…'],
               ['Descent', done ? formatHeight(measured.descent) : '…'],
-              ['Time', done ? formatDuration(walkingTimeMs(measured.distance, measured.ascent, measured.descent)) : '…'],
+              ['Time', done ? formatDuration(timeFor(toSport(plan.sport), measured.distance, measured.ascent, measured.descent)) : '…'],
             ]}
           />
         ) : (

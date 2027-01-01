@@ -51,4 +51,6 @@ test('a route of several days says how many instead of the hours', () => {
   expect(routeText(r)).toMatch(/^21\.8 km, 1211 m up, \d+ h \d\d$/);
   const day = { end: 1, distance: 0, ascent: 0, descent: 0 };
   expect(routeText({ ...r, days: [day, day] })).toBe('21.8 km, 1211 m up, 2 days');
+  // 21.8 km at 6.5 minutes, and the same for 100 m up.
+  expect(routeText({ ...r, sport: 'run' })).toMatch(/^Run, 21\.8 km, 1211 m up, 3 h 4\d$/);
 });

@@ -141,6 +141,21 @@ test('damaged backups are refused', async () => {
   expect(() => read([lines[0], '{"type":"photo","data":{"file":"../../x.jpg"},"base64":""}'])).toThrow('damaged');
 });
 
+test('a route keeps what it was planned for, also in a list, a backup and an old database', async () => {
+  const s = testStore();
+  const route = { name: 'R', note: '', waypoints: null, overnight: [], days: [], points: [{ lat: 47, lng: 11, ele: 1 }], distance: 5, ascent: null, descent: null };
+  const run = s.saveRoute({ ...route, sport: 'run' });
+  const old = s.saveRoute(route);
+  expect(s.getRoute(run)!.sport).toBe('run');
+  expect(s.getRoute(old)!.sport ?? null).toBeNull();
+  expect(s.routeList().map((r) => r.sport ?? null).sort()).toEqual([null, 'run'].sort());
+  const to = testStore();
+  const reader = createBackupReader(() => {});
+  (await all(backupLines(s, () => ''))).forEach(reader.line);
+  to.restore(reader.finish());
+  expect(to.getRoute(run)!.sport).toBe('run');
+});
+
 test('a failed restore changes nothing', () => {
   const s = testStore();
   const place = { id: 'x', listId: 'missing', name: 'X', note: '', lat: 1, lng: 1, createdAt: 1 };
@@ -188,8 +203,8 @@ test('the list of routes shows the same as the routes, without their points', ()
   const s = testStore();
   fill(s);
   const [route] = s.routes();
-  const { id, name, days, distance, ascent, descent, updatedAt } = route;
-  expect(s.routeList()).toEqual([{ id, name, days, distance, ascent, descent, updatedAt }]);
+  const { id, name, days, distance, ascent, descent, sport, updatedAt } = route;
+  expect(s.routeList()).toEqual([{ id, name, days, distance, ascent, descent, sport, updatedAt }]);
 });
 
 test('the positions stay as GPS measured them, and its heights stay beside the better ones', () => {

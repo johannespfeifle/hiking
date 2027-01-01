@@ -97,6 +97,8 @@ const MIGRATIONS = [
   `,
   // Runs and rides. Everything from before is a hike.
   'ALTER TABLE hikes ADD COLUMN sport TEXT;',
+  // Routes for running and riding. The others are for walking.
+  'ALTER TABLE routes ADD COLUMN sport TEXT;',
 ];
 const POINT = 'id, segment, lat, lng, ele, t, accuracy, baro';
 
@@ -120,7 +122,7 @@ const COLUMNS = {
   lists: ['id', 'name', 'emoji', 'color', 'createdAt', 'updatedAt'],
   places: ['id', 'listId', 'name', 'note', 'lat', 'lng', 'link', 'rough', 'createdAt', 'updatedAt'],
   photos: ['id', 'placeId', 'file', 'updatedAt'],
-  routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'heights', 'createdAt', 'updatedAt'],
+  routes: ['id', 'name', 'note', 'waypoints', 'overnight', 'days', 'points', 'distance', 'ascent', 'descent', 'heights', 'sport', 'createdAt', 'updatedAt'],
   hikes: [
     'id', 'name', 'note', 'status', 'startedAt', 'endedAt', 'activeMs', 'segment', 'segmentStartedAt',
     'distance', 'ascent', 'descent', 'movingMs', 'ground', 'batteryStart', 'batteryEnd', 'sport', 'updatedAt',
@@ -144,7 +146,7 @@ type RouteRow = Omit<Route, 'waypoints' | 'overnight' | 'days' | 'points'> & {
 };
 
 /** `days` is empty for routes saved before multi-day planning existed. */
-export type RouteListItem = Pick<Route, 'id' | 'name' | 'days' | 'distance' | 'ascent' | 'descent'> & { updatedAt: number };
+export type RouteListItem = Pick<Route, 'id' | 'name' | 'days' | 'distance' | 'ascent' | 'descent' | 'sport'> & { updatedAt: number };
 
 function toRoute(r: RouteRow): Route {
   const points = JSON.parse(r.points) as Pt[];
@@ -339,7 +341,7 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     routeList: () =>
       db
         .getAllSync<Omit<RouteListItem, 'days'> & { days: string | null }>(
-          'SELECT id, name, days, distance, ascent, descent, updatedAt FROM routes ORDER BY createdAt DESC',
+          'SELECT id, name, days, distance, ascent, descent, sport, updatedAt FROM routes ORDER BY createdAt DESC',
           [],
         )
         .map((r): RouteListItem => ({ ...r, days: r.days ? (JSON.parse(r.days) as Day[]) : [] })),

@@ -1,6 +1,5 @@
-import { walkingTimeMs } from './geo';
 import { dayOf } from './routeNames';
-import { SPORTS, toSport } from './sports';
+import { SPORTS, timeFor, toSport } from './sports';
 import type { Hike, Route } from './types';
 
 export function formatDistance(m: number): string {
@@ -86,10 +85,11 @@ export function fileName(name: string): string {
   return safe || 'hike';
 }
 
-/** The most important numbers of a route in one line, next to its profile. */
-export function routeText(r: Pick<Route, 'days' | 'distance' | 'ascent' | 'descent'>): string {
-  const time = r.days.length > 1 ? `${r.days.length} days` : formatDuration(walkingTimeMs(r.distance, r.ascent, r.descent));
-  return `${formatDistance(r.distance)}, ${formatHeight(r.ascent)} up, ${time}`;
+/** The most important numbers of a route in one line, next to its profile. For a run or a ride it says so first. */
+export function routeText(r: Pick<Route, 'days' | 'distance' | 'ascent' | 'descent' | 'sport'>): string {
+  const sport = toSport(r.sport);
+  const time = r.days.length > 1 ? `${r.days.length} days` : formatDuration(timeFor(sport, r.distance, r.ascent, r.descent));
+  return `${sport === 'hike' ? '' : `${SPORTS[sport].name}, `}${formatDistance(r.distance)}, ${formatHeight(r.ascent)} up, ${time}`;
 }
 
 /** The same for what was recorded. For a run or a ride it says so first, and the day unless that is in the name. */

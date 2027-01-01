@@ -97,5 +97,5 @@ test('routes from the first version keep working', () => {
   expect(store.getRoute('old')).toMatchObject({
     overnight: [], days: [{ end: 1, distance: 9, ascent: 1, descent: 2 }],
   });
-  expect(store.routeList()).toEqual([{ id: 'old', name: 'Old', days: [], distance: 9, ascent: 1, descent: 2, updatedAt: 0 }]);
+  expect(store.routeList()).toEqual([{ id: 'old', name: 'Old', days: [], distance: 9, ascent: 1, descent: 2, sport: null, updatedAt: 0 }]);
 });

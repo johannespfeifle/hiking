@@ -3,21 +3,23 @@ import { joinLegs, NoPathError, parseRoute, routeUrl, splitLegs } from '../lib/b
 import { measure, splitDays, type Measured } from '../lib/days';
 import { distance } from '../lib/geo';
 import { findTrail } from '../lib/trails';
-import type { LngLat, Pt, Route } from '../lib/types';
+import { toSport } from '../lib/sports';
+import type { LngLat, Pt, Route, Sport } from '../lib/types';
 import { measureWithHeights } from './heights';
 import { loadSquare, prepareTrails } from './trails';
 
 type Leg = Pt[] | 'no-path';
 const legs = new Map<string, Leg>();
-const legKey = (a: LngLat, b: LngLat) => `${a}|${b}`;
+/** Each sport has its own way between the same two points. */
+const legKey = (sport: Sport, a: LngLat, b: LngLat) => `${sport}|${a}|${b}`;
 const spot = ([lng, lat]: LngLat) => ({ lng, lat });
 const LONG = 50_000; // metres
 
 /** Before editing a saved route: keeps its trails, so that they are not loaded again. That would fail offline. */
-export function reuseTrails({ waypoints, points }: Route) {
+export function reuseTrails({ waypoints, points, sport }: Route) {
   if (!waypoints) return;
   splitLegs(waypoints, points).forEach((leg, i) => {
-    if (leg) legs.set(legKey(waypoints[i], waypoints[i + 1]), leg);
+    if (leg) legs.set(legKey(toSport(sport), waypoints[i], waypoints[i + 1]), leg);
   });
 }
 
@@ -61,12 +63,12 @@ function queueAtServer(a: LngLat, b: LngLat): Promise<Leg> {
 
 /** Sections that are being looked for. The next tap must not start them again. */
 const asked = new Map<string, Promise<Leg>>();
-/** Looks for the way inside the app, and asks the server only where the app has no trails. */
-function findLeg(a: LngLat, b: LngLat): Promise<Leg> {
-  const key = legKey(a, b);
+/** Looks for the way inside the app, and asks the server only where the app has no trails. That one only knows ways for walking. */
+function findLeg(sport: Sport, a: LngLat, b: LngLat): Promise<Leg> {
+  const key = legKey(sport, a, b);
   let leg = asked.get(key);
   if (!leg) {
-    leg = findTrail(a, b, loadSquare)
+    leg = findTrail(a, b, loadSquare, sport)
       .catch((e): Leg | Promise<Leg> => (e instanceof NoPathError ? 'no-path' : queueAtServer(a, b)))
       .then((found) => {
         legs.set(key, found);
@@ -87,10 +89,10 @@ export interface PlannedRoute {
 }
 
 /** Turns tapped points into a route along trails, then adds heights. */
-export function usePlannedRoute(waypoints: LngLat[], overnight: number[], followTrails: boolean): PlannedRoute {
+export function usePlannedRoute(waypoints: LngLat[], overnight: number[], followTrails: boolean, sport: Sport): PlannedRoute {
   // Counts loaded sections, so that each one appears on the map as soon as it arrives.
   const [loaded, setLoaded] = useState(0);
-  const [routed, setRouted] = useState<{ for: LngLat[]; offline: boolean } | null>(null);
+  const [routed, setRouted] = useState<{ for: LngLat[]; sport: Sport; offline: boolean } | null>(null);
   const [heights, setHeights] = useState<{ for: Pt[][]; measured: Measured | null } | null>(null);
 
   const first = followTrails && waypoints.length === 1 ? waypoints[0] : null;
@@ -103,26 +105,26 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
     let cancelled = false;
     (async () => {
       const found = await Promise.all(waypoints.slice(1).map(async (b, i) => {
-        if (legs.has(legKey(waypoints[i], b))) return true;
+        if (legs.has(legKey(sport, waypoints[i], b))) return true;
         try {
-          await findLeg(waypoints[i], b);
+          await findLeg(sport, waypoints[i], b);
           if (!cancelled) setLoaded((n) => n + 1);
           return true;
         } catch {
           return false;
         }
       }));
-      if (!cancelled) setRouted({ for: waypoints, offline: found.includes(false) });
+      if (!cancelled) setRouted({ for: waypoints, sport, offline: found.includes(false) });
     })();
     return () => {
       cancelled = true;
     };
-  }, [waypoints, followTrails]);
+  }, [waypoints, followTrails, sport]);
 
-  const routing = followTrails && waypoints.length >= 2 && routed?.for !== waypoints;
+  const routing = followTrails && waypoints.length >= 2 && (routed?.for !== waypoints || routed.sport !== sport);
 
   const { paths, noPath } = useMemo(() => {
-    const leg = (a: LngLat, b: LngLat) => (followTrails ? legs.get(legKey(a, b)) : undefined);
+    const leg = (a: LngLat, b: LngLat) => (followTrails ? legs.get(legKey(sport, a, b)) : undefined);
     const found = waypoints.slice(1).map((p, i) => leg(waypoints[i], p));
     return {
       paths: splitDays(waypoints, overnight).map((day) =>
@@ -134,7 +136,7 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
       noPath: found.filter((l) => l === 'no-path').length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [waypoints, overnight, followTrails, loaded]);
+  }, [waypoints, overnight, followTrails, sport, loaded]);
 
   const flat = useMemo(() => measure(paths), [paths]);
 
@@ -155,7 +157,7 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
   let problem: string | null = null;
   if (!routing && followTrails && routed?.offline) {
     // Outside of our own trails, the server gives up on long sections.
-    const long = waypoints.slice(1).some((b, i) => !legs.has(legKey(waypoints[i], b)) && distance(spot(waypoints[i]), spot(b)) > LONG);
+    const long = waypoints.slice(1).some((b, i) => !legs.has(legKey(sport, waypoints[i], b)) && distance(spot(waypoints[i]), spot(b)) > LONG);
     problem = long
       ? 'No way was found for such a long section, so it is a straight line. Undo it, and tap points that are at most 50 km apart.'
       : 'The trail service could not be reached. Missing sections are straight lines.';

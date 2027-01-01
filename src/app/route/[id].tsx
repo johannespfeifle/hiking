@@ -13,9 +13,9 @@ import { store, useStore } from '../../data';
 import { dayPoints } from '../../lib/days';
 import { closuresUrl, parseClosures, type Closure } from '../../lib/closures';
 import { formatDate, formatDistance, formatDuration, formatHeight } from '../../lib/format';
-import { inSwitzerland, walkingTimeMs } from '../../lib/geo';
+import { inSwitzerland } from '../../lib/geo';
 import { nameTitle } from '../../lib/routeNames';
-import { SPORTS } from '../../lib/sports';
+import { SPORTS, timeFor, toSport } from '../../lib/sports';
 import type { Pt, Route } from '../../lib/types';
 import { shareRoute } from '../../services/files';
 import { measureWithHeights } from '../../services/heights';
@@ -207,7 +207,7 @@ export default function RouteScreen() {
     <Page
       footer={canRecord && (
         <>
-          <Button title={multiDay ? `Start day ${(openDay ?? 0) + 1}` : SPORTS[lastSport()].start} kind="primary" onPress={() => start(multiDay ? (openDay ?? 0) : null)} />
+          <Button title={multiDay ? `Start day ${(openDay ?? 0) + 1}` : SPORTS[route.sport ? toSport(route.sport) : lastSport()].start} kind="primary" onPress={() => start(multiDay ? (openDay ?? 0) : null)} />
           {!multiDay && <Button title="Other way round" onPress={() => start(null, true)} />}
         </>
       )}
@@ -218,7 +218,7 @@ export default function RouteScreen() {
           ['Distance', formatDistance(route.distance)],
           ['Ascent', formatHeight(route.ascent)],
           ['Descent', formatHeight(route.descent)],
-          ...(multiDay ? [] : [['Time', formatDuration(walkingTimeMs(route.distance, route.ascent, route.descent))] as [string, string]]),
+          ...(multiDay ? [] : [['Time', formatDuration(timeFor(toSport(route.sport), route.distance, route.ascent, route.descent))] as [string, string]]),
         ]}
       />
       <Profile points={route.points} color={colors.route} marks={marks} />

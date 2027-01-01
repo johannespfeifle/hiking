@@ -1,4 +1,3 @@
-import { timeFor } from './sports';
 import type { LngLat, Pt, TrackPoint } from './types';
 
 const R = 6371008.8;
@@ -149,15 +148,6 @@ export function knownHeight(altitude?: number | null, accuracy?: number | null):
   if (altitude == null) return null;
   // Before version 8, Android gives no accuracy at all.
   return (accuracy == null ? altitude !== 0 : accuracy > 0 && accuracy <= MAX_HEIGHT_ERROR) ? altitude : null;
-}
-
-/**
- * Walking time without breaks, like on the yellow signs in Switzerland: 13 minutes for a kilometre, 10 for 100 m up and 3 for 100 m down.
- * The signs count each slope on its own, see hikingTime in https://github.com/geoadmin/web-mapviewer. This comes close to it: on 17 stages of
- * SwitzerlandMobility it is 4 % too short to 5 % too long. DIN 33466 (4 km/h, 300 m/h up, 500 m/h down) was 17 to 43 % too long there.
- */
-export function walkingTimeMs(dist: number, ascent: number | null, descent: number | null): number {
-  return timeFor('hike', dist, ascent, descent);
 }
 
 export function bounds(points: { lat: number; lng: number }[]): [number, number, number, number] | null {

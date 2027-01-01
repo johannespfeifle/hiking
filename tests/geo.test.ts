@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { densify, distance, knownHeight, nearestLine, pathLength, simplify, splitTrack, walkingTimeMs } from '../src/lib/geo';
+import { densify, distance, knownHeight, nearestLine, pathLength, simplify, splitTrack } from '../src/lib/geo';
+import { timeFor } from '../src/lib/sports';
 
 test('distance: one degree of latitude is about 111.2 km', () => {
   expect(distance({ lat: 47, lng: 11 }, { lat: 48, lng: 11 })).toBeCloseTo(111195, -1);
@@ -20,10 +21,10 @@ test('the walking time is close to that of the official signs', () => {
     [17, 1350, 300, 5.83], [13, 800, 380, 4.17], [18, 840, 1050, 5.75], [18, 900, 760, 5.58], [21, 1050, 620, 6.33], [17, 460, 860, 4.67], // Jura 7, 10, 12 to 15
     [10, 280, 280, 2.67], [6, 204, 233, 1.67], // near Zurich
   ];
-  const errors = stages.map(([km, up, down, hours]) => walkingTimeMs(km * 1000, up, down) / 3_600_000 / hours - 1);
+  const errors = stages.map(([km, up, down, hours]) => timeFor('hike', km * 1000, up, down) / 3_600_000 / hours - 1);
   expect(Math.min(...errors)).toBeGreaterThan(-0.05);
   expect(Math.max(...errors)).toBeLessThan(0.06);
-  expect(walkingTimeMs(1000, null, null)).toBe(13 * 60_000);
+  expect(timeFor('hike', 1000, null, null)).toBe(13 * 60_000);
 });
 
 test('a height is only known with an accuracy', () => {

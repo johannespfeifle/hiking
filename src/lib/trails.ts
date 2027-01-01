@@ -1,7 +1,7 @@
 import { inflateSync } from 'fflate';
 import { NoPathError } from './brouter';
 import { squareBox, worldX, worldY } from './tiles';
-import type { LngLat, Pt, Way } from './types';
+import type { LngLat, Pt, Sport, Way } from './types';
 import { readWay } from './ways';
 
 // Finds the way along trails inside the app. The network of ways comes in squares made by scripts/trails, with the same costs for each way
@@ -14,11 +14,36 @@ const UNIT = 1e5;
 const METRES = 1.1132; // for each unit to the north
 
 /**
- * What a metre up and a metre down cost, like so many metres of road or path. They take as long as 7.7 and 2.3 m of a flat path (see `walkingTimeMs`), and those
+ * What a metre up and a metre down cost, like so many metres of road or path. They take as long as 7.7 and 2.3 m of a flat path (see `SPORTS`), and those
  * cost 1.7 each. BRouter only looks at the ways, and went over the mountains instead of through the valley.
  */
 const UP = 13;
 const DOWN = 4;
+
+/** What the files do not know, because their costs are the ones for walking. */
+interface Taste {
+  up: number;
+  down: number;
+  /** How many times as unpleasant as for walking a way is. */
+  way: (tags: string) => number;
+}
+const TASTES: Partial<Record<Sport, Taste>> = {
+  /**
+   * Runners like soft ground that they can run on: paths and tracks of gravel or earth. Steep and stony trails are for walking, and so are steps.
+   * On 60 random pairs of points, half of the ways were others than for walking, with 25 instead of 28 % on hard ground. Stronger numbers hardly changed that, and made the ways longer.
+   */
+  run: {
+    up: 30,
+    down: 6,
+    way: (tags) => {
+      const way = readWay(tags);
+      if (!way || tags.includes('highway=steps')) return 2;
+      if (way.type === 'mountain') return tags.includes('sac_scale=mountain_hiking') ? 2 : 4;
+      if (way.ground === 'paved') return 1.6;
+      return way.type === 'track' ? 0.8 : 1;
+    },
+  },
+};
 
 /** There are no squares for some part of the way, so somebody else has to find it. */
 export class OutsideError extends Error {}
@@ -37,9 +62,12 @@ export interface Square {
   from: Int32Array;
   to: Int32Array;
   kind: Uint16Array;
-  /** What each edge costs from its first to its last end, and back: metres, multiplied by how unpleasant the way is, and the climb. */
-  forth: Float64Array;
-  back: Float64Array;
+  /** Of each edge: how long it is, and how far it goes up and down from its first to its last end. */
+  metres: Float32Array;
+  up: Uint16Array;
+  down: Uint16Array;
+  /** Made when somebody first looks for a way by this sport. */
+  costs: Partial<Record<Sport, Costs>>;
   /** The points of edge e are number shape[e] to shape[e + 1] - 1, with both ends. */
   shape: Uint32Array;
   px: Int32Array;
@@ -54,6 +82,29 @@ export interface Square {
   /** Where the climbs begin in the file, for scripts/trails, and whether there are any. Files from before 2027 have none. */
   climbs: number;
   hasClimbs: boolean;
+}
+
+/** What each edge costs from its first to its last end, and back: metres, multiplied by how unpleasant the way is, and the climb. */
+interface Costs {
+  forth: Float64Array;
+  back: Float64Array;
+}
+
+export function costsOf(square: Square, sport: Sport): Costs {
+  const known = square.costs[sport];
+  if (known) return known;
+  const { edges, metres, up, down, kind, factors, tags } = square;
+  const taste = TASTES[sport];
+  const [climb, fall] = taste ? [taste.up, taste.down] : [UP, DOWN];
+  // The search counts on it that no way costs less than its length.
+  const each = taste ? factors.map((f, i) => Math.max(1, f * taste.way(tags[i]))) : factors;
+  const costs = { forth: new Float64Array(edges), back: new Float64Array(edges) };
+  for (let i = 0; i < edges; i++) {
+    const flat = metres[i] * each[kind[i]];
+    costs.forth[i] = flat + climb * up[i] + fall * down[i];
+    costs.back[i] = flat + climb * down[i] + fall * up[i];
+  }
+  return (square.costs[sport] = costs);
 }
 
 const keyOf = (x: number, y: number) => (y + 90 * UNIT) * 360 * UNIT + x + 180 * UNIT;
@@ -97,8 +148,10 @@ export function readSquare(packed: Uint8Array, x: number, y: number): Square {
     from: new Int32Array(edges),
     to: new Int32Array(edges),
     kind: new Uint16Array(edges),
-    forth: new Float64Array(edges),
-    back: new Float64Array(edges),
+    metres: new Float32Array(edges),
+    up: new Uint16Array(edges),
+    down: new Uint16Array(edges),
+    costs: {},
     shape: new Uint32Array(edges + 1),
     px: new Int32Array(0),
     py: new Int32Array(0),
@@ -152,7 +205,7 @@ export function readSquare(packed: Uint8Array, x: number, y: number): Square {
       square.from[edge] = node;
       square.to[edge] = target;
       square.kind[edge] = kind;
-      square.forth[edge] = square.back[edge] = metres * factors[kind];
+      square.metres[edge] = metres;
       square.first[node + 1]++;
       square.first[target + 1]++;
       square.shape[++edge] = point;
@@ -161,9 +214,8 @@ export function readSquare(packed: Uint8Array, x: number, y: number): Square {
   square.climbs = at;
   square.hasClimbs = edges === 0 || at < data.length;
   for (let i = 0; i < edges && square.hasClimbs; i++) {
-    const [up, down] = [number(), number()];
-    square.forth[i] += UP * up + DOWN * down;
-    square.back[i] += UP * down + DOWN * up;
+    square.up[i] = number();
+    square.down[i] = number();
   }
   square.px = px.slice(0, point);
   square.py = py.slice(0, point);
@@ -316,7 +368,7 @@ class Queue {
  * The best way along trails from one tapped point to another, as a line with its ground. It starts and ends on the trail, not at the tapped
  * points. Throws NoPathError if there is no such way, OutsideError if there are no squares, or whatever `load` throws.
  */
-export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Promise<Pt[]> {
+export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare, sport: Sport = 'hike'): Promise<Pt[]> {
   /** Each one is only loaded once, also if `load` forgets it meanwhile. The number of them is what the search is allowed to use. */
   const loaded = new Map<string, Promise<Square | null>>();
   const fetch = (x: number, y: number) => {
@@ -379,7 +431,8 @@ export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Pro
   // Both on the same way. It may still be shorter around the other side, but only for a loop.
   const sameEdge = first.square === last.square && first.edge === last.edge;
   const between = last.part - first.part;
-  const direct = !sameEdge ? Infinity : between > 0 ? between * first.square.forth[first.edge] : -between * first.square.back[first.edge];
+  const [atFirst, atLast] = [costsOf(first.square, sport), costsOf(last.square, sport)];
+  const direct = !sameEdge ? Infinity : between > 0 ? between * atFirst.forth[first.edge] : -between * atFirst.back[first.edge];
 
   const seen = new Map<Square, Seen>();
   const about = (square: Square) => {
@@ -411,14 +464,14 @@ export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Pro
   };
 
   const ends: [number, number, number][] = [
-    [last.square.x[last.square.from[last.edge]], last.square.y[last.square.from[last.edge]], last.part * last.square.forth[last.edge]],
-    [last.square.x[last.square.to[last.edge]], last.square.y[last.square.to[last.edge]], (1 - last.part) * last.square.back[last.edge]],
+    [last.square.x[last.square.from[last.edge]], last.square.y[last.square.from[last.edge]], last.part * atLast.forth[last.edge]],
+    [last.square.x[last.square.to[last.edge]], last.square.y[last.square.to[last.edge]], (1 - last.part) * atLast.back[last.edge]],
   ];
   let best = direct;
   let arrived: { s: Seen; node: number; back: boolean } | null = null;
-  const toFrom = first.part * first.square.back[first.edge];
+  const toFrom = first.part * atFirst.back[first.edge];
   reach(about(first.square), first.square.from[first.edge], toFrom, -1);
-  reach(about(first.square), first.square.to[first.edge], (1 - first.part) * first.square.forth[first.edge], -1);
+  reach(about(first.square), first.square.to[first.edge], (1 - first.part) * atFirst.forth[first.edge], -1);
 
   const [costLimit, squareLimit] = [maxCost(straight), maxSquares(straight)];
   /** Loads the next squares on the way to the goal meanwhile. One after the other, a long way would mostly wait. */
@@ -475,11 +528,12 @@ export async function findTrail(from: LngLat, to: LngLat, load: LoadSquare): Pro
       reach(next, there, cost, -2);
       continue;
     }
+    const { forth: there, back } = costsOf(square, sport);
     for (let l = square.first[node]; l < square.first[node + 1]; l++) {
       const edge = square.links[l];
       const forth = square.from[edge] === node;
       const target = forth ? square.to[edge] : square.from[edge];
-      if (!s.done[target]) reach(s, target, cost + (forth ? square.forth : square.back)[edge], edge);
+      if (!s.done[target]) reach(s, target, cost + (forth ? there : back)[edge], edge);
     }
   }
 
