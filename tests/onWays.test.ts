@@ -50,18 +50,19 @@ const walk = (beside: (metre: number) => number, accuracy = 12) => Array.from({ 
 const WAY = { from: [-50, 0] as Spot, to: [400, 0] as Spot };
 const far = (points: { lat: number; lng: number }[]) => Math.max(...points.map((p) => Math.abs(metres(p)[1])));
 
-test('with a weak signal, the way counts far more than GPS', async () => {
+test('with a weak signal, the line comes closer to the way, but never by more than 3 m', async () => {
   const line = await onWays(walk(() => 7), load(squareOf([WAY])));
   expect(line).toHaveLength(60);
-  expect(far(line)).toBeLessThan(2);
+  expect(far(line)).toBeCloseTo(4, 1);
+  expect(far(await onWays(walk(() => 2), load(squareOf([WAY]))))).toBeLessThan(1);
   // Along the way, nobody knows better than GPS.
   line.forEach((p, i) => expect(metres(p)[0]).toBeCloseTo(i * 5, 0));
 });
 
-test('with a good signal, the line stays closer to GPS', async () => {
-  const line = await onWays(walk(() => 3, 4), load(squareOf([WAY])));
-  expect(far(line)).toBeGreaterThan(1.5);
-  expect(far(line)).toBeLessThan(2.5);
+test('with a good signal, only GPS counts', async () => {
+  expect(far(await onWays(walk(() => 3, 5), load(squareOf([WAY]))))).toBeCloseTo(3, 5);
+  // And there is no step where it gets weaker.
+  expect(far(await onWays(walk(() => 3, 6), load(squareOf([WAY]))))).toBeGreaterThan(2.4);
 });
 
 test('who leaves the way, crosses one or is where the map has none stays where GPS says', async () => {
@@ -79,13 +80,13 @@ test('of two ways side by side, it stays on the one it came from', async () => {
   // After 150 m, GPS is nearer to the other one for a while, but nobody can get there.
   const other = { from: [-50, 16] as Spot, to: [400, 16] as Spot };
   const line = await onWays(walk((m) => (m > 150 && m < 220 ? 9 : 1)), load(squareOf([WAY, other])));
-  expect(far(line)).toBeLessThan(6);
+  expect(far(line)).toBeLessThan(6.5);
 });
 
 test('streets are wide, so they count less than trails', async () => {
-  const street = await onWays(walk(() => 6), load(squareOf([{ ...WAY, tags: 'highway=residential surface=asphalt' }])));
-  const trail = await onWays(walk(() => 6), load(squareOf([WAY])));
-  expect(far(street)).toBeGreaterThan(far(trail) + 1);
+  const street = await onWays(walk(() => 3), load(squareOf([{ ...WAY, tags: 'highway=residential surface=asphalt' }])));
+  const trail = await onWays(walk(() => 3), load(squareOf([WAY])));
+  expect(far(street)).toBeGreaterThan(far(trail) + 0.5);
 });
 
 test('without a connection it fails, so that it can be tried again', async () => {

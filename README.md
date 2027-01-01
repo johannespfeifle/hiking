@@ -338,21 +338,20 @@ record, the last 30 points still move a little. What GPS measured stays beside t
 
 **After the hike, what the map knows** (`lib/onWays.ts`). In a forest or between houses, GPS is off to the same side for minutes, and nothing in it shows that. But the map knows where the ways are. So they count
 as a second measurement, once, when the page of the hike or the list is open with a connection. It looks how likely you were on which way: if it is near, goes in the same direction, and if you could get there from
-the point before (a hidden Markov model, as usual for putting tracks on maps). Nothing snaps: the worse GPS was, the more a way counts, and the line on the map may itself be 2.5 m off, or 5 m for a street. Whoever
-leaves the ways stays where GPS says. It costs nothing while you record.
+the point before (a hidden Markov model, as usual for putting tracks on maps). Nothing snaps: what GPS measured stays the line, and a way moves a point by 3 m at most. Where GPS says that it is exact
+to 5 m, it does nothing. The line on the map may itself be 2.5 m off, or 5 m for a street, and whoever leaves the ways stays where GPS says. It costs nothing while you record.
 
 On imitated walks on real ways, so many of the points were within 3 m:
 
 | | GPS, speed and direction | with the ways |
 | --- | --- | --- |
-| clear sky, on trails | 87 % | 96 % |
-| forest, on trails | 57 % | 86 % |
-| town, on streets | 44 % | 67 % |
-| the way is not on the map, or there is none | 53 to 90 % | the same |
-| forest, 12 m beside a way for the whole walk | 56 % | 48 % |
+| clear sky, on trails | 87 % | 87 % |
+| forest, on trails | 57 % | 77 % |
+| town, on streets | 48 % | 58 % |
+| the way is not on the map, or there is none | 43 to 88 % | the same |
+| forest, 12 m beside a way for the whole walk | 56 % | 51 % |
 
-The last one is the price: nobody can tell from so weak a signal that it was not the way. In a harder test, with people 4 m beside every way in town, also beside footpaths, the ways help less there: 9 of 10
-points were within 5.4 to 6.7 m instead of 7.3 to 10.5 m, and only half of them within 3 m. So 3 m are not reached in a town.
+The last one is the price: nobody can tell from so weak a signal that it was not the way. And in a town, 3 m are not reached.
 
 - "Export GPX" also writes what GPS measured at each point (`app:gps`), so that the line can be checked. Other apps skip that.
 - The numbers of a recording show how exact GPS is right now.

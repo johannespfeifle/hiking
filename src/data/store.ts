@@ -111,6 +111,8 @@ const MIGRATIONS = [
   `,
   // Their lines can get better with the ways on the map, which happens together with the heights, see services/level.ts.
   'UPDATE hikes SET ground = NULL WHERE id IN (SELECT hikeId FROM trackPoints WHERE gpsLat IS NOT NULL);',
+  // Once more, because the first version pulled them too far to the ways.
+  'UPDATE hikes SET ground = NULL WHERE id IN (SELECT hikeId FROM trackPoints WHERE gpsLat IS NOT NULL);',
 ];
 /** What GPS said about a point of a hike. */
 export type MeasuredPoint = Fix & { segment: number };

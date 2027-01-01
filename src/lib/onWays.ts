@@ -13,6 +13,9 @@ const LEFT = 0.5;
 const BEST = 2;
 /** The line points about so far beside the way, in degrees. */
 const BESIDE = 20;
+/** A way never moves a point further than this, in metres. And it does nothing if GPS is this exact, and everything it may from the second on. */
+const PULL = 3;
+const EXACT = [5, 10];
 /** Ways further away are never looked at, in metres. */
 const REACH = 40;
 /** How unlikely a way may be before the person was rather on none, as half the square of how many times further off it is than usual. */
@@ -131,8 +134,8 @@ const anyOf = (costs: number[]) => {
 
 /**
  * Moves the points of a line towards the ways on the map, where the person was probably on them: if they are near, go in the same direction, and if one
- * can get there from the point before. That is a hidden Markov model, as usual for putting tracks on maps. But nothing snaps. The worse GPS was, the more
- * a way counts, and whoever was on none stays where GPS says. `load` throws without a connection.
+ * can get there from the point before. That is a hidden Markov model, as usual for putting tracks on maps. But nothing snaps: a way only counts where GPS
+ * was weak, and only a little, and whoever was on none stays where GPS says. `load` throws without a connection.
  */
 export async function onWays<P extends Pick<TrackPoint, 'lat' | 'lng' | 'accuracy'>>(track: P[], load: LoadSquare): Promise<P[]> {
   if (track.length < 3) return track;
@@ -217,6 +220,9 @@ export async function onWays<P extends Pick<TrackPoint, 'lat' | 'lng' | 'accurac
       shifts[i][0] += likely * weight * shift[0];
       shifts[i][1] += likely * weight * shift[1];
     });
+    const rough = ((track[i].accuracy ?? EXACT[1]) - EXACT[0]) / (EXACT[1] - EXACT[0]);
+    const less = Math.min(1, Math.max(0, rough)) * Math.min(1, PULL / (Math.hypot(...shifts[i]) || 1));
+    shifts[i] = [shifts[i][0] * less, shifts[i][1] * less];
     if (i === 0) break;
     const ahead = options[i - 1].map((_, j) => anyOf(options[i].map((b, k) => changes[i][j][k] + b.cost + after[k])));
     const low = Math.min(...ahead);
