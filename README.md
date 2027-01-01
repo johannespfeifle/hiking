@@ -296,6 +296,8 @@ There is one way to record, without any choice. Two things stay on, and everythi
 
 - **GPS at its best, from the start to the end**, with one setting that never changes: not with the battery, not while you stand still. A modern GPS chip needs little. What costs more is
   waking up the phone all the time.
+  On a hike, iOS is not told that it is a workout: Apple names [hikes and walking](https://developer.apple.com/videos/play/wwdc2020/10660/) as "other navigation", which is
+  [not tied to paths](https://developer.apple.com/documentation/corelocation/clactivitytype/othernavigation). Runs are workouts for Apple.
 - **A small recorder in Swift** (`modules/background-session`) that collects the positions, one every 5 m. With the screen off, the rest of the app sleeps and takes them in every 2 minutes, or
   every minute with a route. While the app is open, each one arrives at once.
 - The barometer is on for one value every 20 seconds, at a moment when the phone is awake anyway. The steps come from the counter that the iPhone runs all day.

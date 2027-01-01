@@ -12,6 +12,8 @@ interface Kind {
   fastest: number;
   /** So many times further apart are the points of the track than on a hike. */
   apart: number;
+  /** Whether iOS is told that this is a workout. Then it seems to put people onto the paths that it knows, sometimes onto the wrong one. */
+  workout: boolean;
   /** How long positions are collected with the screen off while a route is followed. A wrong turn is noticed that late. */
   watch: number;
   /** Minutes for a kilometre, for 100 m up and for 100 m down. */
@@ -20,18 +22,18 @@ interface Kind {
 
 export const SPORTS: Record<Sport, Kind> = {
   hike: {
-    name: 'Hike', many: 'Hikes', start: 'Start walking', gpx: 'hiking', slowest: 0.3, fastest: 3, apart: 1, watch: 60_000,
+    name: 'Hike', many: 'Hikes', start: 'Start walking', gpx: 'hiking', slowest: 0.3, fastest: 3, apart: 1, workout: false, watch: 60_000,
     // Like on the yellow signs in Switzerland, without breaks. They count each slope on its own, see hikingTime in https://github.com/geoadmin/web-mapviewer.
     // This comes close to it: on 17 stages of SwitzerlandMobility it is 4 % too short to 5 % too long. DIN 33466 (4 km/h, 300 m/h up, 500 m/h down) was 17 to 43 % too long.
     time: [13, 10, 3],
   },
   run: {
-    name: 'Run', many: 'Runs', start: 'Start running', gpx: 'running', slowest: 0.5, fastest: 6, apart: 1, watch: 30_000,
+    name: 'Run', many: 'Runs', start: 'Start running', gpx: 'running', slowest: 0.5, fastest: 6, apart: 1, workout: true, watch: 30_000,
     // Runners count 100 m up like another kilometre.
     time: [6.5, 6.5, 0],
   },
   ride: {
-    name: 'Ride', many: 'Rides', start: 'Start riding', gpx: 'cycling', slowest: 1, fastest: 20, apart: 2, watch: 15_000,
+    name: 'Ride', many: 'Rides', start: 'Start riding', gpx: 'cycling', slowest: 1, fastest: 20, apart: 2, workout: true, watch: 15_000,
     // A trekking bike at 18 km/h. Only a first guess, like the one for runs: after a kilometre, the person's own speed counts.
     time: [3.3, 6, 0],
   },

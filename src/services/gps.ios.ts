@@ -6,7 +6,7 @@ import { barometerAt } from './barometer';
 
 /** Own code for the iPhone, in `modules/background-session`. */
 const native = requireOptionalNativeModule<{
-  start(metres: number, collect: number): Promise<void>;
+  start(metres: number, collect: number, isWorkout: boolean): Promise<void>;
   stop(): Promise<void>;
   isOn(): Promise<boolean>;
   take(): Promise<{ positions: number[][]; pressures: number[] }>;
@@ -17,9 +17,9 @@ const native = requireOptionalNativeModule<{
 }>('BackgroundSession');
 
 /** Turns on the best GPS there is. A position comes every so many metres, and with the screen off they are handed over together after `collect` milliseconds. */
-export async function startGps(metres: number, collect: number) {
+export async function startGps(metres: number, collect: number, isWorkout: boolean) {
   if (!native) throw new Error('This version of the app cannot record. Install it again.');
-  await native.start(metres, collect);
+  await native.start(metres, collect, isWorkout);
 }
 
 /** Older versions of the app recorded in another way. iOS would go on with that after an update. */

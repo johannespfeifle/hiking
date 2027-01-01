@@ -32,10 +32,12 @@ final class Recorder: NSObject, CLLocationManagerDelegate {
   /// The barometer would wake the app every second. One value in this time is enough, because nobody climbs more than some metres in it.
   private static let every = 20.0
 
-  /// Is called again when one of both changes.
-  func start(metres: Double, collect: Double) {
+  /// Is called again when one of them changes.
+  func start(metres: Double, collect: Double, isWorkout: Bool) {
     self.metres = metres
     self.collect = collect
+    // Apple names runs as workouts, but hikes and walking as other navigation, whose positions are "not tied to a road network, paths, or trails".
+    manager.activityType = isWorkout ? .fitness : .otherNavigation
     guard !isOn else {
       if manager.distanceFilter != kCLDistanceFilterNone {
         manager.distanceFilter = metres
@@ -49,7 +51,6 @@ final class Recorder: NSObject, CLLocationManagerDelegate {
     manager.desiredAccuracy = kCLLocationAccuracyBest
     // Whoever stands still at the start needs a first position, and the first ones are rough.
     manager.distanceFilter = kCLDistanceFilterNone
-    manager.activityType = .fitness
     // iOS can pause GPS by itself, but does not start it again while the app is in the background.
     manager.pausesLocationUpdatesAutomatically = false
     manager.allowsBackgroundLocationUpdates = true
@@ -162,8 +163,8 @@ public final class BackgroundSessionModule: Module {
     Events("onPositions")
 
     /// The first time, it has to be called while the app is open.
-    AsyncFunction("start") { (metres: Double, collect: Double) in
-      self.recorder.start(metres: metres, collect: collect / 1000)
+    AsyncFunction("start") { (metres: Double, collect: Double, isWorkout: Bool) in
+      self.recorder.start(metres: metres, collect: collect / 1000, isWorkout: isWorkout)
     }.runOnQueue(.main)
 
     AsyncFunction("stop") {

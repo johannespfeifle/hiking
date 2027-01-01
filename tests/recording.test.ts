@@ -6,7 +6,7 @@ const phone = vi.hoisted(() => {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
   return {
-    app, level: 0.8, on: false, metres: 0, collect: 0, starts: 0, waiting: [] as Fix[], granted: true, network: 'CTRadioAccessTechnologyLTE', seconds: 0, steps: 50,
+    app, level: 0.8, on: false, metres: 0, collect: 0, isWorkout: false, starts: 0, waiting: [] as Fix[], granted: true, network: 'CTRadioAccessTechnologyLTE', seconds: 0, steps: 50,
     /** A route is being followed. */
     follows: false,
     followed: 0,
@@ -26,7 +26,8 @@ vi.mock('expo-battery', () => ({
 }));
 vi.mock('expo-location', () => ({ hasServicesEnabledAsync: async () => true, requestForegroundPermissionsAsync: async () => ({ granted: phone.granted }) }));
 vi.mock('../src/services/gps', () => ({
-  startGps: async (metres: number, collect: number) => void Object.assign(phone, { metres, collect, on: true, starts: phone.starts + (phone.on ? 0 : 1) }),
+  startGps: async (metres: number, collect: number, isWorkout: boolean) =>
+    void Object.assign(phone, { metres, collect, isWorkout, on: true, starts: phone.starts + (phone.on ? 0 : 1) }),
   stopGps: async () => void Object.assign(phone, { on: false, waiting: [] }),
   isGpsOn: async () => phone.on,
   onFixes: (tell: () => Promise<void>) => void (phone.tell = tell),
@@ -177,6 +178,13 @@ test('with a route, positions come sooner, and for the faster ones even more', a
   await walk(50);
   expect(phone.followed).toBe(10);
   expect(points()).toHaveLength(5);
+});
+
+test('iOS is told that a run is a workout, but not a hike', async () => {
+  await startHike('run');
+  expect(phone.isWorkout).toBe(true);
+  await changeSport('hike');
+  expect(phone).toMatchObject({ isWorkout: false, starts: 1 });
 });
 
 test('the circle starts the sport from the last time, also after a change on the way', async () => {

@@ -16,7 +16,7 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(TASK, async ({ 
 });
 
 /** Android wakes the app for every position, and allows no other request while the app is in the background. */
-export async function startGps(metres: number, _collect: number) {
+export async function startGps(metres: number, _collect: number, _isWorkout: boolean) {
   if (await isGpsOn()) return;
   await Location.startLocationUpdatesAsync(TASK, {
     accuracy: Location.Accuracy.Highest,

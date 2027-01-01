@@ -99,7 +99,7 @@ async function checkPermission() {
 }
 
 /** With a route, positions are not collected for so long, because a wrong turn has to be noticed in time. */
-const listen = () => startGps(step(), getNavigation() ? kind().watch : COLLECT);
+const listen = () => startGps(step(), getNavigation() ? kind().watch : COLLECT, kind().workout);
 
 /** The one from the last time, for whoever starts along a route without choosing one. */
 export const lastSport = (): Sport => toSport(store.getSetting('sport'));
@@ -114,7 +114,7 @@ export async function updateGps() {
 /** GPS has to start before the recording, because it can fail. */
 async function begin(now: number, sport: Sport) {
   way = findWay(now);
-  await startGps(SPORTS[sport].apart * STEP, COLLECT);
+  await startGps(SPORTS[sport].apart * STEP, COLLECT, SPORTS[sport].workout);
 }
 
 /** Now there is a recording, and it is known whether there is a route. */
