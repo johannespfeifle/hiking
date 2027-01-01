@@ -329,7 +329,7 @@ Each position of GPS is some metres off. Joined as they are, they make a zigzag.
   counter notices it half a minute later. After a minute of rest, a position also has to be 15 m and twice its inaccuracy away. The others are held back. If they show that you moved after all, they count,
   so nothing gets lost if the phone is wrong about both.
 - **The start.** GPS is rough when it was just turned on, and gets more exact from second to second. While you still stand there, the track waits until it is exact to 10 m, or until you take your first
-  steps, and begins with the best position so far. From the very first one, a hook would lead to your door. Nobody waits longer than three minutes.
+  steps, and begins with the best position so far. From the very first one, a hook would lead to your door. Everything since your first step belongs to the way. Nobody waits longer than three minutes.
 
 **Then, where you really were** (`lib/clean.ts`). GPS also measures your speed and direction, and far better than places. A Kalman filter takes all of that together, runs over the track forwards and then
 backwards, as usual for tracks, and finds the most likely place for each position. Rough ones count little, and those that are far off even less. Bends and hairpins stay, because the direction tells when you

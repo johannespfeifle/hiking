@@ -61,8 +61,8 @@ export interface Way {
 export function findWay(start: number) {
   /** The last point of the track. */
   let last: Fix | null = null;
-  /** Before the track has one: the most exact position at the start. */
-  let first: Fix | null = null;
+  /** Before the track has one: everything since the start. */
+  let early: Fix[] = [];
   let latest = start;
   let signs = 0;
   let noSigns = 0;
@@ -88,12 +88,20 @@ export function findWay(start: number) {
   /**
    * GPS is rough when it was just turned on, and gets more exact from second to second. So for whoever still stands at the start, the track begins
    * when it is exact, or when they leave, with the most exact position until then. From the very first one, a hook would lead to the real start.
+   * Returns where the track begins, and what came after the person left, so nothing of the way gets lost.
    */
   async function begin(fix: Fix, steps: Way['steps']): Promise<Fix[]> {
-    const count = (await steps?.(start, fix.t)) ?? null;
-    const left = count === null || count >= FIRST_STEPS || (recent.length === TIMES && recent.every(isFast));
-    if (!first || (!left && !isFast(fix) && fix.accuracy! <= first.accuracy!)) first = fix;
-    return left || first.accuracy! <= EXACT || fix.t - start >= WAITS ? [first] : [];
+    // Without a step counter, nobody knows if they still stand there.
+    const walked = async (to: Fix) => ((await steps?.(start, to.t)) ?? FIRST_STEPS) >= FIRST_STEPS;
+    early.push(fix);
+    const walks = await walked(fix);
+    const rides = recent.length === TIMES && recent.every(isFast);
+    if (!walks && !rides && (fix.accuracy! > EXACT || isFast(fix)) && fix.t - start < WAITS) return [];
+    // How many are from before they left. The step counter is late: it knows that only now, or if it still says nothing, they may have left half a minute ago.
+    let stood = early.length;
+    while (stood > 1 && (walks ? await walked(early[stood - 1]) : rides && fix.t - early[stood - 1].t < STEPS_TIME)) stood--;
+    const first = early.slice(0, stood).reduce((best, f) => (f.accuracy! <= best.accuracy! ? f : best));
+    return [first, ...early.slice(walks ? stood : Math.max(stood, early.length - TIMES)).filter((f) => f !== fix)];
   }
   const isFurther = (from: Fix, to: Fix, step: number) => distance(from, to) >= step * 0.9;
   const isGone = (from: Fix, to: Fix, times: number) => distance(from, to) > GONE + times * to.accuracy!;
@@ -145,8 +153,13 @@ export function findWay(start: number) {
     }
     for (const fix of [...fixes].sort((a, b) => a.t - b.t)) {
       if (!isGood(fix)) continue;
-      if (!last) add(await begin(fix, way.steps));
-      if (last && last !== fix) add(await next(last, fix, way));
+      if (!last) {
+        const [first, ...later] = await begin(fix, way.steps);
+        if (!first) continue;
+        add([first]);
+        held = later;
+      }
+      if (last !== fix) add(await next(last!, fix, way));
     }
     return points;
   };

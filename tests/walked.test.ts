@@ -4,11 +4,11 @@ import { findWay, type Way } from '../src/lib/walked';
 
 type Place = [metres: number, seconds: number, more?: Partial<Fix>];
 const WALK: Way = { step: 5, fastest: 3 };
+const measured = (places: Place[]) =>
+  places.map(([metres, seconds, more]): Fix => ({ lat: 47 + metres / 111195, lng: 11, ele: null, accuracy: 5, speed: 1, t: seconds * 1000, ...more }));
+const metres = (fixes: Fix[]) => fixes.map((f) => Math.round((f.lat - 47) * 111195));
 /** Which of these places, in metres to the north after so many seconds, become points of the track. */
-async function kept(places: Place[], way: Partial<Way> = {}, start = -1) {
-  const fixes = places.map(([metres, seconds, more]): Fix => ({ lat: 47 + metres / 111195, lng: 11, ele: null, accuracy: 5, speed: 1, t: seconds * 1000, ...more }));
-  return (await findWay(start)(fixes, { ...WALK, ...way })).map((f) => Math.round((f.lat - 47) * 111195));
-}
+const kept = async (places: Place[], way: Partial<Way> = {}, start = -1) => metres(await findWay(start)(measured(places), { ...WALK, ...way }));
 const line = (from: number, to: number, seconds: number, more?: Partial<Fix>): Place[] =>
   Array.from({ length: (to - from) / 10 + 1 }, (_, i) => [from + i * 10, seconds + i * 10, more]);
 
@@ -42,7 +42,29 @@ test('whoever goes at once loses nothing of the start, however rough it is', asy
   expect(await kept([...goes, ...line(30, 40, 24)], { steps: async () => null }, 0)).toEqual(all);
   // On a bike, without steps, it takes four positions to be sure. The line still begins where the ride did.
   const rides = [0, 20, 40, 60, 80, 100].map((m, i): Place => [m, 1 + i * 4, { accuracy: 40 - 4 * i, speed: 5 }]);
-  expect(await kept(rides, { step: 10, fastest: 20, steps: async () => 0 }, 0)).toEqual([0, 60, 80, 100]);
+  expect(await kept(rides, { step: 10, fastest: 20, steps: async () => 0 }, 0)).toEqual([0, 20, 40, 60, 80, 100]);
+});
+
+test('a step counter that is late cuts nothing off the start', async () => {
+  // They stand for 20 seconds, then run, and first GPS is too rough to know how fast. With the app open, each position comes at once.
+  const runs = Array.from({ length: 20 }, (_, i): Place => {
+    const [second, accuracy] = [2 + i * 2, 45 - i];
+    return [Math.max(0, second - 20) * 3, second, { accuracy, speed: accuracy > 33 ? null : 3, speedAccuracy: 0.5 }];
+  });
+  for (const late of [0, 5, 8, 15]) {
+    let now = 0;
+    const steps = async (_: number, to: number) => (Math.max(0, Math.min(to / 1000, now - late) - 20) * 5) / 2;
+    const add = findWay(0);
+    const track: number[] = [];
+    for (const fix of measured(runs)) {
+      now = fix.t / 1000;
+      track.push(...metres(await add([fix], { ...WALK, fastest: 8, steps })));
+    }
+    // A straight line from where they stood to the first position that is sure.
+    expect(track[0]).toBe(0);
+    expect(track[1]).toBeLessThanOrEqual(18);
+    expect(track.at(-1)).toBe(60);
+  }
 });
 
 test('a position that jumps away needs a second one that agrees', async () => {
