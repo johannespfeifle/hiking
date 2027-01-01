@@ -99,13 +99,18 @@ tapOnce() {
   kill "$follow" 2>/dev/null; pkill -f "tail -f $log"
   return "$ended"
 }
+# A real phone keeps measuring while it lies still. The simulator does not, so it goes to and fro by a metre, for half an hour.
+# Positions from `set` have no speed, as if they came from Wi-Fi, and a recording leaves those out.
+lie() { xcrun simctl location "$phone" start --speed=0.1 --interval=4 $(for _ in $(seq 90); do echo 46.65001,8.0500 46.65000,8.0500; done); }
 # The tool often breaks down on a busy Mac, so it gets a second try with a fresh app.
 tapAll() {
+  [ "$test" = look ] && lie
   if ! tapOnce 1; then
     echo '##[warning]The tool that taps did not get to the end. Trying again.'
     find ~/.maestro/tests "$out" -name 'look-*.png' -delete 2>/dev/null
     alive
     fresh
+    [ "$test" = look ] && lie
     if ! tapOnce 2; then
       echo '##[error]The tool that taps did not get to the end twice, so not everything was tried.'
       failed=1
@@ -356,9 +361,6 @@ if [ "$test" = look ]; then
   tap 'Black map'
   tap Close
   picture look-24-black 9000
-  # A real phone keeps measuring while it lies still. The simulator does not, so it goes to and fro by a metre, for a quarter of an hour.
-  # Positions from `set` have no speed, as if they came from Wi-Fi, and a recording leaves those out.
-  xcrun simctl location "$phone" start --speed=0.1 --interval=4 $(for _ in $(seq 45); do echo 46.65001,8.0500 46.65000,8.0500; done)
   tapAll
   echo 'Routes:'; db 'SELECT name FROM routes'
   echo 'Hikes:'; db 'SELECT name, status FROM hikes'
