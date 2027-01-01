@@ -4,7 +4,7 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, type GestureResponderEvent } from 'react-native';
+import { Platform } from 'react-native';
 
 // Map images that were already seen are kept, so that the mobile radio stays idle.
 OfflineManager.setMaximumAmbientCacheSize(300 * 1024 * 1024).catch((e) => console.warn('Map memory:', e));
@@ -17,22 +17,6 @@ LogManager.onLog(({ message }) => {
 });
 
 export { Camera, Images, Layer, type CameraRef, type LngLat } from '@maplibre/maplibre-react-native';
-
-// `scripts/try-ios.sh` creates this file before it taps. Then every tap that arrives is written to it.
-const tapFile = new File(Paths.document, 'taps.txt');
-const taps: string[] | null = tapFile.exists ? [] : null;
-const note = (what: string) => {
-  if (!taps) return;
-  taps.push(`${new Date().toISOString().slice(11, 23)} ${what}`);
-  tapFile.write(taps.join('\n') + '\n');
-};
-
-/** Shows whether a tap that did nothing reached the app at all. */
-const touches = taps && {
-  onTouchStart: (e: GestureResponderEvent) => note(`touch ${Math.round(e.nativeEvent.pageX)},${Math.round(e.nativeEvent.pageY)}`),
-  onTouchEnd: () => note('touch over'),
-  onTouchCancel: () => note('touch cancelled'),
-};
 
 /**
  * The library sends all lines and the style to the map as text, and writes that text anew whenever anything on the screen changes, such as at
@@ -48,20 +32,14 @@ function asText<T extends object>(value: T | string): string {
 export const GeoJSONSource = ({ data, ...props }: GeoJSONSourceProps) => <NativeGeoJSONSource {...props} data={asText(data)} />;
 /** When a symbol lost its selection without being asked to. The library then taps the map once more, in the same moment. */
 let lost = 0;
-export const Map = ({ mapStyle, onPress, onLongPress, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
+export const Map = ({ mapStyle, onPress, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
   <NativeMap
     {...props}
-    {...touches}
     mapStyle={asText(mapStyle)}
     onPress={(e) => {
       const real = Date.now() - lost > 100;
-      note(`map ${e.nativeEvent.point.map(Math.round).join(',')}${real ? '' : ' ignored'}`);
       lost = 0;
       if (real) onPress?.(e);
-    }}
-    onLongPress={(e) => {
-      note(`map held ${e.nativeEvent.point.map(Math.round).join(',')}`);
-      onLongPress?.(e);
     }}
   />
 );
@@ -99,7 +77,6 @@ export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'se
     selected,
     style: { overflow: 'hidden', left: placed ? 1 : 0 } as const,
     onSelect: () => {
-      note(`${marker.id} selected${selected ? ' again' : ''}${pressed.current ? ' by its press' : ''}`);
       if (selected) return;
       asked.current = false;
       setSelected(true);
@@ -107,7 +84,6 @@ export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'se
       pressed.current = false;
     },
     onDeselect: () => {
-      note(`${marker.id} deselected${asked.current ? '' : ' unasked'}`);
       if (!asked.current) lost = Date.now();
       pressed.current = false;
     },
@@ -117,7 +93,6 @@ export function Marker({ onPress, ...marker }: Omit<MarkerProps, 'onPress' | 'se
       {...marker}
       {...ios}
       onPress={(e) => {
-        note(`${marker.id} pressed`);
         if (!onPress) return;
         e.stopPropagation();
         pressed.current = true;

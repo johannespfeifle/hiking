@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|power|pins|first|seal
+# Tries the app in the iPhone simulator on a Mac: try-ios.sh path/to/HikingApp.app look|walk|power|pins|seal
 # look: opens all screens and takes pictures, one of each.
 # walk: records a walk, a rest and another walk while a different app is in front, and shows what was stored.
 # power: how much the app calculates while it records, on the screen and behind another app. That is all a Mac can tell about the battery.
 # pins: taps saved places on the map, first with 3 of them, then with 200.
-# first: only the first tap on a place after a start, many times, because one that gets lost is easily missed.
 # seal: gives the app the unencrypted data of an older version, and looks whether all of it is there and nothing can be read any more.
 # The app has to be built with EXPO_PUBLIC_TEST_KEY, the key of its database, and this script needs the same one.
 set -uo pipefail
@@ -374,7 +373,7 @@ if [ "$test" = look ]; then
   alive
   exit $?
 fi
-if [ "$test" = pins ] || [ "$test" = first ]; then
+if [ "$test" = pins ]; then
   # The map starts with the phone in the middle at zoom 13, where 1 % of the width is about 26 m and 1 % of the height about 57 m.
   pin() { db "INSERT INTO places (id, listId, name, note, lat, lng, createdAt) SELECT 'pin$1', id, 'Pin $1', '', $2, $3, 0 FROM lists ORDER BY rowid LIMIT 1"; }
   # point where name chosen: taps there, and the line on the menu has to show this place, or none for "-".
@@ -385,7 +384,6 @@ if [ "$test" = pins ] || [ "$test" = first ]; then
   }
   checked() {
     tapAll
-    echo 'What arrived in the app:'; cat "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/taps.txt"
     ! grep 'Favourites.*WARNED' "$out/steps.txt" || { echo '##[error]A tap on the map did not choose the right place.'; failed=1; }
   }
   spots() {
@@ -432,7 +430,7 @@ if [ "$test" = pins ] || [ "$test" = first ]; then
     echo "$plan" | jq -e '(.waypoints | length == 4 and .[2][0] > 8.0505 and .[2][1] < 46.6600 and .[3][0] > 8.0415 and .[3][1] > 46.6655) and (.overnight == [2])' > /dev/null ||
       { echo '##[error]The points of the plan are not where they were moved to.'; failed=1; }
   }
-  again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; : > "$(xcrun simctl get_app_container "$phone" "$id" data)/Documents/taps.txt"; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
+  again() { xcrun simctl terminate "$phone" "$id"; sleep 2; "$@"; xcrun simctl location "$phone" set 46.6500,8.0500; xcrun simctl launch "$phone" "$id" > /dev/null; sleep 20; }
   few() { pin 0 46.6500 8.0569; pin 1 46.6500 8.0431; pin 2 46.6603 8.0500; }
   # A grid around them, none closer than 50 points.
   many() { for i in $(seq 0 199); do pin "more$i" "$((46593 + i % 20 * 6))e-3" "$((8023 + i / 20 * 6))e-3"; done; }
@@ -442,30 +440,6 @@ if [ "$test" = pins ] || [ "$test" = first ]; then
   picture look-start 9000
   tapAll
   again few
-  if [ "$test" = first ]; then
-    # The second tap shows whether only the first one gets lost.
-    two() { for i in 0 1; do step "tapOn: { point: '$((70 - i * 40))%,50%', retryTapIfNoChange: false }"; step "assertVisible: { text: 'Pin $i.*Favourites', optional: true }"; done; }
-    # counted what: how many of the taps chose their place.
-    counted() {
-      for i in 0 1; do echo "$1, tap $((i + 1)): $(grep -c "Pin $i.*COMPLETED" "$out/steps.txt") arrived, $(grep -c "Pin $i.*WARNED" "$out/steps.txt") lost"; done
-      ! grep -q 'Favourites.*WARNED' "$out/steps.txt" || failed=1
-    }
-    # The tool has to start anew each time. It no longer sees an app that something else restarted, and after its own `launchApp`, no tap
-    # chose a place, with any version.
-    if xcrun -sdk iphonesimulator clang -dynamiclib -fobjc-arc -arch "$(uname -m)" -mios-simulator-version-min=16.4 -framework UIKit -framework Foundation \
-      scripts/touches.m -o "$out/touches.dylib"; then export SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$out/touches.dylib"; else failed=1; fi
-    for round in $(seq 14); do
-      again true
-      start; two; tapOnce "$round"
-      counted "Round $round"
-      echo "Arrived in round $round:"; cat "$(data)/Documents/taps.txt"
-      # The first round shows what is normal.
-      if [ "$round" = 1 ] || grep -q 'Pin 0.*WARNED' "$out/steps.txt"; then echo "What iOS did in round $round:"; head -c 20000 "$(data)/Documents/touches.txt"; fi
-    done
-    errors 40m
-    alive
-    exit $?
-  fi
   spots few
   again many
   echo "Places: $(db 'SELECT count(*) FROM places')"

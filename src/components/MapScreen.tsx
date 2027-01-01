@@ -14,7 +14,7 @@ import { Sheet, SheetScroll } from './Sheet';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordScreen } from './RecordPanel';
-import { Scale, setScale } from './Scale';
+import { Scale, setScale, setScaleRoom } from './Scale';
 import { SportButtons } from './SportButtons';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
@@ -107,6 +107,8 @@ const BUSY = ['/sync', '/import'];
 const SIDEBAR = 440;
 /** The north arrow that the map library draws on the phone. */
 const COMPASS = 40;
+/** Where the scale begins, below the buttons at the right. */
+const SCALE = WEB ? (MOUSE ? 230 : 208) : 12 + COMPASS + 10 + 44 + 32;
 /** Enough for a plan without scrolling, in screen points. */
 const LOW = 392;
 /** The height of the menu. */
@@ -958,6 +960,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const empty = !planWindow && !searchWindow && !pagesShown && !layers && !details;
   /** The window stands on the menu. While something is typed on a page, the menu is not there. */
   const joined = !empty && !away;
+  /** The scale ends above the menu, or above a window that is not beside the map. */
+  const fitScale = useCallback(() => {
+    setScaleRoom(height - insets.top - SCALE - bottom - lower.current - (wide ? 0 : covered.current) - 16);
+  }, [wide, height, bottom, insets.top]);
+  useEffect(fitScale, [fitScale, room, empty]);
   useEffect(() => {
     if (empty) covered.current = 0;
     if (follow && visible) showMe();
@@ -970,7 +977,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       {!WEB && !numbers && (
         <View style={[local.position, { top: insets.top + 12 + COMPASS + 10 }]} pointerEvents="box-none">
           {position}
-          {scale}
+          <View style={local.below} pointerEvents="none">{scale}</View>
         </View>
       )}
       <KeyboardAvoidingView
@@ -998,6 +1005,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
             max={() => (free ? covered.current : upper.current - (WEB ? TALL_BUTTON : 0))}
             onHeight={(h) => {
               covered.current = h;
+              fitScale();
               // The page of the hike, the list it was chosen in, or the line that is left of it.
               if (!tall && (!openWindow || getMap().selectedPlace || /^\/(route\/|hike)/.test(openWindow))) refit();
             }}
@@ -1093,8 +1101,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
 
 const local = StyleSheet.create({
   position: { position: 'absolute', right: 12, alignItems: 'flex-end', gap: 14 },
+  below: { marginTop: 18, marginRight: 2 },
   /** In the browser. The buttons for zooming are in between, and belong to the library. */
-  scale: { position: 'absolute', right: 12, top: '100%', marginTop: 14 },
+  scale: { position: 'absolute', right: 14, top: '100%', marginTop: 32 },
   /** The menu and the sidebar float over the map and are only as tall as their content. */
   over: { position: 'absolute', left: 12, right: 12, alignItems: 'flex-start' },
   upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
