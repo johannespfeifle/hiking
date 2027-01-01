@@ -59,7 +59,7 @@ export default function Settings() {
 
       {canRecord && (
         <Section title="GPS while recording">
-          <Text style={styles.small}>Always the best GPS of your phone, from the start to the end, with a point every 5 m, and every 10 m on a ride. Where you stand still, no points are added.</Text>
+          <Text style={styles.small}>Always the best GPS of your phone, from the start to the end, with a point every 3 to 5 m, and every 6 to 10 m on a ride. Where you stand still, no points are added.</Text>
           <Text style={styles.small}>
             The screen uses the most power, so lock your phone while you walk. Save the map of a route before you leave,
             then airplane mode saves even more. GPS works in airplane mode, but calls to you do not arrive.
