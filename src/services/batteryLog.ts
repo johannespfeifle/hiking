@@ -46,19 +46,22 @@ export async function logPower(gps: PowerEntry['gps'], event = '', justLeft = fa
   if (!hikeId) return;
   const t = Date.now();
   const power = await Battery.getPowerStateAsync().catch(() => null);
+  const phone = await usage().catch(() => null);
   const screen = await screenNow(justLeft);
-  const level = power && power.batteryLevel >= 0 ? Math.round(power.batteryLevel * 100) / 100 : null;
+  // Since iOS 17, what Apple offers to apps has steps of 5 %.
+  const battery = phone?.battery ?? power?.batteryLevel ?? -1;
+  const level = battery >= 0 ? Math.round(battery * 100) / 100 : null;
+  const brightness = phone?.brightness !== undefined && (screen === 'map' || screen === 'numbers') ? Math.round(phone.brightness * 100) / 100 : undefined;
   const charging = power?.batteryState === Battery.BatteryState.CHARGING || power?.batteryState === Battery.BatteryState.FULL;
   const accuracy = middle(accuracies);
-  const counters = await usage().catch(() => null);
-  const used = usedSince(before, counters);
-  const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes, kept, accuracy, used };
+  const used = usedSince(before, phone);
+  const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes, kept, accuracy, used, brightness };
   const log = powerLog(hikeId);
   const last = log.at(-1);
   if (last && !isNews(last, entry)) return;
   store.addPower(hikeId, entry);
   known = { hikeId, log: [...log, entry] };
-  before = counters;
+  before = phone;
   wakes = 0;
   fixes = 0;
   kept = 0;

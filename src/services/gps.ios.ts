@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import * as Location from 'expo-location';
-import type { Usage } from '../lib/batteryLog';
+import type { PhoneState } from '../lib/batteryLog';
 import { knownHeight, type Fix } from '../lib/geo';
 import { barometerAt } from './barometer';
 
@@ -12,7 +12,8 @@ const native = requireOptionalNativeModule<{
   take(): Promise<{ positions: number[][]; pressures: number[] }>;
   steps(from: number, to: number): Promise<number | null>;
   isLocked(): Promise<boolean>;
-  usage(): Promise<Usage>;
+  usage(): Promise<PhoneState>;
+  restMap(rests: boolean): Promise<boolean>;
   addListener(name: 'onPositions', listener: () => void): unknown;
 }>('BackgroundSession');
 
@@ -46,3 +47,5 @@ export const countSteps = async (from: number, to: number) => (await native?.ste
 /** Null if the phone cannot tell. */
 export const isLocked = async () => (await native?.isLocked()) ?? null;
 export const usage = async () => (await native?.usage()) ?? null;
+/** While the map rests, it loads nothing new, as long as a recording runs. Afterwards, this says whether it missed something that could be loaded now. */
+export const restMap = async (rests: boolean) => (await native?.restMap(rests)) ?? false;

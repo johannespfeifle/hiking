@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import type { Usage } from '../lib/batteryLog';
+import type { PhoneState } from '../lib/batteryLog';
 import { knownHeight, type Fix } from '../lib/geo';
 import { belowSea } from './seaLevel';
 
@@ -50,4 +50,5 @@ export async function takeFixes(): Promise<Fix[]> {
 
 export const countSteps = async (_from: number, _to: number): Promise<number | null> => null;
 export const isLocked = async (): Promise<boolean | null> => null;
-export const usage = async (): Promise<Usage | null> => null;
+export const usage = async (): Promise<PhoneState | null> => null;
+export const restMap = async (_: boolean) => false;

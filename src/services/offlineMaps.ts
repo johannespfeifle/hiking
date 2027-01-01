@@ -91,6 +91,9 @@ export function useSavedMaps(): SavedMap[] {
   );
 }
 
+/** Whether a map is being saved right now. One that gets no answer does not count. */
+export const isSaving = () => parts.some((p) => p.percent < 100 && !p.failed);
+
 /** Saves the map along a route, one area for each day. */
 export async function saveMap(routeId: string, name: string, days: Pt[][], map: OwnStyle) {
   if (!BASEMAPS[map].offline) throw new Error('This map may not be saved.');

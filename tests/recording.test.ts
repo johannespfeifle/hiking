@@ -6,7 +6,7 @@ const phone = vi.hoisted(() => {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
   return {
-    app, level: 0.8, on: false, metres: 0, collect: 0, isWorkout: false, starts: 0, waiting: [] as Fix[], granted: true, network: 'CTRadioAccessTechnologyLTE', seconds: 0, steps: 50,
+    app, level: 0.8, exact: undefined as number | undefined, on: false, metres: 0, collect: 0, isWorkout: false, starts: 0, waiting: [] as Fix[], granted: true, network: 'CTRadioAccessTechnologyLTE', seconds: 0, steps: 50,
     /** A route is being followed. */
     follows: false,
     followed: 0,
@@ -34,7 +34,7 @@ vi.mock('../src/services/gps', () => ({
   takeFixes: async () => phone.waiting.splice(0),
   countSteps: async () => phone.steps,
   isLocked: async () => true,
-  usage: async () => ({ seconds: (phone.seconds += 0.5), wakeups: phone.seconds * 20, joules: phone.seconds * 2, network: phone.network }),
+  usage: async () => ({ seconds: (phone.seconds += 0.5), wakeups: phone.seconds * 20, joules: phone.seconds * 2, network: phone.network, battery: phone.exact, brightness: 0.666 }),
 }));
 vi.mock('../src/services/mapStyles', () => ({ OVERLAYS: { trails: {} }, overlaySetting: (key: string) => key, toBasemap: () => 'hiking' }));
 vi.mock('../src/services/navigation', () => ({
@@ -268,8 +268,21 @@ test('the battery log says what the app itself used, and in which network the ph
   phone.network = 'CTRadioAccessTechnologyLTE';
   phone.level = 0.8;
   const log = store.powerLog(id);
+  // The brightness of a screen that is off says nothing.
+  expect(log.map((e) => e.brightness).filter(Boolean)).toEqual([0.67]);
   expect(log[0]).toMatchObject({ event: 'start', gps: 'exact', level: 0.8 });
   const text = batteryText('Walk', '', log);
   expect(text).toContain('Goal: at most 5 % per hour');
   expect(text).toMatch(/It computed for \d+ s, and was woken up \d+ times\n {2}That took about 0\.\d\d % of a battery\nMobile network\n {2}LTE: 1 h 0\d\n {2}none: 2\d min/);
+});
+
+test('the battery log prefers the exact level of the phone', async () => {
+  phone.exact = 0.8312;
+  await startHike();
+  const { id } = store.activeHike()!;
+  phone.exact = 0.82;
+  await phone.goes('background');
+  await finishHike(id);
+  phone.exact = undefined;
+  expect(store.powerLog(id).map((e) => e.level)).toEqual([0.83, 0.82, 0.82]);
 });

@@ -312,12 +312,19 @@ What you can do yourself matters more than all of that: lock the phone while you
   have already seen are kept. Extra map layers are off by default.
 - Lines of all hikes on the map are simplified to 4 m, read once, and drawn once. Of the track that is being recorded, only the last 50 to 100 points
   are drawn anew at every step.
+- **During a recording, the phone itself answers what the map asks about tiles that it already has** (`MapRequests`, beside the recorder in Swift). The map shows them at once, but it also
+  asks whether they are still the same: some at every look, others whenever the time is over that their service allows, which is only 10 minutes for our own. A recording keeps the app
+  awake, so this went on in a pocket too, and every question wakes the mobile radio. The answer is "yes, ask again tomorrow". After the hike, the map asks as before.
+- **In a pocket, the map loads nothing**, from 20 seconds after the phone was locked. What it could not load where the reception is poor, it would otherwise try again after 1, 2, 4, 8 seconds
+  and so on. Whoever opens the app again gets a new map then, which asks for it at once. Only a map that is being saved goes on loading.
 - Our own map only asks the services of the countries in view. At 12 places in five countries, that took 494 requests to 353, and the ones
   without any answer from 156 to 15.
 - Names on the map appear at once. Fading them in would draw the whole map up to nine more times after a step.
 - On the phone, the interface is true black, without shadows, and the only animation is a window that grows after a swipe (0.2 seconds), the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
   more than 60 times a second, the map 30 times.
-- Every hike shows roughly how much battery the phone used. Since iOS 17, iPhones mostly tell apps only steps of 5 %.
+- Every hike shows roughly how much battery the phone used. Its battery log says where it went: how many percent with the phone locked and with the map in view, how much mobile data the whole
+  phone used in each, how bright the screen was, and how long the app computed. What Apple offers to apps has steps of 5 % [since iOS 17](https://developer.apple.com/forums/thread/732903). So the
+  app reads the level in steps of 1 % with functions of the iPhone that Apple does not allow in the App Store. If they give no answer, the steps are 5 % again.
 
 ### The track
 

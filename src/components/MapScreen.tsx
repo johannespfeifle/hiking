@@ -40,6 +40,7 @@ import { isDim, isDrawn, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Ove
 import { canRecord, changeSport, setDetail, startHike } from '../services/recording';
 import { isSure, type Hit } from '../lib/search';
 import { ENOUGH, useSearch } from '../services/useSearch';
+import { useMapRest } from '../services/useMapRest';
 import { useSeenHeight } from '../services/useSeenHeight';
 import { useArticles, useWikipediaSetting } from '../services/useArticles';
 import { useBarStyle } from '../services/useBarStyle';
@@ -328,6 +329,13 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   }, [tracks, chosenLine]);
 
   const recording = hike?.status === 'recording';
+  /** Changes when there has to be a new map, which is not ready at first. */
+  const mapKey = useMapRest(recording);
+  const [lastKey, setLastKey] = useState(mapKey);
+  if (lastKey !== mapKey) {
+    setLastKey(mapKey);
+    setMapReady(false);
+  }
   /** The route that is being followed. It needs no window of its own during a recording. */
   const guided = useStore(() => getNavigation()?.target.id);
   // The app was closed during a recording, or iOS did it.
@@ -706,6 +714,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const position = <PositionButton active={follow} found={!!me} turning={turning} onPress={locate} />;
   const map = (
     <MapView
+      key={mapKey}
       style={StyleSheet.absoluteFill}
       mapStyle={mapStyle(basemap, dim, basemap === 'official' ? official : photos, services)}
       logo={false}
