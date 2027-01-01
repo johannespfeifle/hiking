@@ -49,8 +49,8 @@ interface MapProps {
   /** What was at `from` is now at `to`. Null if it goes back, for example because of a call. */
   onDrag?: (from: LngLat, to: LngLat | null, done: boolean) => void;
   onRegionWillChange?: (e: { nativeEvent: { userInteraction: boolean } }) => void;
-  onRegionIsChanging?: (e: { nativeEvent: { zoom: number } }) => void;
-  onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number; bounds: [number, number, number, number] } }) => void;
+  onRegionIsChanging?: (e: { nativeEvent: { zoom: number; pitch: number } }) => void;
+  onRegionDidChange?: (e: { nativeEvent: { center: LngLat; zoom: number; pitch: number; bounds: [number, number, number, number] } }) => void;
   onDidFinishLoadingStyle?: () => void;
   children?: ReactNode;
   [unused: string]: unknown;
@@ -117,12 +117,12 @@ export function Map({ style, mapStyle, children, ...events }: MapProps) {
     });
     const report = () => {
       const [[w, s], [e, n]] = map.getBounds().toArray();
-      latest.current.onRegionDidChange?.({ nativeEvent: { ...start, bounds: [w, s, e, n] } });
+      latest.current.onRegionDidChange?.({ nativeEvent: { ...start, pitch: map.getPitch(), bounds: [w, s, e, n] } });
     };
     // Like on the phone, the first view is reported too.
     map.once('load', report);
     map.on('movestart', (e) => latest.current.onRegionWillChange?.({ nativeEvent: { userInteraction: !!e.originalEvent } }));
-    map.on('zoom', () => latest.current.onRegionIsChanging?.({ nativeEvent: { zoom: map.getZoom() } }));
+    map.on('zoom', () => latest.current.onRegionIsChanging?.({ nativeEvent: { zoom: map.getZoom(), pitch: map.getPitch() } }));
     map.on('moveend', () => {
       const { lng, lat } = map.getCenter();
       start = { center: [lng, lat], zoom: map.getZoom() };

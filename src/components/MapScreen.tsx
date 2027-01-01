@@ -14,6 +14,7 @@ import { Sheet, SheetScroll } from './Sheet';
 import { closePlan, PlanPanel, planText, UndoItem } from './PlanPanel';
 import { SearchPanel } from './SearchPanel';
 import { RecordBanner, RecordScreen } from './RecordPanel';
+import { Scale, setScale } from './Scale';
 import { SportButtons } from './SportButtons';
 import { RailwayLines } from './RailwayLines';
 import { ICON_SCALE, STOP_ICONS } from './stopIcons';
@@ -697,6 +698,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const below = WEB || basemap !== 'street' ? NAMES : undefined;
   /** Black windows need an edge there. */
   const edge = basemap === 'black' && local.edge;
+  /** Below the buttons and above the windows, so that it is never covered by a low one. */
+  const scale = <Scale dark={bar === 'dark'} />;
   const position = <PositionButton active={follow} found={!!me} turning={turning} onPress={locate} />;
   const map = (
     <MapView
@@ -719,8 +722,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         if (getMap().follow) setMap({ follow: false });
       }}
       onRegionDidChange={(e) => {
-        const { center, zoom, bounds: box } = e.nativeEvent;
+        const { center, zoom, pitch, bounds: box } = e.nativeEvent;
         lastView = { center, zoom };
+        setScale(zoom, center[1], pitch);
         setIcon(iconSize(zoom));
         setPhotos((now) => nextPhotos(now, center, box, zoom));
         setOfficial(officialAt(center));
@@ -737,7 +741,12 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         lookForRailways(zoom);
       }}
       // On the phone the size changes only after zooming, because this would wake the app for every frame.
-      {...(WEB && { onRegionIsChanging: (e: { nativeEvent: { zoom: number } }) => setIcon(iconSize(e.nativeEvent.zoom)) })}
+      {...(WEB && {
+        onRegionIsChanging: ({ nativeEvent: { zoom, pitch } }: { nativeEvent: { zoom: number; pitch: number } }) => {
+          setIcon(iconSize(zoom));
+          setScale(zoom, lastView?.center[1] ?? START.center[1], pitch);
+        },
+      })}
       // The map library of the phone has nothing like that, so there a long press takes the point and a tap puts it down.
       {...(WEB && { canDrag: (at: LngLat) => pointAt(at) >= 0, onDrag: dragPoint })}
       // Not only when all tiles are there: with a slow signal, a tap in a list would do nothing for a while.
@@ -864,7 +873,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         </Marker>
       )}
       {/* On the phone, it lies beside the map instead. */}
-      <Corner>{position}</Corner>
+      <Corner>
+        {position}
+        <View style={local.scale} pointerEvents="none">{scale}</View>
+      </Corner>
     </MapView>
   );
 
@@ -956,8 +968,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       {!WEB && <StatusBar style={bar} />}
       {numbers ? <RecordScreen hike={hike} points={track} room={bottom + room} /> : map}
       {!WEB && !numbers && (
-        <View style={[local.position, { top: insets.top + 12 + COMPASS + 10 }]}>
+        <View style={[local.position, { top: insets.top + 12 + COMPASS + 10 }]} pointerEvents="box-none">
           {position}
+          {scale}
         </View>
       )}
       <KeyboardAvoidingView
@@ -1079,7 +1092,9 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
 }
 
 const local = StyleSheet.create({
-  position: { position: 'absolute', right: 12 },
+  position: { position: 'absolute', right: 12, alignItems: 'flex-end', gap: 14 },
+  /** In the browser. The buttons for zooming are in between, and belong to the library. */
+  scale: { position: 'absolute', right: 12, top: '100%', marginTop: 14 },
   /** The menu and the sidebar float over the map and are only as tall as their content. */
   over: { position: 'absolute', left: 12, right: 12, alignItems: 'flex-start' },
   upper: { flex: 1, width: '100%', justifyContent: 'flex-end', gap: 12 },
