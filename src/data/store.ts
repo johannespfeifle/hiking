@@ -113,6 +113,8 @@ const MIGRATIONS = [
   'UPDATE hikes SET ground = NULL WHERE id IN (SELECT hikeId FROM trackPoints WHERE gpsLat IS NOT NULL);',
   // Once more, because the first version pulled them too far to the ways.
   'UPDATE hikes SET ground = NULL WHERE id IN (SELECT hikeId FROM trackPoints WHERE gpsLat IS NOT NULL);',
+  // And again, because whoever walked slowly got a zigzag.
+  'UPDATE hikes SET ground = NULL WHERE id IN (SELECT hikeId FROM trackPoints WHERE gpsLat IS NOT NULL);',
 ];
 /** What GPS said about a point of a hike. */
 export type MeasuredPoint = Fix & { segment: number };

@@ -101,7 +101,10 @@ export function findWay(start: number) {
     let stood = early.length;
     while (stood > 1 && (walks ? await walked(early[stood - 1]) : rides && fix.t - early[stood - 1].t < STEPS_TIME)) stood--;
     const first = early.slice(0, stood).reduce((best, f) => (f.accuracy! <= best.accuracy! ? f : best));
-    return [first, ...early.slice(walks ? stood : Math.max(stood, early.length - TIMES)).filter((f) => f !== fix)];
+    const left = walks ? stood : Math.max(stood, early.length - TIMES);
+    // They still stood there just before they left. With its own time, it would look like they had walked ever since, and the line would begin behind them.
+    const { t } = early[left - 1];
+    return [t === first.t ? first : { ...first, t }, ...early.slice(left).filter((f) => f !== fix)];
   }
   const isFurther = (from: Fix, to: Fix, step: number) => distance(from, to) >= step * 0.9;
   const isGone = (from: Fix, to: Fix, times: number) => distance(from, to) > GONE + times * to.accuracy!;
@@ -159,7 +162,7 @@ export function findWay(start: number) {
         add([first]);
         held = later;
       }
-      if (last !== fix) add(await next(last!, fix, way));
+      if (last!.t < fix.t) add(await next(last!, fix, way));
     }
     return points;
   };

@@ -6,6 +6,12 @@ const OFF = 1.2;
 const SPEED = 0.5;
 /** So much do people change their speed and direction within a second, in m/s: the faster they are, the more. With less, hairpins get too round. */
 const turns = (speed: number) => 0.4 + 0.3 * speed;
+/**
+ * But a way bends by the metre, not by the second, so whoever is slow turns less. This, divided by the accuracy, is the most that counts, in radians for the
+ * square root of a metre. Mountain paths on the map turn by about 0.1. With exact GPS, several times more is possible, so hairpins stay sharp. The less
+ * exact it is, the less a bend differs from a mistake. Without this limit, slow people got a zigzag.
+ */
+const BENDS = 3;
 /** What is so many times further off than it should be is a mistake, for example an echo from a wall. The further off, the less it counts. */
 const WRONG = 2;
 /**
@@ -59,9 +65,9 @@ function lookBack(guess: Guess, expected: Guess, later: Guess, s: number, stood:
   return { ...guess, place: correct(guess.place, pp + s * pv, pv), speed: correct(guess.speed, pv + s * vv, vv) };
 }
 
-/** What the phone knows about speed and direction, or null. What it does not know is negative. */
+/** What the phone knows about speed and direction, or null. What it does not know is negative. Below `SPEED`, more of it is wrong than right. */
 function movement({ speed, course, speedAccuracy, courseAccuracy }: Fix): { speed: Pair; inexact: number } | null {
-  if (speed == null || course == null || Math.min(speed, course, speedAccuracy ?? 0, courseAccuracy ?? 0) < 0) return null;
+  if (speed == null || course == null || speed < SPEED || Math.min(course, speedAccuracy ?? 0, courseAccuracy ?? 0) < 0) return null;
   const angle = (course * Math.PI) / 180;
   const sideways = (speed * Math.PI * (courseAccuracy ?? 0)) / 180;
   return { speed: [speed * Math.sin(angle), speed * Math.cos(angle)], inexact: Math.max(SPEED, speedAccuracy ?? 0, sideways) };
@@ -79,18 +85,31 @@ export function cleanLine(fixes: Fix[]): { lat: number; lng: number }[] {
   const east = north * Math.cos((from.lat * Math.PI) / 180);
   const places = fixes.map(({ lat, lng }): Pair => [(lng - from.lng) * east, (lat - from.lat) * north]);
   const speeds = fixes.map(({ speed }) => Math.max(0, speed ?? 0));
+  const inexact = fixes.map(({ accuracy }) => Math.max(3, accuracy ?? 20));
+  const metresTo = (a: number, b: number) => Math.hypot(places[b][0] - places[a][0], places[b][1] - places[a][1]);
+  const speedBetween = (a: number, b: number) => metresTo(a, b) / Math.max(1, (fixes[b].t - fixes[a].t) / 1000);
+  /**
+   * For phones that say too little about slow people, or nothing. Over some points, because a single one can jump. And before or after this one, because
+   * both together are no way at all in a hairpin.
+   */
+  const speedAround = (i: number) => Math.max(speedBetween(Math.max(0, i - 4), i - 1), speedBetween(i, Math.min(fixes.length - 1, i + 3)));
   let guess: Guess = { place: [0, 0], speed: [0, 0], pp: 1e6, pv: 0, vv: 100 };
   const steps = fixes.map((fix, i) => {
     let [s, stood, expected] = [0, false, guess];
     if (i > 0) {
       s = (fix.t - fixes[i - 1].t) / 1000;
-      const metres = Math.hypot(places[i][0] - places[i - 1][0], places[i][1] - places[i - 1][1]);
+      const metres = metresTo(i - 1, i);
       stood = metres < (STOOD * s * (speeds[i - 1] + speeds[i])) / 2;
       // Whoever brakes was fast just before.
       const fastest = Math.max(speeds[i - 1], speeds[i]);
-      expected = stood ? stop(guess, metres, fastest) : goOn(guess, s, turns(fastest));
+      const bends = (BENDS / Math.max(inexact[i - 1], inexact[i])) * Math.max(fastest, speedAround(i)) ** 1.5;
+      // Whoever still stood at the first point left at some moment in between. Otherwise, the line would begin behind them. Right after the start, the
+      // phone often knows no speed. Then they most likely stood too.
+      const leaves = !stood && i === 1 && speeds[0] < SPEED;
+      if (leaves) s /= 2;
+      expected = stood ? stop(guess, metres, fastest) : goOn(guess, s, leaves ? turns(fastest) : Math.min(turns(fastest), bends));
     }
-    guess = measure(expected, 'place', places[i], OFF * Math.max(3, fix.accuracy ?? 20));
+    guess = measure(expected, 'place', places[i], OFF * inexact[i]);
     const moves = movement(fix);
     if (moves) guess = measure(guess, 'speed', moves.speed, moves.inexact);
     return { s, stood, expected, guess };

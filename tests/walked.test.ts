@@ -28,6 +28,9 @@ test('whoever still stands at the start begins at the most exact position, not a
   const walks = line(10, 50, 20);
   const from = (second: number) => async (_: number, to: number) => Math.max(0, to / 1000 - second) * 2;
   expect(await kept([...stands, ...walks], { steps: from(14) }, 0)).toEqual([2, 10, 20, 30, 40, 50]);
+  // But they were still there later than that position, so this is the time at which the line begins.
+  const [first] = await findWay(0)(measured([...stands, ...walks]), { ...WALK, steps: from(14) });
+  expect(first).toMatchObject({ t: 13_000, accuracy: 14 });
   // An exact one is there at once.
   expect(await kept([...stands, [3, 14, { speed: 0 }], ...walks], { steps: from(60) }, 0)).toEqual([3, 10, 20, 30, 40, 50]);
   // Under a roof it never gets exact. Then one is better than none.

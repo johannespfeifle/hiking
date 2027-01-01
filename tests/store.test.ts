@@ -278,7 +278,8 @@ test('the line is the same whether positions come one by one, in parts or all at
 test('a pause ends one line, and the next one starts on its own', () => {
   const s = testStore();
   const id = s.startHike('H', 0);
-  const walk = (from: number, start: number) => Array.from({ length: 40 }, (_, i) => fix(47 + (from + i * 5) / 111195, start + i * 4000));
+  const walk = (from: number, start: number) =>
+    Array.from({ length: 40 }, (_, i) => ({ ...fix(47 + (from + i * 5) / 111195, start + i * 4000), speed: 1.25, speedAccuracy: 0.3, course: 0, courseAccuracy: 12 }));
   s.addFixes(walk(0, 1000));
   const first = s.hikePoints(id);
   s.pauseHike(id, 200_000);
