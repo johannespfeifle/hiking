@@ -404,6 +404,11 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   }, [watch]);
   const me = (recording ? (here ?? track.at(-1)) : undefined) ?? watched;
 
+  // A recording also begins to follow. If the map still shows a whole country, the location comes closer once.
+  useEffect(() => {
+    if (follow && (lastView ?? START).zoom < 11) zoomIn.current = true;
+  }, [follow]);
+
   const turning = turn && follow && visible && !numbers;
   const lat = me?.lat;
   const lng = me?.lng;
