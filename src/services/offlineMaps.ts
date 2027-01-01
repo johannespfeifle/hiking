@@ -1,11 +1,12 @@
 import { OfflineManager } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
+import { officialAt, officialToSave } from '../lib/officialMaps';
 import { photosToSave } from '../lib/photos';
 import { HIKING_MAP_ZOOM, onlyIn } from '../lib/hikingMap';
 import { bestZoom, boxAround } from '../lib/tiles';
 import type { Pt } from '../lib/types';
-import { BASEMAPS, isDrawn, ownStyle, type OwnStyle } from './mapStyles';
+import { BASEMAPS, isDrawn, ownStyle, toBasemap, type OwnStyle } from './mapStyles';
 
 /** Loading maps at home over Wi-Fi saves the mobile radio, a large consumer in areas with poor signal. */
 export const canSaveMaps = true;
@@ -61,7 +62,14 @@ async function load() {
   if (loaded) return;
   loaded = true;
   for (const pack of await OfflineManager.getPacks()) {
-    const { routeId, name, map } = pack.metadata as unknown as SavedMap;
+    const { routeId, name, map: savedAs } = pack.metadata as unknown as SavedMap;
+    // Where Bavaria and Baden-Württemberg have their own map now, nothing shows this one any more. The page of the route offers to save the new one.
+    const [w, s, e, n] = pack.bounds;
+    if ((savedAs as string) === 'germany' && officialAt([(w + e) / 2, (s + n) / 2]) !== 'germany') {
+      await OfflineManager.deletePack(pack.id);
+      continue;
+    }
+    const map = toBasemap(savedAs) as OwnStyle;
     const status = await pack.status();
     parts.push({ packId: pack.id, routeId, name, map, percent: status.percentage, bytes: status.completedResourceSize, failed: false });
     if (status.state === 'complete') continue;
@@ -90,10 +98,10 @@ export async function saveMap(routeId: string, name: string, days: Pt[][], map: 
   await removeMap(routeId);
   const boxes = days.map((d) => boxAround(d, MARGIN));
   const maxZoom = bestZoom(boxes, MIN_ZOOM, isDrawn(map) ? HIKING_MAP_ZOOM : MAX_ZOOM, MAX_TILES);
-  const photos = (map === 'satellite' && photosToSave(days.flat())) || '';
-  const wanted = onlyIn(ownStyle(map, true, photos), boxes);
+  const whose = (map === 'satellite' ? photosToSave(days.flat()) : map === 'official' ? officialToSave(days.flat()) : null) ?? '';
+  const wanted = onlyIn(ownStyle(map, true, whose), boxes);
   // A file for each choice of sources, because a download that was interrupted reads it again.
-  const style = new File(Paths.document, `style-${[map, ...photos.split(' '), ...(isDrawn(map) ? Object.keys(wanted.sources) : [])].filter(Boolean).join('-')}.json`);
+  const style = new File(Paths.document, `style-${[map, ...whose.split(' '), ...(isDrawn(map) ? Object.keys(wanted.sources) : [])].filter(Boolean).join('-')}.json`);
   style.create({ overwrite: true });
   style.write(JSON.stringify(wanted));
   for (const bounds of boxes) {

@@ -1,5 +1,5 @@
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
-import { isLocal, servicesIn } from './mapAreas';
+import { isLocal, needsWorldLines, servicesIn, WORLD_LINES } from './mapAreas';
 import type { Box } from './tiles';
 
 // Our own map, in the manner of the Swiss national map. It is drawn on the device from open data of many services, which each
@@ -77,8 +77,8 @@ const FRANCE: Box = [-5.3, 41.2, 9.7, 51.2];
 const OURS: Box = [5.6, 35.3, 18.7, 48];
 
 const BKG = 'https://sgx.geodatenzentrum.de/gdz_basemapde_vektor/tiles/v2';
-const vector = (tiles: string, minzoom: number, maxzoom: number, bounds: Box, attribution: string): SourceSpecification => ({
-  type: 'vector', tiles: [tiles], minzoom, maxzoom, bounds, attribution,
+const vector = (tiles: string, minzoom: number, maxzoom: number, bounds: Box | null, attribution: string): SourceSpecification => ({
+  type: 'vector', tiles: [tiles], minzoom, maxzoom, ...(bounds && { bounds }), attribution,
 });
 /** `tiles`: where our own tiles are. */
 const sources = (tiles: string): Record<string, SourceSpecification> => ({
@@ -98,6 +98,10 @@ const sources = (tiles: string): Record<string, SourceSpecification> => ({
   germanHeights: vector(`${BKG}/bm_web_hl_de_3857/{z}/{x}/{y}.pbf`, 12, 14, GERMANY, '© basemap.de / BKG'),
   austrianHeights: vector('https://mapsneu.wien.gv.at/basemapv/bmapvhl/3857/tile/{z}/{y}/{x}.pbf', 12, 14, AUSTRIA, '© basemap.at'),
   frenchHeights: vector('https://data.geopf.fr/tms/1.0.0/ISOHYPSE/{z}/{x}/{y}.pbf', 14, 14, FRANCE, '© IGN'),
+  // Made of the heights of Mapterhorn. A free service of one person, as for the satellite map.
+  [WORLD_LINES]: vector(
+    'https://tiles.versatiles.org/tiles/contour-vector/{z}/{x}/{y}', 12, 13, null, '<a href="https://versatiles.org/sources/">VersaTiles sources</a>',
+  ),
   ...(tiles && { alps: vector(`${tiles}/{z}/{x}/{y}.pbf`, 12, 13, OURS, 'TINITALY / INGV') }),
 });
 /**
@@ -160,7 +164,7 @@ function layers(c: MapColors, light: number): LayerSpecification[] {
   /** Some roads carry several numbers, as in "1;14". One is enough for a sign. */
   const firstRef = x(['case', ['in', ';', get('ref')], ['slice', get('ref'), 0, ['index-of', ';', get('ref')]], get('ref')]);
 
-  // Contour lines, every 20 m, thicker every 100 m, and black on rock.
+  // Contour lines, every 20 m, thicker every 100 m, and black on rock. Every 50 m where no country has finer ones.
   const thin = at(0.5, 0.6, 0.7, 0.8, 1);
   const thinner = at(0.4, 0.5, 0.6, 0.7, 0.9);
   const thick = at(0.8, 1.1, 1.4, 1.7, 2);
@@ -182,6 +186,8 @@ function layers(c: MapColors, light: number): LayerSpecification[] {
     line('contour-alps-20', 'contour', all(not(every(100)), not(has('far'))), alpsLine, thin, { source: 'alps', from: 13, opacity: alpsStrong }),
     line('contour-alps-100', 'contour', all(every(100), not(has('far'))), alpsLine, thick, { source: 'alps', from: 12, opacity: alpsStrong }),
     line('contour-alps-far', 'contour', has('far'), alpsLine, thick, { source: 'alps', from: 12, to: 14, opacity: alpsStrong }),
+    line('contour-world-50', 'contours', not(every(100)), c.contour, thin, { source: WORLD_LINES, from: 13 }),
+    line('contour-world-100', 'contours', every(100), c.contour, thick, { source: WORLD_LINES, from: 12 }),
   ];
   const alongContour = { 'symbol-placement': 'line', 'symbol-spacing': 420 };
   const contourName = (id: string, layer: string, filter: Filter, field: ExpressionSpecification, source: string, o: Extra = {}) =>
@@ -193,6 +199,7 @@ function layers(c: MapColors, light: number): LayerSpecification[] {
     contourName('austrian', 'AUSTRIA_HL_20_100_1000_HL/label', has('_name'), x(['to-string', get('_name')]), 'austrianHeights', { from: 14 }),
     contourName('french', 'courbe', x(['==', ['%', get('altitude'), 100], 0]), x(['to-string', get('altitude')]), 'frenchHeights', { from: 14 }),
     contourName('alps', 'contour', all(every(100), not(has('far'))), x(['to-string', get('ele')]), 'alps'),
+    contourName('world', 'contours', every(100), x(['to-string', get('ele')]), WORLD_LINES),
   ];
 
   // Grey, thin strokes: they show the shape of a cliff, but paths and names on them have to stay readable.
@@ -338,10 +345,17 @@ export function hikingMap(files: string, tiles: string, light: number): StyleSpe
   };
 }
 
-/** The map with only these services of single countries. Whatever covers the whole world stays. */
+/** The map with only these layers, and the sources they need. */
+function only(style: StyleSpecification, keep: (source: string, layer: string) => boolean): StyleSpecification {
+  const layers = style.layers.filter((l) => !('source' in l) || keep(l.source as string, l.id));
+  const used = new Set(layers.map((l) => ('source' in l ? l.source : '')));
+  return { ...style, sources: Object.fromEntries(Object.entries(style.sources).filter(([key]) => used.has(key))), layers };
+}
+
+/** The map with only these services of single countries. Whatever covers the whole world stays. With the lines of the whole world, there are no others. */
 export function withServices(style: StyleSpecification, services: string[]): StyleSpecification {
-  const sources = Object.fromEntries(Object.entries(style.sources).filter(([key]) => !isLocal(key) || services.includes(key)));
-  return { ...style, sources, layers: style.layers.filter((l) => !('source' in l) || (l.source as string) in sources) };
+  const world = services.includes(WORLD_LINES);
+  return only(style, (source, layer) => !isLocal(source) || (services.includes(source) && !(world && layer.startsWith('contour-') && source !== WORLD_LINES)));
 }
 
 /** A square of the map that touches the area can reach this far beyond it. */
@@ -351,5 +365,9 @@ const NEAR = 0.1; // degrees
  * Only the services that have something in one of these areas. Saving a map asks every service for the whole area, unlike showing it, and only
  * a few requests run at a time. So a German server that does not answer would hold up a map of Switzerland.
  */
-export const onlyIn = (style: StyleSpecification, boxes: Box[]): StyleSpecification =>
-  withServices(style, boxes.flatMap(([w, s, e, n]) => servicesIn([w - NEAR, s - NEAR, e + NEAR, n + NEAR])));
+export function onlyIn(style: StyleSpecification, boxes: Box[]): StyleSpecification {
+  const services = boxes.flatMap(([w, s, e, n]) => servicesIn([w - NEAR, s - NEAR, e + NEAR, n + NEAR]));
+  // Along a border the map can show both kinds of contour lines, one after the other.
+  if (boxes.some(needsWorldLines)) services.push(WORLD_LINES);
+  return only(style, (source) => !isLocal(source) || services.includes(source));
+}

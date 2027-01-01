@@ -25,6 +25,7 @@ import { hikeText, routeText } from '../lib/format';
 import { bounds, nearest, nearestLine, segments, splitTrack } from '../lib/geo';
 import { NAMES } from '../lib/hikingMap';
 import { nextServices } from '../lib/mapAreas';
+import { officialAt } from '../lib/officialMaps';
 import { nextPhotos } from '../lib/photos';
 import { MANY_PINS, middleFor, nameSide, pinsNear, type Box } from '../lib/tiles';
 import { stopColors, type MapStop } from '../lib/stops';
@@ -243,6 +244,8 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const [icon, setIcon] = useState(iconSize(lastView?.zoom ?? 6));
   /** Whose photos the satellite map shows. */
   const [photos, setPhotos] = useState(() => nextPhotos('', lastView?.center ?? START.center, null, 0));
+  /** Whose official map is shown. */
+  const [official, setOfficial] = useState<string>(() => officialAt(lastView?.center ?? START.center));
   /** The services of single countries that our own map asks. */
   const [services, setServices] = useState(() => store.getSetting(SERVICES));
   /** What the map shows. Only known if there are too many places to draw all of them. */
@@ -698,7 +701,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   const map = (
     <MapView
       style={StyleSheet.absoluteFill}
-      mapStyle={mapStyle(basemap, dim, photos, services)}
+      mapStyle={mapStyle(basemap, dim, basemap === 'official' ? official : photos, services)}
       logo={false}
       preferredFramesPerSecond={30}
       // Always points north, and a tap turns the map back. The library draws it, so turning the map does not wake the app.
@@ -720,6 +723,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         lastView = { center, zoom };
         setIcon(iconSize(zoom));
         setPhotos((now) => nextPhotos(now, center, box, zoom));
+        setOfficial(officialAt(center));
         if (isDrawn(basemap)) {
           const next = nextServices(services, box, zoom);
           if (next !== null && next !== services) {

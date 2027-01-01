@@ -50,7 +50,9 @@ describe('a saved map only asks the services that have something there', () => {
   ])('%s', (_, lng, lat, services) => expect(at(lng, lat)).toEqual(services));
   test('everything for a hike across a border', () => {
     const style = hikingMap(FILES, TILES, 1);
-    expect(Object.keys(onlyIn(style, [[9.5, 47.3, 9.8, 47.6], [6.8, 45.9, 6.9, 46]]).sources)).toEqual(Object.keys(style.sources));
+    // All of these countries have contour lines of their own.
+    const all = Object.keys(style.sources).filter((s) => s !== 'worldHeights');
+    expect(Object.keys(onlyIn(style, [[9.5, 47.3, 9.8, 47.6], [6.8, 45.9, 6.9, 46]]).sources)).toEqual(all);
   });
 });
 

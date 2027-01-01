@@ -116,9 +116,9 @@ export default function Settings() {
           <Text style={styles.small}>
             Maps: © OpenStreetMap contributors, SRTM, © OpenTopoMap (CC-BY-SA), OpenFreeMap, © OpenMapTiles, © swisstopo, ©
             ASTRA, © basemap.at (CC BY 4.0), © basemap.de / BKG (CC BY 4.0), © IGN. Satellite: © swisstopo, © basemap.at (CC BY 4.0), ©
-            Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, © AGEA (CC BY 4.0), VersaTiles with the photos of many
+            Autonome Provinz Bozen – Südtirol (CC BY 4.0), © IGN, © AGEA (CC BY 4.0), PNOA (CC BY 4.0 scne.es), © Maa- ja Ruumiamet, USDA, USGS The National Map, © GSI Japan, © NLSC Taiwan, © State of New South Wales (CC BY), VersaTiles with the photos of many
             European countries and modified Copernicus Sentinel data (versatiles.org/sources). Trails: © Waymarked Trails (CC-BY-SA). Railway network: © OpenStreetMap contributors, Overture Maps. Routing: BRouter, with data of OpenStreetMap contributors (ODbL). Heights: © Mapterhorn (mapterhorn.com/attribution).
-            Shading: Terrain Tiles on AWS Open Data, from Mapzen and others. Italian contour lines and rocks: TINITALY 1.1 by S. Tarquini and others, INGV (CC BY 4.0). French rocks: RGE ALTI © IGN.
+            Shading: Terrain Tiles on AWS Open Data, from Mapzen and others. Italian contour lines and rocks: TINITALY 1.1 by S. Tarquini and others, INGV (CC BY 4.0). French rocks: RGE ALTI © IGN. Contour lines outside of the countries with their own: VersaTiles, from © Mapterhorn.
           </Text>
         </More>
       </View>

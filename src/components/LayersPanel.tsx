@@ -11,18 +11,14 @@ import { Choice, colors, More, Section, styles, Toggle } from './ui';
 const STOPS = { name: 'Public transport', about: 'Tap a stop for its departures and lines. Zoom out for the railway network.' };
 const ARTICLES = { name: 'Wikipedia', about: 'History and sights. Tap a dot to read about it.' };
 
-/** A small piece of each map, in the order they are shown. The one of OpenTopoMap is drawn like it. */
-/** Short names, because five have to fit in a line. */
+/** A small piece of each map, in the order they are shown. The one of OpenTopoMap is drawn like it. Short names, because all have to fit in a line. */
 const PICTURES: [map: Basemap, short: string, picture: number][] = [
   ['hiking', 'Hiking', require('../../assets/maps/hiking.jpg')],
   ['black', 'Black', require('../../assets/maps/black.jpg')],
+  ['official', 'Official', require('../../assets/maps/swiss.jpg')],
   ['satellite', 'Satellite', require('../../assets/maps/satellite.jpg')],
   ['street', 'Street', require('../../assets/maps/street.jpg')],
-  ['topo', 'OpenTopo', require('../../assets/maps/topo.jpg')],
-  ['swiss', 'Swiss', require('../../assets/maps/swiss.jpg')],
-  ['austria', 'Austria', require('../../assets/maps/austria.jpg')],
-  ['germany', 'Germany', require('../../assets/maps/germany.jpg')],
-  ['france', 'France', require('../../assets/maps/france.jpg')],
+  ['topo', 'Topo', require('../../assets/maps/topo.jpg')],
 ];
 
 function MapPicture({ map, short, picture, on, onPress }: { map: Basemap; short: string; picture: number; on: boolean; onPress: () => void }) {
@@ -96,9 +92,9 @@ export function AboutMaps() {
 }
 
 const local = StyleSheet.create({
-  /** Five in a line, a bit wider than the page, so that the outer ones end where the text does. */
+  /** All in a line, a bit wider than the page, so that the outer ones end where the text does. */
   maps: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3, rowGap: 6 },
-  map: { width: '20%', alignItems: 'stretch', paddingHorizontal: 1, gap: 2 },
+  map: { width: `${100 / 6}%`, alignItems: 'stretch', paddingHorizontal: 1, gap: 2 },
   /** The ring needs its room also around the others. */
   frame: { padding: 2, borderWidth: 2, borderRadius: 12, borderColor: 'transparent' },
   chosen: { borderColor: colors.route },

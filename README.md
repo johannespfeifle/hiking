@@ -190,7 +190,7 @@ shown and below zoom 6 no roads, because the data only has loose pieces of them 
 | Austria | basemap.at, every 20 m from zoom 14 on | our tiles |
 | France | IGN from zoom 14 on, below that our tiles every 100 m (Alps) | our tiles |
 | Italy | our tiles | our tiles |
-| Elsewhere | none, only shading | none |
+| Elsewhere | [VersaTiles](https://versatiles.org/sources/), every 50 m, every 100 m below zoom 13 | none |
 
 Everything else is OpenStreetMap from [OpenFreeMap](https://openfreemap.org), the shading comes from Terrain Tiles. OpenFreeMap leaves most
 houses and trails out below zoom 14, so at zoom 13 they come from swisstopo, basemap.de and, for trails in the rest of the Alps and in Italy, our tiles.
@@ -209,6 +209,28 @@ houses and trails out below zoom 14, so at zoom 13 they come from swisstopo, bas
 - Heights for our tiles: TINITALY 1.1 (INGV, CC BY 4.0) in Italy, RGE ALTI (IGN) in France, Terrain Tiles elsewhere. Rocks and trails: Overture Maps.
 - OpenFreeMap allows saving up to 3,000 tiles at once. Its address without a date (`planet/latest`) has to stay, because a saved map
   would be lost with the next weekly update otherwise.
+
+## Official maps
+
+"Official maps" in Settings shows the topographic map of the country in the middle of the map, drawn by its own survey. `src/lib/officialMaps.ts` has one entry for each:
+
+| Area | Map | Can be saved |
+| --- | --- | --- |
+| Switzerland, Austria, France with its islands overseas | swisstopo, basemap.at, Plan IGN | yes |
+| Bavaria, Baden-Württemberg | Topographic maps 1:100,000, 1:50,000 and 1:25,000 | yes |
+| Rest of Germany | basemap.de, without contour lines | yes |
+| Spain with the Canary Islands, Czechia, Netherlands, Norway without Svalbard | MTN, ZTM, TOPraster, Norgeskart | yes |
+| Belgium, Estonia (without contour lines) | CartoWeb, Eesti kaart | no, licence not found |
+| Croatia, only in the iPhone app | TK25, TK100, TK200 | no, licence not found |
+| USA with Alaska and Hawaii, Canada | USGS Topo, Toporama | yes |
+| Japan, Taiwan | GSI, EMAP5 | no |
+| Queensland, New South Wales, Tasmania | Topographic maps of these states | yes |
+
+- From far away it is TopPlusOpen, a map of the whole world by the German survey. Where there is no official map, it is OpenTopoMap.
+- Only one service is asked at a time. Like the satellite map, the map loads again when another country comes to its middle, and beyond a border it can be empty.
+- `assets/official-areas.json` holds the borders, from Natural Earth and from BKG (VG250, dl-de/by-2-0). `scripts/map/official_areas.py` writes them.
+- **A new map** needs a service without a key that has images in Web Mercator or a WMS that draws them, an entry in `OFFICIAL`, and its area in the script. The website also needs the
+  header `Access-Control-Allow-Origin`.
 
 ## Public transport on the map
 
@@ -343,8 +365,10 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 
 | Service | Used for | Receives |
 | --- | --- | --- |
+| The official map of the country in view and TopPlusOpen, only with "Official maps" | Maps | The map area you look at |
 | OpenFreeMap, swisstopo, basemap.at, basemap.de, IGN, OpenTopoMap, Waymarked Trails, our own websites (letters, symbols, own tiles, trails) | Maps, finding the way | The map area you look at |
-| swisstopo, basemap.at, Province of Bolzano, IGN, AGEA, VersaTiles | Satellite map, one or two of them at a time. Small photos of the places in a list that is open | The map area you look at, the area around these places |
+| swisstopo, basemap.at, Province of Bolzano, IGN, AGEA, IGN of Spain, USGS, the surveys of Estonia, Japan, Taiwan and New South Wales, VersaTiles | Satellite map, one or two of them at a time. Small photos of the places in a list that is open | The map area you look at, the area around these places |
+| VersaTiles | Contour lines of our own map outside of Switzerland, Germany, Austria, France and Italy | The map area you look at, or save |
 | Mapterhorn | Heights | The map area of a route or a finished hike |
 | Terrain Tiles on AWS | Shading of our own map | The map area you look at |
 | brouter.de | Routes along trails, only where we have no trail files | The points you tap there while "Follow trails" is on |
@@ -355,15 +379,15 @@ the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://devel
 | ntfy.sh | Connecting two devices for a sync | Two short encrypted messages |
 | Wikipedia | History and sights, only while that layer is on | The map area you look at, the article you tap |
 
-Only our own map, swisstopo, basemap.at, basemap.de, Plan IGN and the satellite map of Switzerland, Austria, Italy and France can be saved for offline
-use, because of their open licences.
+Only our own map, the official maps with a "yes" in their table and the satellite map of Switzerland, Austria, Italy, France, Spain and the USA
+without Alaska can be saved for offline use, because of their open licences.
 
-The satellite map shows the photos of the country in the middle of the map. Switzerland, Austria, South Tyrol, Italy and France come from
-their own services. Everything else comes from [VersaTiles](https://versatiles.org/sources/): sharp photos of Germany and many other
+The satellite map shows the photos of the country in the middle of the map. Switzerland, Austria, South Tyrol, Italy, France with its islands
+overseas, Spain, Estonia, the USA (2 m per pixel), Japan, Taiwan and New South Wales come from their own services. Everything else comes from [VersaTiles](https://versatiles.org/sources/): sharp photos of Germany and many other
 countries of Europe, and Sentinel-2 images with 10 m per pixel of the rest of the world. That is a free service of one person, who
 [asks](https://versatiles.org/terms/) not to load large areas in advance and to be told about apps that use it. If you publish your own copy
 for many people, run your own server instead. `assets/photo-areas.json` holds the borders, from Natural Earth, from AGEA and from the photos
-of South Tyrol. `scripts/map/photo_areas.py` writes the ones of Italy and of VersaTiles.
+of South Tyrol. The countries from Spain on take theirs from the official maps. `scripts/map/photo_areas.py` writes the ones of Italy and of VersaTiles.
 
 ## Development
 

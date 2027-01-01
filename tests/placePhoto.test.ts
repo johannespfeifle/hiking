@@ -25,6 +25,14 @@ describe('the photo from above of a place', () => {
     for (const p of spot) expect(p).toBeLessThanOrEqual(SIDE);
   });
 
+  test('the services of the countries further away', () => {
+    const at = (lat: number, lng: number) => decodeURIComponent(photoOf({ lat, lng }, SIDE).uri);
+    expect(at(40.25, -5.29)).toMatch(/www\.ign\.es.*TILEMATRIX=15&TILEROW=12375&TILECOL=15902$/);
+    expect(at(37.74, -119.54)).toMatch(/basemap\.nationalmap\.gov.*\/15\/12669\/5503$/);
+    // Estonia counts the rows from the south.
+    expect(at(57.714, 27.06)).toMatch(/tiles\.maaamet\.ee.*\/15\/18847\/22849\.jpg$/);
+  });
+
   test('covers the whole square, wherever in the image the place is', () => {
     for (let i = 0; i < 60; i++) {
       const { size, left, top, spot } = spotIn({ lat: 46.6 + i * 0.0007, lng: 8 + i * 0.0011 });
