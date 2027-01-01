@@ -171,7 +171,9 @@ export default function RouteScreen() {
       setNote(route.note);
       setEditing(false);
     });
-  const header = <Stack.Screen options={{ title: day === null ? title : `${title}\n${formatDate(day)}`, headerLeft: editing ? () => <BackButton onPress={cancel} /> : undefined }} />;
+  const sport = toSport(route.sport);
+  const about = [...(sport === 'hike' ? [] : [SPORTS[sport].name]), ...(day === null ? [] : [formatDate(day)])].join(', ');
+  const header = <Stack.Screen options={{ title: [title, about].filter(Boolean).join('\n'), headerLeft: editing ? () => <BackButton onPress={cancel} /> : undefined }} />;
   if (editing) {
     return (
       <Page
@@ -218,7 +220,7 @@ export default function RouteScreen() {
           ['Distance', formatDistance(route.distance)],
           ['Ascent', formatHeight(route.ascent)],
           ['Descent', formatHeight(route.descent)],
-          ...(multiDay ? [] : [['Time', formatDuration(timeFor(toSport(route.sport), route.distance, route.ascent, route.descent))] as [string, string]]),
+          ...(multiDay ? [] : [['Time', formatDuration(timeFor(sport, route.distance, route.ascent, route.descent))] as [string, string]]),
         ]}
       />
       <Profile points={route.points} color={colors.route} marks={marks} />

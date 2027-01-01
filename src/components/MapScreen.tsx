@@ -605,7 +605,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
 
   const startPlan = (from: LngLat[] = []) => {
     // Keep an unfinished plan instead of silently dropping it.
-    if (!getMap().plan) setMap({ plan: { routeId: null, waypoints: from, overnight: [] }, shown: null, selectedPlace: null, candidate: null });
+    if (!getMap().plan) setMap({ plan: { routeId: null, sport: toSport(store.getSetting('planSport')), waypoints: from, overnight: [] }, shown: null, selectedPlace: null, candidate: null });
   };
 
   const openPlan = () => {

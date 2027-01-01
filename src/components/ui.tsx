@@ -83,12 +83,12 @@ export function Button({ title, kind = 'plain', large, tight, disabled, onPress,
   );
 }
 
-/** One of a few that all fit in one bar. With `tabs`, each one is a view in the same place. */
-export function Choice<K extends string>({ titles, value, onChange, tabs }: {
-  titles: Record<K, string>; value: K; onChange: (key: K) => void; tabs?: boolean;
+/** One of a few that all fit in one bar. With `tabs`, each one is a view in the same place. With `wide`, they share the whole width. */
+export function Choice<K extends string>({ titles, value, onChange, tabs, wide }: {
+  titles: Record<K, string>; value: K; onChange: (key: K) => void; tabs?: boolean; wide?: boolean;
 }) {
   return (
-    <View role={tabs ? 'tablist' : 'radiogroup'} style={local.bar}>
+    <View role={tabs ? 'tablist' : 'radiogroup'} style={[local.bar, wide && { alignSelf: 'stretch' }]}>
       {(Object.keys(titles) as K[]).map((key) => (
         <Pressable
           key={key}
@@ -96,7 +96,7 @@ export function Choice<K extends string>({ titles, value, onChange, tabs }: {
           {...(tabs ? { 'aria-selected': key === value } : { 'aria-checked': key === value })}
           onPress={() => onChange(key)}
           hitSlop={REACH}
-          style={({ pressed }) => [local.part, key === value && { backgroundColor: colors.chosen }, pressed && { opacity: 0.6 }]}
+          style={({ pressed }) => [local.part, wide && { flex: 1 }, key === value && { backgroundColor: colors.chosen }, pressed && { opacity: 0.6 }]}
         >
           <Text numberOfLines={1} style={[styles.buttonText, key !== value && { color: colors.muted }]}>{titles[key]}</Text>
         </Pressable>

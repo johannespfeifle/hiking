@@ -73,7 +73,7 @@ export function changeRoute(here: LngLat | null) {
   const nav = getNavigation();
   const route = changeable();
   if (!nav || !route || nav.target.type !== 'route') {
-    return openAsPlan({ routeId: null, waypoints: here ? [here] : [], overnight: [] }, here && [spot(here)]);
+    return openAsPlan({ routeId: null, sport: store.activeHike()?.sport, waypoints: here ? [here] : [], overnight: [] }, here && [spot(here)]);
   }
   const { day, reverse } = nav.target;
   const { line, state } = nav;

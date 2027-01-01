@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Alert } from './alert';
 import { Text } from './Text';
 import { store, useStore } from '../data';
 import { keepHeights, toggleOvernight, undo, type PlanPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
-import { timeFor, toSport } from '../lib/sports';
+import { PLANNED_SPORTS, SPORT_NAMES, timeFor, toSport } from '../lib/sports';
+import type { Sport } from '../lib/types';
 import { getMap, setMap, showRecording, type MapState } from '../services/mapState';
 import { nameToSave } from '../services/names';
 import { isFollowed } from '../services/navigation';
@@ -17,7 +18,7 @@ import { DayStrip } from './DayStrip';
 import { MenuItem, WindowTitle } from './Menu';
 import { Profile } from './Profile';
 import { SheetScroll } from './Sheet';
-import { Button, colors, Stats, styles, Toggle, WIDE } from './ui';
+import { Button, Choice, colors, Stats, styles, Toggle } from './ui';
 import { GroundLegend, WayTypes } from './WaySummary';
 
 type Plan = NonNullable<MapState['plan']>;
@@ -56,8 +57,8 @@ export function PlanPanel({ plan, route, followTrails }: {
   route: PlannedRoute;
   followTrails: boolean;
 }) {
-  const { width, height } = useWindowDimensions();
   const { waypoints, overnight, routeId } = plan;
+  const sport = toSport(plan.sport);
   const last = waypoints.length - 1;
   const dayEnded = overnight.includes(last);
   const { measured, status, problem } = route;
@@ -67,6 +68,11 @@ export function PlanPanel({ plan, route, followTrails }: {
   const flat = done && measured.ascent === null;
   const marks = usePointNames({ line: measured.points, waypoints: enough ? waypoints : null, overnight, routeId: null, ready: done });
 
+  /** The next plan begins with the same one. */
+  const change = (to: Sport) => {
+    store.setSetting('planSport', to);
+    setMap({ plan: { ...plan, sport: to } });
+  };
   const update = (next: PlanPoints) => setMap({ plan: { ...next, routeId, sport: plan.sport } });
   const multiDay = measured.days.length > 1;
   /** During a hike, a plan can be followed right away. */
@@ -75,7 +81,7 @@ export function PlanPanel({ plan, route, followTrails }: {
   const saveRoute = () => {
     const old = routeId ? store.getRoute(routeId) : null;
     const base = { note: '', ...old, name: nameToSave(old, waypoints) };
-    return store.saveRoute({ ...base, waypoints, overnight: overnight.filter((i) => i < last), sport: toSport(plan.sport), ...keepHeights(measured, plan, old) });
+    return store.saveRoute({ ...base, waypoints, overnight: overnight.filter((i) => i < last), sport, ...keepHeights(measured, plan, old) });
   };
   const follow = () => {
     const id = saveRoute();
@@ -92,11 +98,12 @@ export function PlanPanel({ plan, route, followTrails }: {
     <View style={local.panel}>
       <View style={[styles.window, local.title]}>
         <WindowTitle title="Plan a route" corner={waypoints.length > 0 && <UndoItem plan={plan} />} onClose={closePlan} />
+        <Choice wide titles={sport in PLANNED_SPORTS ? (PLANNED_SPORTS as typeof SPORT_NAMES) : SPORT_NAMES} value={sport} onChange={change} />
       </View>
       <SheetScroll style={local.panel} contentContainerStyle={local.content}>
         {enough && multiDay ? (
           <>
-            <DayStrip days={measured.days} sport={toSport(plan.sport)} status={status} />
+            <DayStrip days={measured.days} sport={sport} status={status} />
             <Text style={styles.small}>
               {measured.days.length} days, {status === 'routing' ? '…' : formatDistance(measured.distance)} in total
             </Text>
@@ -107,7 +114,7 @@ export function PlanPanel({ plan, route, followTrails }: {
               ['Distance', status === 'routing' ? '…' : formatDistance(measured.distance)],
               ['Ascent', done ? formatHeight(measured.ascent) : '…'],
               ['Descent', done ? formatHeight(measured.descent) : '…'],
-              ['Time', done ? formatDuration(timeFor(toSport(plan.sport), measured.distance, measured.ascent, measured.descent)) : '…'],
+              ['Time', done ? formatDuration(timeFor(sport, measured.distance, measured.ascent, measured.descent)) : '…'],
             ]}
           />
         ) : (
@@ -116,7 +123,7 @@ export function PlanPanel({ plan, route, followTrails }: {
         {enough && problem && <Text style={styles.small}>{problem}</Text>}
         {enough && (
           <>
-            <Profile plan={{ routing: status === 'routing' }} points={measured.points} color={colors.route} marks={marks} height={flat ? 40 : width < WIDE && height > 750 ? 122 : 90} />
+            <Profile plan={{ routing: status === 'routing' }} points={measured.points} color={colors.route} marks={marks} height={flat ? 40 : 84} />
             <GroundLegend days={route.paths} routing={status === 'routing'} />
           </>
         )}
@@ -143,6 +150,6 @@ export function PlanPanel({ plan, route, followTrails }: {
 
 const local = StyleSheet.create({
   panel: { flexGrow: 1, flexShrink: 1 },
-  title: { paddingBottom: 4 },
+  title: { paddingBottom: 8, gap: 4 },
   content: { gap: 10, paddingHorizontal: 16, paddingBottom: 8 },
 });

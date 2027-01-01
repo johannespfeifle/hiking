@@ -40,6 +40,9 @@ export const SPORTS: Record<Sport, Kind> = {
 export const ALL_SPORTS = Object.keys(SPORTS) as Sport[];
 export const SPORT_NAMES = Object.fromEntries(ALL_SPORTS.map((s) => [s, SPORTS[s].name])) as Record<Sport, string>;
 
+/** What a route can be planned for. A ride is missing until its trail files are online, see `scripts/trails/README.md`. During a recorded ride it is there, by way of the server. */
+export const PLANNED_SPORTS: Partial<Record<Sport, string>> = { hike: SPORTS.hike.name, run: SPORTS.run.name };
+
 /** Everything from before there were others is a hike. */
 export const toSport = (v: string | null | undefined): Sport => (v === 'run' || v === 'ride' ? v : 'hike');
 
