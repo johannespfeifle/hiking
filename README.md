@@ -288,20 +288,19 @@ the second device shows a code too, and the first scans it.
 
 ## Battery
 
-**The goal: a hike of 8 hours needs at most half of the battery**, which is 6.25 % per hour for the whole phone.
+**The goal: at most 5 % of the battery per hour**, for the whole phone, with a track that is exact to about 3 m. Whether it is reached shows only the battery log of a real hike.
 
-The largest consumers on a hike are the mobile radio in poor reception, the screen, and the GPS receiver. So:
+There is one way to record, without any choice. Two things stay on, and everything else sleeps:
 
-- One GPS request for everything. Watching the route happens when iOS hands over points anyway, so it wakes nothing extra.
-- With the screen off, points arrive in batches: every minute with a route, every 2 minutes without.
-- **While the app is open** (iPhone), every position arrives at once, also from someone who stands still, and with it the points that iOS had kept back.
-  The screen needs far more than GPS then.
-- **None of that makes the track rougher.** GPS is always the best of the phone, however low the battery is. There was a Saver mode until 31 December 2026, and it ruined the tracks.
-- **GPS can be off while you stand still** (iPhone, only on a hike, and only if it is turned on in Settings, because it was never tried on a real hike): half a minute after the last step it goes off, and it is on again after a few steps. The motion sensor of
-  the phone notices both, which runs all the time anyway. But GPS has the last word. It has to confirm that you stand still before it goes off, so a cable car is no rest. And
-  once a minute it looks if you are still there. If the sensor misses that you walk on, less than 100 m are missing from the track, and after the second time GPS stays on.
-  Replayed with the exact first hour of a real hike, the track was as exact as with GPS always on, and GPS was off 17 % of the time. On an imitated day with breaks it was 29 %.
-  This needs the permission "Motion & Fitness". Without it, GPS stays on.
+- **GPS at its best, from the start to the end**, with one setting that never changes: not with the battery, not while you stand still. A modern GPS chip needs little. What costs more is
+  waking up the phone all the time.
+- **A small recorder in Swift** (`modules/background-session`) that collects the positions, one every 5 m. With the screen off, the rest of the app sleeps and takes them in every 2 minutes, or
+  every minute with a route. While the app is open, each one arrives at once.
+- The barometer is on for one value every 20 seconds, at a moment when the phone is awake anyway. The steps come from the counter that the iPhone runs all day.
+- No other request for the location runs beside it, so nothing searches for Wi-Fi or mobile masts.
+
+What you can do yourself matters more than all of that: lock the phone while you walk, and turn on airplane mode where the reception is poor. Besides:
+
 - The numbers of a recording show the use per hour as soon as it is known.
 - During a recording, a tap on the banner unloads the map and shows only the numbers on black.
 - Maps of a route can be saved in advance, so that the mobile radio stays idle in airplane mode. Up to 300 MB of maps that you
@@ -317,21 +316,24 @@ The largest consumers on a hike are the mobile radio in poor reception, the scre
 
 ### The track
 
-Every recording asks for the best GPS of the phone (`kCLLocationAccuracyBest` on the iPhone). One step below, at 10 m, half of the points of a real hike were within 1.3 m of the trail
-on the map, and 9 of 10 within 3.4 m. The points are stored as they are, without smoothing:
+The positions are kept as GPS measured them, without smoothing. Each one either counts as it is, or not at all (`lib/walked.ts`). On a real hike, half of the exact ones were within 1.4 m of the
+trail on the map, and 9 of 10 within 3.4 m. Two things put lines into a track that nobody walked:
 
-- Only positions exact to 20 m count. When there is none for ten seconds, for example in a gorge, one exact to 35 m is better than none.
-- Only GPS knows how fast you are, and it measures at full seconds. A position with neither is from Wi-Fi and only counts if there is no other and the next one agrees.
-- Two points are at least as far apart as the error of the second one. Otherwise they make a zigzag where you stand or the signal is weak.
-- Under a roof, GPS jumps around for as long as you sit there. On a hike, positions are held back while the motion sensor says that you stand still, and left out when you walk on. If they show
-  that you moved after all, for example because the sensor is wrong, all of them count. This needs the permission "Motion & Fitness". GPS stays on for it.
-- The length is added up over steps of 8 m, because the small errors of many short steps would make it too long.
+- **Wrong positions.** Only those exact to 10 m count. If there is none for ten seconds, for example in a forest, 20 m are enough, and after half a minute 35 m. Only GPS knows how fast you are,
+  and it measures at full seconds. A position with neither is from Wi-Fi, can be 50 m off, and never counts. One that jumps away needs a second one that agrees: when nobody could have moved that
+  fast, and the phone itself does not say that it did.
+- **Standing still.** GPS moves around for as long as you sit there, above all under a roof. So a position only counts if the person moves: the phone says a speed of at least 0.6 m/s three times in a
+  row, or there were 20 steps in half a minute. The others are held back and left out. If they show that you moved after all, they all count, so nothing gets lost if the phone is wrong about both.
+- Two points are at least as far apart as the error of the second one. Otherwise they make a zigzag where the signal is weak.
+- The length is added up over steps of 8 m, and longer ones where GPS is rough, because the small errors of many short steps would make it too long.
 - The numbers of a recording show how exact GPS is right now.
-- One that jumps away is left out until the next one agrees with it: when nobody could have walked that fast, and the phone itself does not say that it is on a ride.
 - The map shows the current position, which can be a few metres ahead of the last point.
 
 A hike and a run have a point every 5 m, a ride every 10 m. With the screen off and a route, positions are handed over every minute on a hike, every 30 seconds on a run and every 15 on a
-ride, so that a wrong turn is noticed after about the same distance. GPS stays on during the breaks of a ride, because the motion sensor waits for steps, and of a run, because it has hardly any.
+ride, so that a wrong turn is noticed after about the same distance. The steps need the permission "Motion & Fitness". Without it, only the speed tells if you move.
+
+`tests/replay.test.ts` records whole hikes, runs and rides on an imitated iPhone and compares them with the way that was really walked. With a clear sky, half of the points are within 1.9 m and 9 of 10
+within 4.5 m, and the length is at most 4 % off. 45 minutes in a hut make it at most 6 % longer. The noise in it is a guess, made worse than on the real hike.
 
 ### Heights
 
@@ -351,11 +353,12 @@ a connection. Then ascent, descent, the profile and the GPX file come from that.
 
 ### Measuring it
 
-While recording, the app notes whenever something changes: the battery level, rests, and whether the map, only the
+While recording, the app notes whenever something changes: the battery level, the mobile network, and whether the map, only the
 numbers, another app or nothing was on the screen. Without a change it adds a line every 5 minutes. It never wakes the phone for that, and the log holds no positions.
 "Share battery log" on the page of a finished hike sends it as a text file, with the use per hour at the top. That
 is measured between the moments when the level reached a new step, so it is more exact than the two levels of the hike.
 It also says how many positions were good enough for the track, and how exact the phone said they were.
+And it says how long the app itself computed, how often it was woken up, and which part of the battery that took. The rest went to GPS, the screen, the mobile radio and other apps.
 
 Install the finished version for that (step 5 above, with `Release`), since the one from the Run button of Xcode uses more. Walk for a few
 hours, so that the battery falls by at least two steps. The share of each app is in the iPhone settings under Battery, and

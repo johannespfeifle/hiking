@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest';
 import { backupLines, createBackupReader, createLineSplitter } from '../src/lib/backup';
 import { formatBattery } from '../src/lib/format';
-import { trackFilter } from '../src/lib/geo';
 import { createStore, migrate } from '../src/data/store';
 import { openTestDb, testStore } from './helpers';
 
@@ -22,7 +21,7 @@ function fill(s: ReturnType<typeof testStore>) {
     distance: 5, ascent: null, descent: null,
   });
   const hike = s.startHike('H', 1000);
-  s.addFixes([fix(47, 1000), fix(47.0001, 9000)], trackFilter());
+  s.addFixes([fix(47, 1000), fix(47.0001, 9000)]);
   s.finishHike(hike, 10_000);
   return { place, hike };
 }
@@ -31,11 +30,12 @@ test('recording: pause, resume and finish', () => {
   const s = testStore();
   const id = s.startHike('H', 1000);
   expect(() => s.startHike('second', 1000)).toThrow('already');
-  s.addFixes([fix(47.0002, 21_000), fix(47, 1000), fix(47.0001, 11_000), fix(50, 12_000)], trackFilter());
+  s.addFixes([fix(47, 1000), fix(47.0001, 11_000)]);
+  s.addFixes([fix(47.0002, 21_000)]);
   s.pauseHike(id, 31_000);
-  s.addFixes([fix(47.0003, 32_000)], trackFilter()); // ignored while paused
+  s.addFixes([fix(47.0003, 32_000)]); // ignored while paused
   s.resumeHike(id, 100_000);
-  s.addFixes([fix(47.0003, 90_000), fix(47.001, 101_000), fix(47.0011, 111_000)], trackFilter());
+  s.addFixes([fix(47.001, 101_000), fix(47.0011, 111_000)]);
   s.finishHike(id, 120_000);
   const h = s.getHike(id)!;
   expect(h).toMatchObject({ status: 'finished', activeMs: 50_000, endedAt: 120_000 });
@@ -49,7 +49,7 @@ test('recording: pause, resume and finish', () => {
 test('a finished hike gets the heights of the ground, once', () => {
   const s = testStore();
   const id = s.startHike('H', 0);
-  s.addFixes([0, 1, 2, 3].map((i) => ({ ...fix(47 + i / 1000, i * 60_000 + 1000), ele: i % 2 ? 900 : 500 })), trackFilter());
+  s.addFixes([0, 1, 2, 3].map((i) => ({ ...fix(47 + i / 1000, i * 60_000 + 1000), ele: i % 2 ? 900 : 500 })));
   s.setGround(id, [100, 110, 120, 130]);
   expect(s.hikePoints(id)[0].ele).toBe(500); // still recording
   s.finishHike(id, 300_000);
@@ -163,13 +163,13 @@ test('a new GPS point does not read the whole track or anything else again', () 
   const id = s.startHike('H', 0);
   expect(s.track(id)).toEqual([]);
   const at = (i: number) => fix(47 + i / 10_000, i * 10_000);
-  s.addFixes(Array.from({ length: 50 }, (_, i) => at(i)), trackFilter());
+  s.addFixes(Array.from({ length: 50 }, (_, i) => at(i)));
   const before = s.track(id);
   expect(before).toHaveLength(50);
   expect(s.track(id)).toBe(before); // nothing new, so nothing to draw
 
   read = 0;
-  s.addFixes([at(50)], trackFilter());
+  s.addFixes([at(50)]);
   expect(s.track(id)).toHaveLength(51);
   expect(read).toBe(1);
   expect(before).toHaveLength(50);
@@ -199,7 +199,7 @@ test('the positions stay as GPS measured them, and its heights stay beside the b
   const s = createStore(db, () => `id${++n}`);
   const id = s.startHike('H', 0);
   const point = (i: number) => ({ ...fix(47 + i / 10_000, i * 10_000 + 1000), lng: 11 + (i % 2) / 10_000, ele: 500 + i, baro: 400 + i });
-  s.addFixes(Array.from({ length: 60 }, (_, i) => point(i)), trackFilter());
+  s.addFixes(Array.from({ length: 60 }, (_, i) => point(i)));
   expect(s.hikePoints(id)[7]).toMatchObject({ accuracy: 5, baro: 407 });
   s.finishHike(id, 700_000);
   expect(s.getHike(id)!.ascent).toBe(59);
@@ -258,7 +258,7 @@ test('runs and rides: everything from before is a hike, and a wrong one can be c
   const id = s.startHike('20261231_Ride', new Date(2026, 11, 31, 9).getTime(), null, 'ride');
   const start = s.getHike(id)!.startedAt;
   // 40 m in 60 s: a stop on a bike, but a slow walk on foot.
-  s.addFixes([[0, 0], [100, 20], [200, 40], [240, 100], [340, 120]].map(([m, sec]) => fix(47 + m / 111195, start + sec * 1000)), trackFilter());
+  s.addFixes([[0, 0], [100, 20], [200, 40], [240, 100], [340, 120]].map(([m, sec]) => fix(47 + m / 111195, start + sec * 1000)));
   s.finishHike(id, start + 130_000);
   expect(s.getHike(id)!.movingMs).toBe(68_000);
   s.setSport(id, 'run');

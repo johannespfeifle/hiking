@@ -443,25 +443,12 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       void db.runSync('INSERT INTO powerLog (hikeId, data) VALUES (?, ?)', [hikeId, JSON.stringify(entry)]),
     powerLog: (hikeId: string): PowerEntry[] =>
       db.getAllSync<{ data: string }>('SELECT data FROM powerLog WHERE hikeId = ? ORDER BY id', [hikeId]).map((r) => JSON.parse(r.data)),
-    /** Stores GPS fixes that pass `accept`, and returns how many. Each batch is on disk before this returns. */
-    addFixes(
-      fixes: Fix[],
-      accept: (fix: Fix, segmentStartedAt: number, previous: TrackPoint | null) => boolean,
-    ): number {
+    /** Stores new points of the running recording. They are on disk before this returns. */
+    addFixes(fixes: Fix[]) {
       const h = activeHike();
-      if (h?.status !== 'recording') return 0;
-      let previous = db.getFirstSync<TrackPoint>(
-        `SELECT ${POINT} FROM trackPoints WHERE hikeId = ? AND segment = ? ORDER BY id DESC LIMIT 1`,
-        [h.id, h.segment],
-      );
-      const good: TrackPoint[] = [];
-      for (const fix of [...fixes].sort((a, b) => a.t - b.t)) {
-        if (!accept(fix, h.segmentStartedAt, previous)) continue;
-        previous = { id: 0, segment: h.segment, lat: fix.lat, lng: fix.lng, ele: fix.ele, t: Math.round(fix.t), accuracy: fix.accuracy, baro: fix.baro };
-        good.push(previous);
-      }
-      if (good.length) change(() => good.forEach((p) => insertPoint(h.id, p)), true);
-      return good.length;
+      if (h?.status !== 'recording' || fixes.length === 0) return;
+      const points = fixes.map(({ lat, lng, ele, t, accuracy, baro }): TrackPoint => ({ id: 0, segment: h.segment, lat, lng, ele, t: Math.round(t), accuracy, baro }));
+      change(() => points.forEach((p) => insertPoint(h.id, p)), true);
     },
 
     // Settings

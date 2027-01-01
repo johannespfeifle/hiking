@@ -137,7 +137,7 @@ test('a hike is named once it is finished', async () => {
   const { nameHike } = await import('../src/services/names');
   answer = both;
   const id = store.startHike('20261204_Hike', DAY);
-  const walk = (spots: LngLat[]) => store.addFixes(spots.map(([lng, lat], i) => ({ lat, lng, ele: 1, accuracy: 5, t: DAY + i * 3_600_000 })), () => true);
+  const walk = (spots: LngLat[]) => store.addFixes(spots.map(([lng, lat], i) => ({ lat, lng, ele: 1, accuracy: 5, t: DAY + i * 3_600_000 })));
   walk(UP);
   await nameHike(id);
   expect(asked).toHaveLength(0);

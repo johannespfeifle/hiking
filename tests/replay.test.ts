@@ -1,18 +1,16 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Motion } from '../src/lib/rest';
+import type { Fix } from '../src/lib/geo';
 import type { Sport } from '../src/lib/types';
 
 /**
- * Whole recordings on an imitated iPhone, compared with the way that was really walked. It does what the code of expo-location does: it only counts
- * positions with enough distance to the one before, and keeps them back in the background. With less than the best accuracy, it answers like a phone
- * in a town, without GPS.
+ * Whole recordings on an imitated iPhone, compared with the way that was really walked. It does what the recorder in `modules/background-session` does:
+ * every position until an exact one, then one after some metres, and handed over together while the screen is off.
  */
 const phone = vi.hoisted(() => {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
   return {
-    app, level: 0.8, position: null as unknown, moved: null as ((points: unknown) => Promise<void>) | null, feel: (_: Motion) => {},
-    request: {} as { accuracy?: number; distanceInterval?: number; deferredUpdatesInterval?: number },
+    app, level: 0.8, metres: 0, collect: 0, waiting: [] as Fix[], tell: async () => {}, steps: async (_from: number, _to: number): Promise<number | null> => null,
     goes: (state: string) => {
       app.currentState = state;
       listeners.forEach((l) => l(state));
@@ -25,22 +23,17 @@ vi.mock('expo-battery', () => ({
   getPowerStateAsync: async () => ({ batteryLevel: phone.level, batteryState: 1, lowPowerMode: phone.level <= 0.2 }),
   BatteryState: { UNPLUGGED: 1, CHARGING: 2, FULL: 3 },
 }));
-vi.mock('expo-task-manager', () => ({ defineTask: (_: string, task: (points: unknown) => Promise<void>) => void (phone.moved = task) }));
-vi.mock('expo-location', () => ({
-  Accuracy: { Balanced: 3, High: 4, Highest: 5 },
-  ActivityType: { Fitness: 3 },
-  hasServicesEnabledAsync: async () => true,
-  requestForegroundPermissionsAsync: async () => ({ granted: true }),
-  startLocationUpdatesAsync: async (_: string, options: typeof phone.request) => void (phone.request = options),
-  hasStartedLocationUpdatesAsync: async () => true,
-  stopLocationUpdatesAsync: async () => {},
-  getCurrentPositionAsync: async () => phone.position,
+vi.mock('expo-location', () => ({ hasServicesEnabledAsync: async () => true, requestForegroundPermissionsAsync: async () => ({ granted: true }) }));
+vi.mock('../src/services/gps', () => ({
+  startGps: async (metres: number, collect: number) => void Object.assign(phone, { metres, collect }),
+  stopGps: async () => {},
+  isGpsOn: async () => true,
+  onFixes: (tell: () => Promise<void>) => void (phone.tell = tell),
+  takeFixes: async () => phone.waiting.splice(0),
+  countSteps: (from: number, to: number) => phone.steps(from, to),
+  isLocked: async () => true,
+  usage: async () => null,
 }));
-vi.mock('../src/services/backgroundSession', () => ({
-  startSession: async () => {}, stopSession: async () => {}, isLocked: async () => true, takePressures: async () => [],
-  onMotion: (listener: typeof phone.feel) => void (phone.feel = listener),
-}));
-vi.mock('../src/services/seaLevel', () => ({ toSeaLevel: async (at: unknown[]) => at.map(() => 500) }));
 vi.mock('../src/services/mapStyles', () => ({ OVERLAYS: { trails: {} }, overlaySetting: (key: string) => key, toBasemap: () => 'hiking' }));
 vi.mock('../src/services/navigation', () => ({ getNavigation: () => null, setNavigation: () => {}, followFixes: () => {} }));
 vi.mock('../src/data', async () => ({ store: (await import('./helpers')).testStore() }));
@@ -76,87 +69,84 @@ interface Trip {
   minutes: number;
   /** Metres per second at a time. */
   speed: (second: number) => number;
-  /** How exact GPS is then, in metres. Null without any. */
+  /** How exact GPS says it is then, in metres. Null without any. */
   gps?: (second: number) => number | null;
+  /** So many times further off it really is. */
+  lies?: (second: number) => number;
   /** The app is open then. */
   looks?: (second: number) => boolean;
   /** The phone does not say the speed then, although GPS is there. */
   silent?: (second: number) => boolean;
-  /** What the motion sensor says. */
-  feels?: (second: number) => Motion | null;
-  /** GPS does not measure at full seconds. */
-  odd?: boolean;
+  /** What the step counter counts in a second. Null without one. By itself, it counts right. */
+  steps?: (second: number, speed: number) => number | null;
   level?: number;
   seed?: number;
 }
 
-async function record({ sport, minutes, speed, gps = () => 4, looks = () => false, silent = () => false, odd = false, feels = () => null, level = 0.8, seed = 7 }: Trip) {
+async function record({ sport, minutes, speed, gps = () => 4, lies = () => 1, looks = () => false, silent = () => false, steps = (_, v) => Math.min(2.7, v * 1.6), level = 0.8, seed = 7 }: Trip) {
   // From a full second on, like GPS.
   vi.useFakeTimers({ now: Math.ceil(Date.now() / 1000) * 1000 });
   await vi.advanceTimersByTimeAsync(24 * 3_600_000);
   const chance = dice(seed);
   const way = wayOf(minutes * 60 * 8, chance);
   phone.level = level;
+  const begin = Date.now();
+  const counted: (number | null)[] = [];
+  phone.steps = async (from, to) => {
+    const part = counted.slice(Math.max(0, Math.round((from - begin) / 1000)), Math.max(0, Math.round((to - begin) / 1000)));
+    return part.includes(null) ? null : Math.floor(part.reduce<number>((sum, n) => sum + n!, 0));
+  };
   let at = 0;
   let error: Spot = [0, 0];
   let last: Spot | null = null;
-  let handed = Date.now();
-  let request: unknown = null;
-  let waiting: unknown[] = [];
+  let taken = begin;
   const truth = () => way[Math.min(way.length - 1, Math.round(at))];
-  const fix = ([x, y]: Spot, accuracy: number, v: number, late = 0) => ({
-    timestamp: Date.now() + late, coords: { latitude: 47 + y / M, longitude: 9 + x / EAST, accuracy, speed: v, altitude: 500 },
-  });
-  phone.position = fix([0, 0], 5, 0);
+  const fix = ([x, y]: Spot, accuracy: number, v: number, late = 0): Fix => ({ t: Date.now() + late, lat: 47 + y / M, lng: 9 + x / EAST, accuracy, speed: v, ele: 500, baro: null });
   await startHike(sport);
   for (let second = 0; second < minutes * 60; second++) {
     const open = second < 10 || looks(second);
     if (open !== (phone.app.currentState === 'active')) phone.goes(open ? 'active' : 'background');
-    const motion = feels(second);
-    if (motion) phone.feel(motion);
     await vi.advanceTimersByTimeAsync(1000);
     const v = speed(second);
     at += v;
-    const { accuracy = 0, distanceInterval = 0, deferredUpdatesInterval = 0 } = phone.request;
+    counted.push(steps(second, v));
     const exact = gps(second);
     // The error of GPS changes slowly, over about 20 seconds.
-    const size = (exact ?? 5) * 0.6;
+    const size = (exact ?? 5) * 0.6 * lies(second);
     error = error.map((e) => e * 0.95 + size * 0.31 * chance.normal()) as Spot;
     const [x, y] = truth();
-    let next = fix([x + error[0], y + error[1]], exact ?? 0, silent(second) ? -1 : v, odd ? 437 : 0);
-    if (accuracy < 5 || exact === null || chance.even() < 0.03) {
-      // From Wi-Fi: rarely, far off, and it does not always say so.
-      if (chance.even() < 0.8 && accuracy < 5) continue;
-      next = fix([x + 40 * chance.normal(), y + 40 * chance.normal()], [18, 30, 35, 65][Math.floor(chance.even() * 4)], -1, 10 + Math.floor(chance.even() * 980));
+    // The worse the signal, the worse is the speed. Under a roof, the phone often does not know it.
+    const rough = (exact ?? 0) * lies(second) > 10;
+    const isQuiet = silent(second) || (rough && v === 0 && chance.even() < 0.3);
+    let next = fix([x + error[0], y + error[1]], exact ?? 0, isQuiet ? -1 : Math.abs(v + (rough ? 0.35 : 0.12) * chance.normal()));
+    if (exact === null || chance.even() < 0.03) {
+      // From Wi-Fi: far off, and it does not always say so.
+      next = fix([x + 40 * chance.normal(), y + 40 * chance.normal()], [8, 18, 35, 65][Math.floor(chance.even() * 4)], -1, 10 + Math.floor(chance.even() * 980));
     }
-    const here: Spot = [(next.coords.longitude - 9) * EAST, (next.coords.latitude - 47) * M];
-    if (request === phone.request && last && Math.hypot(here[0] - last[0], here[1] - last[1]) < distanceInterval) continue;
-    request = phone.request;
-    last = here;
-    waiting.push(next);
-    if (!open && Date.now() - handed < deferredUpdatesInterval) continue;
-    handed = Date.now();
-    await phone.moved!({ data: { locations: waiting }, error: null });
-    waiting = [];
+    const here: Spot = [(next.lng - 9) * EAST, (next.lat - 47) * M];
+    if (last && Math.hypot(here[0] - last[0], here[1] - last[1]) < phone.metres) continue;
+    if (next.accuracy! <= 10 || last) last = here;
+    phone.waiting.push(next);
+    if (!open && Date.now() - taken < phone.collect) continue;
+    taken = Date.now();
+    await phone.tell();
   }
   phone.goes('active');
-  phone.position = fix(truth(), 5, 0);
   await vi.advanceTimersByTimeAsync(1000);
-  await phone.moved!({ data: { locations: [...waiting, phone.position] }, error: null });
   const { id } = store.activeHike()!;
   await Promise.all([finishHike(id), vi.advanceTimersByTimeAsync(5000)]);
 
   const points = store.hikePoints(id).map((p) => ({ ...p, x: (p.lng - 9) * EAST, y: (p.lat - 47) * M }));
   const real = way.slice(0, Math.round(at) + 1);
   const off = points.map((p) => Math.min(...real.map(([x, y]) => Math.hypot(x - p.x, y - p.y)))).sort((a, b) => a - b);
-  const steps = points.slice(1).map((p, i) => ({ m: Math.hypot(p.x - points[i].x, p.y - points[i].y), s: (p.t - points[i].t) / 1000 }));
+  const legs = points.slice(1).map((p, i) => ({ m: Math.hypot(p.x - points[i].x, p.y - points[i].y), s: (p.t - points[i].t) / 1000 }));
   return {
     count: points.length,
     median: off[off.length >> 1],
     most: off[Math.floor(off.length * 0.9)],
     worst: off.at(-1)!,
-    step: Math.max(...steps.map((s) => s.m)),
-    wait: Math.max(...steps.map((s) => s.s)),
+    step: Math.max(...legs.map((s) => s.m)),
+    wait: Math.max(...legs.map((s) => s.s)),
     /** What the app says, compared with the truth. */
     length: store.getHike(id)!.distance / at,
   };
@@ -170,112 +160,110 @@ function expectClean(r: Awaited<ReturnType<typeof record>>) {
   expect(r.worst).toBeLessThan(12);
   expect(Math.abs(r.length - 1)).toBeLessThan(0.07);
 }
+const SEEDS = [1, 2, 3];
+/** The same trip three times, each with other errors of GPS. */
+async function recordAll(trip: Trip) {
+  const all = [];
+  for (const seed of SEEDS) {
+    all.push(await record({ ...trip, seed }));
+    vi.useRealTimers();
+  }
+  return all;
+}
 
-// With the Saver mode there was before, such a run had about 100 points.
-test.each([1, 2, 3])('a run in a town is clean, also with a low battery and settings from before (%i)', async (seed) => {
-  store.setSetting('gps', 'saver');
-  store.setSetting('autoSaver', 'on');
-  const r = await record({ sport: 'run', minutes: 37, speed: () => 2.6, level: 0.12, looks: (s) => s % 600 < 15, seed });
-  expectClean(r);
-  expect(r.count).toBeGreaterThan(800);
-  expect(r.step).toBeLessThan(20);
-  expect(r.wait).toBeLessThan(10);
+test.each<[string, Trip, step: number]>([
+  ['run with a low battery', { sport: 'run', minutes: 37, speed: () => 2.6, level: 0.12, looks: (s) => s % 600 < 15 }, 20],
+  ['run that was started as a hike', { sport: 'hike', minutes: 37, speed: () => 2.6 }, 20],
+  ['slow climb', { sport: 'hike', minutes: 60, speed: () => 0.4 }, 15],
+  ['hike while the phone does not say the speed', { sport: 'hike', minutes: 45, speed: () => 1.1, silent: (s) => s > 300 }, 15],
+])('a %s is clean and has no gaps', async (_, trip, step) => {
+  for (const r of await recordAll(trip)) {
+    expectClean(r);
+    expect(r.step).toBeLessThan(step);
+    expect(r.wait).toBeLessThan(40);
+  }
 });
 
-test('so is a run that was started as a hike', async () => {
-  const r = await record({ sport: 'hike', minutes: 37, speed: () => 2.6 });
-  expectClean(r);
-  expect(r.step).toBeLessThan(20);
+test('neither are there gaps if the step counter says nothing, or that nobody moves', async () => {
+  for (const speed of [0.4, 1.1]) {
+    for (const count of [0, null]) {
+      for (const r of await recordAll({ sport: 'hike', minutes: 45, speed: () => speed, steps: () => count })) {
+        expectClean(r);
+        expect(r.step).toBeLessThan(15);
+      }
+    }
+  }
 });
 
-test('and a ride with stops', async () => {
-  const r = await record({ sport: 'ride', minutes: 40, speed: (s) => (s % 300 < 40 ? 0 : 6) });
-  expectClean(r);
-  expect(r.step).toBeLessThan(40);
+test.each<[string, Trip]>([
+  ['hike with breaks', { sport: 'hike', minutes: 90, speed: (s) => (s % 1200 < 180 ? 0 : 1.1) }],
+  ['hike with breaks, without a step counter', { sport: 'hike', minutes: 90, speed: (s) => (s % 1200 < 180 ? 0 : 1.1), steps: () => null }],
+  ['ride with stops', { sport: 'ride', minutes: 40, speed: (s) => (s % 300 < 40 ? 0 : 6), steps: () => 0 }],
+])('a %s has no zigzag where the person stands still', async (_, trip) => {
+  for (const r of await recordAll(trip)) {
+    expectClean(r);
+    expect(r.step).toBeLessThan(60); // At worst one bend is cut off after a stop, on a ride.
+    expect(Math.abs(r.length - 1)).toBeLessThan(0.03);
+  }
 });
 
-test.each([1, 2, 3])('a hike with breaks has no zigzag where the person sits (%i)', async (seed) => {
-  const sits = (s: number) => s % 1200 < 180;
-  const feels = (s: number) => (s % 1200 === 8 ? 'stands' : s % 1200 === 188 ? 'walks' : null);
-  const r = await record({ sport: 'hike', minutes: 90, speed: (s) => (sits(s) ? 0 : 1.1), feels, seed });
-  expectClean(r);
-  expect(r.step).toBeLessThan(15);
+test('a forest makes the track rougher, but not longer', async () => {
+  for (const r of await recordAll({ sport: 'hike', minutes: 60, speed: () => 1.1, gps: (s) => (s % 1200 < 600 ? 14 : 4) })) {
+    expect(r.most).toBeLessThan(10);
+    expect(r.step).toBeLessThan(40);
+    expect(Math.abs(r.length - 1)).toBeLessThan(0.07);
+  }
 });
 
-test('a slow climb has no gaps, even if the motion sensor takes it for standing', async () => {
-  const r = await record({ sport: 'hike', minutes: 60, speed: () => 0.5, feels: (s) => (s % 200 === 30 ? 'stands' : s % 200 === 170 ? 'walks' : null) });
-  expectClean(r);
-  expect(r.step).toBeLessThan(15);
+test('a very weak signal is better than none', async () => {
+  for (const r of await recordAll({ sport: 'run', minutes: 30, speed: () => 2.6, gps: (s) => (s > 600 && s < 1200 ? 25 : 4) })) {
+    expect(r.median).toBeLessThan(2.5);
+    expect(r.worst).toBeLessThan(45);
+    expect(r.wait).toBeLessThan(40);
+    expect(Math.abs(r.length - 1)).toBeLessThan(0.07);
+  }
 });
 
-test('a weak signal makes the track rougher, but not useless', async () => {
-  const r = await record({ sport: 'run', minutes: 30, speed: () => 2.6, gps: (s) => (s > 600 && s < 1200 ? 25 : 4) });
-  expect(r.median).toBeLessThan(2.5);
-  expect(r.worst).toBeLessThan(45);
-  expect(r.wait).toBeLessThan(40);
-  expect(Math.abs(r.length - 1)).toBeLessThan(0.07);
-});
-
-test('without any signal, a line is better than positions from Wi-Fi', async () => {
-  const r = await record({ sport: 'run', minutes: 30, speed: () => 2.6, gps: (s) => (s > 600 && s < 780 ? null : 4) });
-  expect(r.most).toBeLessThan(5);
-  expect(r.worst).toBeLessThan(45);
-  expect(r.wait).toBeLessThan(200);
-});
-
-test('nor does it matter if the phone does not say the speed for a while', async () => {
-  const r = await record({ sport: 'run', minutes: 30, speed: () => 2.6, silent: (s) => (s > 300 && s < 1200) || s % 3 === 0 });
-  expectClean(r);
-  expect(r.step).toBeLessThan(20);
-  expect(r.wait).toBeLessThan(10);
-});
-
-test('a phone that gives no sign of GPS at all has fewer points, but good ones', async () => {
-  const r = await record({ sport: 'run', minutes: 30, speed: () => 2.6, silent: (s) => s > 300 && s < 1200, odd: true });
-  expectClean(r);
-  expect(r.wait).toBeLessThan(20);
+test('without any signal, a straight line is better than positions from Wi-Fi', async () => {
+  for (const r of await recordAll({ sport: 'run', minutes: 30, speed: () => 2.6, gps: (s) => (s > 600 && s < 780 ? null : 4) })) {
+    expect(r.most).toBeLessThan(5);
+    expect(r.worst).toBeLessThan(12);
+    expect(r.wait).toBeLessThan(200);
+  }
 });
 
 /** 45 minutes in a hut, and the recording goes on. */
 const inHut = (s: number) => s > 1800 && s < 4500;
-const hut = (gps: number | null): Trip => ({
-  sport: 'hike', minutes: 105, speed: (s) => (inHut(s) ? 0 : 1.1), gps: (s) => (inHut(s) ? gps : 4),
-  feels: (s) => (s === 1812 ? 'stands' : s === 4506 ? 'walks' : null),
+const hut = (gps: number | null, more: Partial<Trip> = {}): Trip => ({
+  sport: 'hike', minutes: 105, speed: (s) => (inHut(s) ? 0 : 1.1), gps: (s) => (inHut(s) ? gps : 4), ...more,
 });
+/** Every five minutes, someone takes some steps. */
+const restless: Trip['steps'] = (s, v) => (v > 0 ? 1.8 : s % 300 < 12 ? 1.5 : 0);
+/** GPS says it is exact, but is three times as far off. */
+const lies: Trip['lies'] = (s) => (inHut(s) ? 3 : 1);
 
 // Without leaving out the stop, the track was 48 to 76 % too long.
-test.each([15, 25, null])('a long break under a roof makes no track of its own (%s m)', async (gps) => {
-  for (const seed of [1, 2]) {
-    const r = await record({ ...hut(gps), seed });
+test.each<[string, Trip]>([
+  ['15 m', hut(15)],
+  ['25 m', hut(25)],
+  ['no GPS at all', hut(null)],
+  ['15 m, without a step counter', hut(15, { steps: () => null })],
+  ['15 m, somebody walks around and looks at the map', hut(15, { steps: restless, looks: (s) => s % 200 < 60 })],
+  ['8 m that are really 24', hut(8, { lies })],
+  ['8 m that are really 24, somebody walks around', hut(8, { lies, steps: restless })],
+  ['8 m that are really 24, without a step counter', hut(8, { lies, steps: () => null })],
+])('a long break under a roof makes no track of its own: %s', async (_, trip) => {
+  for (const r of await recordAll(trip)) {
     expect(r.most).toBeLessThan(5);
-    expect(r.worst).toBeLessThan(45);
-    expect(Math.abs(r.length - 1)).toBeLessThan(0.05);
-    vi.useRealTimers();
+    expect(r.worst).toBeLessThan(25);
+    expect(Math.abs(r.length - 1)).toBeLessThan(0.06);
   }
 });
 
-test('nor if people pick up the phone there, or look at the map', async () => {
-  const feels = (s: number) => (inHut(s) && s % 300 === 12 ? 'stands' : (inHut(s) && s % 300 === 0) || s === 4506 ? 'walks' : null);
-  const r = await record({ ...hut(25), feels, looks: (s) => s % 200 < 60 });
-  expect(r.most).toBeLessThan(5);
-  expect(r.worst).toBeLessThan(20);
-  expect(Math.abs(r.length - 1)).toBeLessThan(0.05);
-});
-
-test('nor if the recording starts there', async () => {
-  const r = await record({ sport: 'hike', minutes: 60, speed: (s) => (s < 900 ? 0 : 1.1), gps: (s) => (s < 900 ? 25 : 4), feels: (s) => (s === 5 ? 'stands' : s === 906 ? 'walks' : null) });
-  expect(r.most).toBeLessThan(5);
-  expect(r.worst).toBeLessThan(25); // The first point, which is only as good as GPS is there.
-  expect(Math.abs(r.length - 1)).toBeLessThan(0.05);
-});
-
-test.each<[string, Trip['feels']]>([
-  ['always says that the person stands', (s) => (s === 20 ? 'stands' : null)],
-  ['changes its mind all the time', (s) => (s % 50 === 0 ? 'stands' : s % 50 === 25 ? 'walks' : null)],
-  ['says nothing', () => null],
-])('nothing is missing if the motion sensor %s', async (_, feels) => {
-  const r = await record({ sport: 'hike', minutes: 45, speed: () => 1.1, feels });
-  expectClean(r);
-  expect(r.step).toBeLessThan(35); // At worst, a hairpin bend is cut off.
-  expect(r.count).toBeGreaterThan(480);
+test('nor does a recording that starts there', async () => {
+  for (const r of await recordAll({ sport: 'hike', minutes: 60, speed: (s) => (s < 900 ? 0 : 1.1), gps: (s) => (s < 900 ? 25 : 4) })) {
+    expect(r.most).toBeLessThan(5);
+    expect(r.worst).toBeLessThan(25); // The first point, which is only as good as GPS is there.
+    expect(Math.abs(r.length - 1)).toBeLessThan(0.05);
+  }
 });

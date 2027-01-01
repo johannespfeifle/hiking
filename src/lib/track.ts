@@ -66,6 +66,8 @@ export interface HikeStats {
  * walk up to 10 % too long in a trial with imitated GPS. Over 8 m, it was 1 % too short to 4 % too long.
  */
 const STEP = 8;
+/** The rougher the positions are, the longer are the steps. In a forest with 14 m, it was 10 to 14 % too long without this. */
+const ROUGH_STEP = 1.5;
 
 /** `final`: the heights were put together from all that is known, and are not just what GPS says. */
 export function hikeStats(points: TrackPoint[], final = false, sport: Sport = 'hike'): HikeStats {
@@ -79,7 +81,7 @@ export function hikeStats(points: TrackPoint[], final = false, sport: Sport = 'h
     let from = 0;
     for (let i = 1; i < segment.length; i++) {
       const d = distance(segment[from], segment[i]);
-      if (d < STEP && i < segment.length - 1) continue;
+      if (d < Math.max(STEP, (segment[i].accuracy ?? 0) * ROUGH_STEP) && i < segment.length - 1) continue;
       const ms = segment[i].t - segment[from].t;
       from = i;
       stats.distance += d;

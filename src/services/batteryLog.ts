@@ -1,8 +1,8 @@
 import * as Battery from 'expo-battery';
 import { AppState } from 'react-native';
 import { store } from '../data';
-import { isNews, middle, type PowerEntry } from '../lib/batteryLog';
-import { isLocked } from './backgroundSession';
+import { isNews, middle, usedSince, type PowerEntry, type Usage } from '../lib/batteryLog';
+import { isLocked, usage } from './gps';
 import { getMap } from './mapState';
 import { OVERLAYS, overlaySetting, toBasemap, type Overlay } from './mapStyles';
 
@@ -12,6 +12,8 @@ let wakes = 0;
 let fixes = 0;
 let kept = 0;
 let accuracies: number[] = [];
+/** At the last entry. */
+let before: Usage | null = null;
 
 export function powerLog(hikeId: string): PowerEntry[] {
   if (known?.hikeId !== hikeId) known = { hikeId, log: store.powerLog(hikeId) };
@@ -48,12 +50,15 @@ export async function logPower(gps: PowerEntry['gps'], event = '', justLeft = fa
   const level = power && power.batteryLevel >= 0 ? Math.round(power.batteryLevel * 100) / 100 : null;
   const charging = power?.batteryState === Battery.BatteryState.CHARGING || power?.batteryState === Battery.BatteryState.FULL;
   const accuracy = middle(accuracies);
-  const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes, kept, accuracy };
+  const counters = await usage().catch(() => null);
+  const used = usedSince(before, counters);
+  const entry: PowerEntry = { t, event, level, charging, lowPower: !!power?.lowPowerMode, screen, gps, map: mapName(), wakes, fixes, kept, accuracy, used };
   const log = powerLog(hikeId);
   const last = log.at(-1);
   if (last && !isNews(last, entry)) return;
   store.addPower(hikeId, entry);
   known = { hikeId, log: [...log, entry] };
+  before = counters;
   wakes = 0;
   fixes = 0;
   kept = 0;

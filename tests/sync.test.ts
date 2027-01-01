@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest';
-import { trackFilter } from '../src/lib/geo';
 import { pack, unpack } from '../src/lib/signal';
 import { runSync, type Pipe } from '../src/lib/sync';
 import { testStore } from './helpers';
@@ -47,7 +46,7 @@ test('both devices end up with everything, and a second sync sends nothing', asy
   a.files.set('x.jpg', 'QUJD');
   b.store.savePlace(place('B', b.store.saveList({ name: 'Huts', emoji: 'x', color: 'y' })));
   const hike = b.store.startHike('H', 1000);
-  b.store.addFixes([1, 2].map((i) => ({ lat: 47 + i / 1e4, lng: 8, ele: 5, accuracy: 5, t: i * 10_000 })), trackFilter());
+  b.store.addFixes([1, 2].map((i) => ({ lat: 47 + i / 1e4, lng: 8, ele: 5, accuracy: 5, t: i * 10_000 })));
   b.store.finishHike(hike, 30_000);
   const running = b.store.startHike('running', 40_000);
   const result = await sync(a, b);

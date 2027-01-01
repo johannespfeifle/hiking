@@ -522,11 +522,10 @@ sleep 5
 xcrun simctl launch "$phone" com.apple.Preferences > /dev/null
 for i in 1 2 3 4; do sleep 60; points "walking, minute $i"; done
 since 5m
-echo "Batches handed over: $(grep -c 'Executing task' "$out/log.txt")"
 for i in 2 4 6 7; do sleep $(( i == 7 ? 60 : 120 )); points "resting, minute $i"; done
 since 12m
 echo 'GPS requests:'
-grep -iE 'accuracy|startUpdating|stopUpdating|ActivitySession' "$out/log.txt" | cut -c1-260 | sort -u -k4 | head -40
+grep -iE 'accuracy|startUpdating|stopUpdating|ActivitySession|SignificantLocation' "$out/log.txt" | cut -c1-260 | sort -u -k4 | head -40
 walk 46.6550,8.0500 46.6590,8.0500 # 445 m, 3 minutes
 for i in 1 2 3; do sleep 60; points "walking again, minute $i"; done
 xcrun simctl launch "$phone" "$id" > /dev/null

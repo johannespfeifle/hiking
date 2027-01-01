@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { batteryText, drain, isNews, middle, type PowerEntry } from '../src/lib/batteryLog';
+import { batteryText, drain, isNews, middle, usedSince, type PowerEntry } from '../src/lib/batteryLog';
 
 const START = new Date(2026, 11, 25, 9, 0).getTime();
 const at = (minutes: number, level: number | null, more: Partial<PowerEntry> = {}): PowerEntry => ({
@@ -35,8 +35,8 @@ test('the file says how long the screen was on, and lists every entry', () => {
   expect(text).toContain('Battery: 95 % to 85 %');
   expect(text).toContain('Use: 3.0 % per hour');
   expect(text).toContain('  Phone locked or another app: 3 h 05\n  Map in view: 10 min\n  Only numbers in view: 5 min\nGPS\n  Normal: 3 h 05\n  Off while you stood still, with a look every minute: 15 min\n  It woke the app 12 times and brought 120 positions');
-  expect(text).toContain('\n09:00:00,95,,,map,normal,hiking,0,0,,,start\n');
-  expect(text).toContain('\n11:40:00,85,,yes,off,normal,hiking,2,20,,,\n');
+  expect(text).toContain('\n09:00:00,95,,,map,normal,hiking,0,0,,,,,,,start\n');
+  expect(text).toContain('\n11:40:00,85,,yes,off,normal,hiking,2,20,,,,,,,\n');
 });
 
 test('the file says how many positions were good enough, and how exact they were', () => {
@@ -45,7 +45,7 @@ test('the file says how many positions were good enough, and how exact they were
     at(11, 0.9, { fixes: 80, kept: 0, accuracy: 310, event: 'end' }),
   ]);
   expect(text).toContain('  Normal: 6 min\n  Every position, while the app was open: 5 min\n  It woke the app 4 times and brought 100 positions, 19 of them good enough for the track\n');
-  expect(text).toContain('\n09:05:00,90,,,off,normal,hiking,2,20,19,6,\n09:11:00,90,,,off,normal,hiking,2,80,0,310,end\n');
+  expect(text).toContain('\n09:05:00,90,,,off,normal,hiking,2,20,19,6,,,,,\n09:11:00,90,,,off,normal,hiking,2,80,0,310,,,,,end\n');
   expect(middle([12, 5.4, 300])).toBe(12);
   expect(middle([])).toBeNull();
 });
@@ -56,4 +56,15 @@ test('the file tells a locked phone from another app', () => {
     at(36, 0.9, { screen: 'other' }), at(50, 0.9, { screen: 'map' }), at(51, 0.9), at(52, 0.9, { screen: 'map', event: 'end' }),
   ]);
   expect(text).toContain('  Phone locked: 32 min\n  Another app in front: 16 min\n  Map in view: 3 min\n  Phone locked or another app: 1 min\n');
+});
+
+test('what the app used is counted from one entry to the next, also after it was started again', () => {
+  const lte = 'CTRadioAccessTechnologyLTE';
+  const [a, b] = [{ seconds: 10, wakeups: 100, joules: 20, network: lte }, { seconds: 12, wakeups: 130, joules: 25, network: '' }];
+  expect(usedSince(a, b)).toEqual({ seconds: 2, wakeups: 30, joules: 5, network: '' });
+  expect(usedSince(b, a)).toEqual(a); // A new start.
+  expect(usedSince(null, a)).toEqual(a);
+  expect(usedSince(a, null)).toBeNull();
+  expect(isNews(at(0, 0.9, { used: a }), at(1, 0.9, { used: { ...a, seconds: 11 } }))).toBe(false);
+  expect(isNews(at(0, 0.9, { used: a }), at(1, 0.9, { used: b }))).toBe(true);
 });

@@ -14,25 +14,23 @@ interface Kind {
   apart: number;
   /** How long positions are collected with the screen off while a route is followed. A wrong turn is noticed that late. */
   watch: number;
-  /** GPS can be off while the person stands still, because their first steps turn it on again. There are none on a bike, and hardly a rest on a run. */
-  rests: boolean;
   /** Minutes for a kilometre, for 100 m up and for 100 m down. */
   time: [km: number, up: number, down: number];
 }
 
 export const SPORTS: Record<Sport, Kind> = {
   hike: {
-    name: 'Hike', many: 'Hikes', start: 'Start walking', gpx: 'hiking', slowest: 0.3, fastest: 3, apart: 1, watch: 60_000, rests: true,
+    name: 'Hike', many: 'Hikes', start: 'Start walking', gpx: 'hiking', slowest: 0.3, fastest: 3, apart: 1, watch: 60_000,
     // Like on the yellow signs, see walkingTimeMs.
     time: [13, 10, 3],
   },
   run: {
-    name: 'Run', many: 'Runs', start: 'Start running', gpx: 'running', slowest: 0.5, fastest: 6, apart: 1, watch: 30_000, rests: false,
+    name: 'Run', many: 'Runs', start: 'Start running', gpx: 'running', slowest: 0.5, fastest: 6, apart: 1, watch: 30_000,
     // Runners count 100 m up like another kilometre.
     time: [6.5, 6.5, 0],
   },
   ride: {
-    name: 'Ride', many: 'Rides', start: 'Start riding', gpx: 'cycling', slowest: 1, fastest: 20, apart: 2, watch: 15_000, rests: false,
+    name: 'Ride', many: 'Rides', start: 'Start riding', gpx: 'cycling', slowest: 1, fastest: 20, apart: 2, watch: 15_000,
     // A trekking bike at 18 km/h. Only a first guess, like the one for runs: after a kilometre, the person's own speed counts.
     time: [3.3, 6, 0],
   },

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { apart, densify, distance, knownHeight, nearestLine, pathLength, simplify, splitTrack, startTime, trackFilter, walkingTimeMs, type Fix } from '../src/lib/geo';
+import { densify, distance, knownHeight, nearestLine, pathLength, simplify, splitTrack, walkingTimeMs } from '../src/lib/geo';
 
 test('distance: one degree of latitude is about 111.2 km', () => {
   expect(distance({ lat: 47, lng: 11 }, { lat: 48, lng: 11 })).toBeCloseTo(111195, -1);
@@ -10,67 +10,6 @@ test('densify keeps corners and length, and limits the sample count', () => {
   expect(pts.length).toBeLessThanOrEqual(2003);
   expect(pts.some((p) => p.lng === 11.1 && p.lat === 47)).toBe(true);
   expect(pathLength(pts)).toBeCloseTo(distance({ lat: 47, lng: 11 }, { lat: 47, lng: 11.1 }) + 11119.5, -1);
-});
-
-test('the track leaves out bad, stale and impossible fixes', () => {
-  const accept = trackFilter();
-  const fix = { lat: 47, lng: 11, ele: 500, accuracy: 10, t: 10_000 };
-  expect(accept(fix, 9_000, null)).toBe(true);
-  expect(accept({ ...fix, accuracy: 80 }, 9_000, null)).toBe(false);
-  expect(accept({ ...fix, accuracy: null }, 9_000, null)).toBe(false);
-  expect(accept(fix, 11_000, null)).toBe(false);
-  expect(accept(fix, 0, { lat: 47.1, lng: 11, t: 9_000 })).toBe(false);
-  expect(accept(fix, 0, { lat: 47, lng: 11, t: 10_000 })).toBe(false);
-});
-
-/** Which of these places, in metres to the north after so many seconds, become points of the track. */
-function kept(places: [metres: number, seconds: number, speed?: number][]) {
-  const accept = trackFilter();
-  const good: Fix[] = [];
-  for (const [metres, seconds, speed = -1] of places) {
-    const fix = { lat: 47 + metres / 111195, lng: 11, ele: null, accuracy: 5, speed, t: seconds * 1000 };
-    if (accept(fix, 0, good.at(-1) ?? null)) good.push(fix);
-  }
-  return good.map((f) => Math.round((f.lat - 47) * 111195));
-}
-
-test('a rough position only counts without an exact one for a while', () => {
-  const accept = trackFilter();
-  const at = (metres: number, seconds: number, accuracy: number): Fix => ({ lat: 47 + metres / 111195, lng: 11, ele: null, accuracy, speed: 1, t: seconds * 1000 });
-  expect(accept(at(0, 5, 30), 0, null)).toBe(false); // GPS is still starting.
-  expect(accept(at(10, 10, 5), 0, null)).toBe(true);
-  expect(accept(at(20, 20, 25), 0, at(10, 10, 5))).toBe(false);
-  expect(accept(at(40, 41, 25), 0, at(10, 10, 5))).toBe(true); // A gorge.
-  expect(accept(at(40, 41, 50), 0, at(10, 10, 5))).toBe(false);
-});
-
-test('a position that jumps away needs a second one that agrees', () => {
-  // Out and back again, as rough positions do.
-  expect(kept([[0, 0], [10, 10], [60, 11], [20, 20], [30, 30]])).toEqual([0, 10, 20, 30]);
-  expect(kept([[0, 0], [10, 10], [60, 11], [-40, 12], [20, 20]])).toEqual([0, 10, 20]);
-  // Really somewhere else, for example after a tunnel.
-  expect(kept([[0, 0], [900, 60], [910, 70], [920, 80]])).toEqual([0, 910, 920]);
-  // Slow enough to have been walked while nothing was heard.
-  expect(kept([[0, 0], [270, 600]])).toEqual([0, 270]);
-});
-
-test('a ride is no jump, because the phone knows how fast it is', () => {
-  expect(kept([[0, 0, 7], [70, 10, 7], [140, 20, 7], [160, 24, 3]])).toEqual([0, 70, 140, 160]);
-  expect(kept([[0, 0], [70, 10], [140, 20], [210, 30], [220, 40]])).toEqual([0, 220]);
-});
-
-test('points that are too close to each other are left out', () => {
-  const at = (...metres: number[]) => metres.map((m) => ({ lat: 47 + m / 111195, lng: 11 }));
-  const metres = (spots: { lat: number }[]) => spots.map((s) => Math.round((s.lat - 47) * 111195));
-  expect(metres(apart(at(0, 1, 3, 9.95, 12, 25), null, 10))).toEqual([0, 10, 25]);
-  expect(metres(apart(at(1, 3, 15), at(0)[0], 10))).toEqual([15]);
-  expect(apart(at(1, 2), at(0)[0], 10)).toEqual([]);
-});
-
-test('a position from just before the start is the first point, an old one is not', () => {
-  expect(startTime(98_000, 100_000)).toBe(100_000);
-  expect(startTime(80_000, 100_000)).toBe(80_000);
-  expect(startTime(103_000, 100_000)).toBe(103_000);
 });
 
 test('the walking time is close to that of the official signs', () => {
@@ -133,14 +72,4 @@ describe('a track in two parts', () => {
     const lengths = points.map((_, n) => splitTrack(points.slice(0, n)).done.length);
     expect(new Set(lengths).size).toBe(9);
   });
-});
-
-test('what is a jump depends on the sport', () => {
-  const m = 1 / 111195;
-  const near = { lat: 47, lng: 9, ele: null, accuracy: 5, speed: 6, t: 0 };
-  // 45 m in 3 s. The phone only says 6 m/s.
-  const far = { ...near, lat: 47 + 45 * m, t: 3000 };
-  expect(trackFilter()(far, 0, near)).toBe(false);
-  expect(trackFilter()(far, 0, near, 20)).toBe(true);
-  expect(trackFilter()({ ...far, lat: 47 + 90 * m }, 0, near, 20)).toBe(false);
 });

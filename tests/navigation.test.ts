@@ -1,5 +1,4 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { trackFilter } from '../src/lib/geo';
 import { testStore } from './helpers';
 
 const sent: string[] = [];
@@ -21,7 +20,7 @@ const restart = () => {
 };
 const receive = (app: Awaited<ReturnType<typeof restart>>, fixes: ReturnType<typeof fix>[]) => {
   app.followFixes(fixes);
-  store.addFixes(fixes, trackFilter());
+  store.addFixes(fixes);
 };
 
 beforeEach(() => {
@@ -83,7 +82,7 @@ test('positions that arrive late count by the last one, and there is no second m
 test('what was walked before the start of the route does not count', async () => {
   const app = await restart();
   const hike = store.startHike('H', 0);
-  store.addFixes([fix(0, 0, 0), fix(500, 0, 400), fix(1000, 0, 800)], trackFilter());
+  store.addFixes([fix(0, 0, 0), fix(500, 0, 400), fix(1000, 0, 800)]);
   app.setNavigation({ type: 'back', id: hike, until: store.hikePoints(hike).at(-1)!.id });
   expect((await restart()).getNavigation()!.state).toMatchObject({ progress: 0, joined: false, arrived: false });
 });

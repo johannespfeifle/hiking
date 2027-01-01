@@ -12,14 +12,13 @@ import { sealProblem } from '../../data/db';
 import { exportBackup, importBackup } from '../../services/files';
 import { isDim } from '../../services/mapStyles';
 import { removeMap, useSavedMaps } from '../../services/offlineMaps';
-import { canRecord, updateGps } from '../../services/recording';
+import { canRecord } from '../../services/recording';
 
 const setOnOff = (key: string) => (on: boolean) => store.setSetting(key, on ? 'on' : 'off');
 const device = Platform.OS === 'web' ? 'browser' : 'phone';
 
 export default function Settings() {
   const dim = isDim(useStore((s) => s.getSetting('dimMap')));
-  const restSaver = useStore((s) => s.getSetting('restSaver')) === 'on';
   const maps = useSavedMaps();
   const [busy, setBusy] = useState(false);
 
@@ -60,18 +59,7 @@ export default function Settings() {
 
       {canRecord && (
         <Section title="GPS while recording">
-          <Text style={styles.small}>Always the best GPS of your phone, with a point every 5 m, and every 10 m on a ride. When you stand still on a hike, GPS jumps around. This is left out.</Text>
-          {Platform.OS === 'ios' && (
-            <Toggle
-              label="GPS off while you stand still"
-              detail='Only on a hike. Saves battery, but some metres can be missing if the phone notices late that you walk on. Needs the permission "Motion & Fitness".'
-              value={restSaver}
-              onChange={(on) => {
-                setOnOff('restSaver')(on);
-                void attempt('Could not change GPS', updateGps);
-              }}
-            />
-          )}
+          <Text style={styles.small}>Always the best GPS of your phone, from the start to the end, with a point every 5 m, and every 10 m on a ride. Where you stand still, no points are added.</Text>
           <Text style={styles.small}>
             The screen uses the most power, so lock your phone while you walk. Save the map of a route before you leave,
             then airplane mode saves even more. GPS works in airplane mode, but calls to you do not arrive.
