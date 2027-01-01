@@ -4,7 +4,7 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { File, Paths } from 'expo-file-system';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 
 // Map images that were already seen are kept, so that the mobile radio stays idle.
 OfflineManager.setMaximumAmbientCacheSize(300 * 1024 * 1024).catch((e) => console.warn('Map memory:', e));
@@ -32,17 +32,65 @@ function asText<T extends object>(value: T | string): string {
 export const GeoJSONSource = ({ data, ...props }: GeoJSONSourceProps) => <NativeGeoJSONSource {...props} data={asText(data)} />;
 /** When a symbol lost its selection without being asked to. The library then taps the map once more, in the same moment. */
 let lost = 0;
-export const Map = ({ mapStyle, onPress, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) => (
-  <NativeMap
-    {...props}
-    mapStyle={asText(mapStyle)}
-    onPress={(e) => {
-      const real = Date.now() - lost > 100;
-      lost = 0;
-      if (real) onPress?.(e);
-    }}
-  />
-);
+
+/**
+ * So many times a second, the iPhone looks whether there is something new to draw, also while nothing changes. That was nearly all that an open map
+ * computed. So it only looks that often while a finger moves the map, and until `SWINGS` after that. Otherwise, a new position is just there a bit later.
+ */
+const MOVES = 30;
+const RESTS = 5;
+const SWINGS = 1500; // ms
+function useFrames() {
+  const [moves, setMoves] = useState(true);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const move = () => {
+    clearTimeout(timer.current);
+    setMoves(true);
+  };
+  const rest = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setMoves(false), SWINGS);
+  };
+  useEffect(() => {
+    rest();
+    return () => clearTimeout(timer.current);
+  }, []);
+  return { frames: moves ? MOVES : RESTS, move, rest };
+}
+
+export function Map({ mapStyle, style, onPress, onRegionWillChange, onRegionDidChange, ...props }: MapProps & { mapStyle: NonNullable<MapProps['mapStyle']> }) {
+  const { frames, move, rest } = useFrames();
+  return (
+    <View
+      style={style}
+      // Before the map knows what the finger does. If it only taps, nothing else comes.
+      onTouchStart={() => {
+        move();
+        rest();
+      }}
+    >
+      <NativeMap
+        {...props}
+        mapStyle={asText(mapStyle)}
+        // Android only draws when there is something new.
+        preferredFramesPerSecond={Platform.OS === 'ios' ? frames : MOVES}
+        onRegionWillChange={(e) => {
+          if (e.nativeEvent.userInteraction) move();
+          onRegionWillChange?.(e);
+        }}
+        onRegionDidChange={(e) => {
+          rest();
+          onRegionDidChange?.(e);
+        }}
+        onPress={(e) => {
+          const real = Date.now() - lost > 100;
+          lost = 0;
+          if (real) onPress?.(e);
+        }}
+      />
+    </View>
+  );
+}
 
 /**
  * A symbol that can be tapped. The library passes every tap on it on to the map, where it would count a second time. On the iPhone, it also

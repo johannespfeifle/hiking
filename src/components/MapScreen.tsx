@@ -718,7 +718,6 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
       style={StyleSheet.absoluteFill}
       mapStyle={mapStyle(basemap, dim, basemap === 'official' ? official : photos, services)}
       logo={false}
-      preferredFramesPerSecond={30}
       // Always points north, and a tap turns the map back. The library draws it, so turning the map does not wake the app.
       compass
       compassHiddenFacingNorth={false}

@@ -321,7 +321,8 @@ What you can do yourself matters more than all of that: lock the phone while you
   without any answer from 156 to 15.
 - Names on the map appear at once. Fading them in would draw the whole map up to nine more times after a step.
 - On the phone, the interface is true black, without shadows, and the only animation is a window that grows after a swipe (0.2 seconds), the map is bright, so that less screen brightness is enough outside (it can be dimmed for the dark), and nothing is drawn
-  more than 60 times a second, the map 30 times.
+  more than 60 times a second, the map 30 times while a finger moves it. Otherwise it only looks 5 times a second whether there is something new to draw, because that alone
+  was nearly all that an open map computed.
 - Every hike shows roughly how much battery the phone used. Its battery log says where it went: how many percent with the phone locked and with the map in view, how much mobile data the whole
   phone used in each, how bright the screen was, and how long the app computed. What Apple offers to apps has steps of 5 % [since iOS 17](https://developer.apple.com/forums/thread/732903). So the
   app reads the level in steps of 1 % with functions of the iPhone that Apple does not allow in the App Store. If they give no answer, the steps are 5 % again.

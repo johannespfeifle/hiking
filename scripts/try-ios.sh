@@ -458,7 +458,7 @@ if [ "$test" = power ]; then
   often() {
     sample "$app_pid" 10 1 -mayDie -file "$out/often.txt" > /dev/null 2>&1
     echo "OFTEN $1:"
-    sed -n '/^Call graph/,/^Total number/p' "$out/often.txt" | grep -iE 'displaylink|display_link|render|timer|heading|observer|animat|drawable|dispatchEvent|Thread_' | grep -v '??? ' | cut -c1-190 | head -60
+    sed -n '/^Call graph/,/^Total number/p' "$out/often.txt" | grep -iE '\[MLN|displaylink|display_link|render|timer|heading|observer|animat|drawable|dispatchEvent|Thread_' | grep -v '??? ' | cut -c1-190 | head -60
   }
   # work what: in two minutes, how long the processor was busy for the app, and how often the app woke it up.
   work() {
