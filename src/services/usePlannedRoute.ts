@@ -23,11 +23,11 @@ export function reuseTrails({ waypoints, points, sport }: Route) {
   });
 }
 
-async function askServer(a: LngLat, b: LngLat): Promise<Leg> {
+async function askServer(sport: Sport, a: LngLat, b: LngLat): Promise<Leg> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 20000);
   try {
-    const res = await fetch(routeUrl(a, b), { signal: abort.signal });
+    const res = await fetch(routeUrl(a, b, sport), { signal: abort.signal });
     // 400 means that there is no way. Everything else is about the server, such as 403 when it had enough requests.
     if (!res.ok && res.status !== 400) throw new Error(`Routing: HTTP ${res.status}`);
     return parseRoute(await res.text());
@@ -42,17 +42,17 @@ async function askServer(a: LngLat, b: LngLat): Promise<Leg> {
 /** The server is free and often busy, so it gets one question at a time. */
 let server: Promise<unknown> = Promise.resolve();
 let failed = 0;
-function queueAtServer(a: LngLat, b: LngLat): Promise<Leg> {
+function queueAtServer(sport: Sport, a: LngLat, b: LngLat): Promise<Leg> {
   const asking = Date.now();
   const answer = server.then(async () => {
     // Without a connection, all that wait would take their time to fail, one after the other.
     if (failed > asking) throw new Error('The server did not answer the question before');
     const start = Date.now();
-    return askServer(a, b).catch(async (e) => {
+    return askServer(sport, a, b).catch(async (e) => {
       // A busy server often refuses at once and answers a moment later. After a long wait, a second one would not be better.
       if (Date.now() - start > 8000) throw e;
       await new Promise((ok) => setTimeout(ok, 1500));
-      return askServer(a, b);
+      return askServer(sport, a, b);
     });
   });
   server = answer.catch(() => {
@@ -63,13 +63,13 @@ function queueAtServer(a: LngLat, b: LngLat): Promise<Leg> {
 
 /** Sections that are being looked for. The next tap must not start them again. */
 const asked = new Map<string, Promise<Leg>>();
-/** Looks for the way inside the app, and asks the server only where the app has no trails. That one only knows ways for walking. */
+/** Looks for the way inside the app, and asks the server only where the app has no trails. That one knows ways for walking and for bikes, but none for running. */
 function findLeg(sport: Sport, a: LngLat, b: LngLat): Promise<Leg> {
   const key = legKey(sport, a, b);
   let leg = asked.get(key);
   if (!leg) {
-    leg = findTrail(a, b, loadSquare, sport)
-      .catch((e): Leg | Promise<Leg> => (e instanceof NoPathError ? 'no-path' : queueAtServer(a, b)))
+    leg = findTrail(a, b, (x, y) => loadSquare(sport, x, y), sport)
+      .catch((e): Leg | Promise<Leg> => (e instanceof NoPathError ? 'no-path' : queueAtServer(sport, a, b)))
       .then((found) => {
         legs.set(key, found);
         return found;
@@ -97,8 +97,8 @@ export function usePlannedRoute(waypoints: LngLat[], overnight: number[], follow
 
   const first = followTrails && waypoints.length === 1 ? waypoints[0] : null;
   useEffect(() => {
-    if (first) prepareTrails(first);
-  }, [first]);
+    if (first) prepareTrails(sport, first);
+  }, [first, sport]);
 
   useEffect(() => {
     if (!followTrails || waypoints.length < 2) return;

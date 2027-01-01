@@ -1,5 +1,5 @@
 import { distance, pathLength } from './geo';
-import type { LngLat, Pt, Way } from './types';
+import type { LngLat, Pt, Sport, Way } from './types';
 import { readWay } from './ways';
 
 /** The router found no walkable connection. Asking again would give the same answer. */
@@ -10,9 +10,12 @@ const PROFILE = 'hiking-mountain';
 /** Paths before gravel before asphalt. Stronger values made some routes worse, with more road or a long way round. */
 const PREFER_PATHS = 3;
 
-export function routeUrl(from: LngLat, to: LngLat): string {
+/** For a ride, its usual profile for bikes, which scripts/trails uses as well. */
+export function routeUrl(from: LngLat, to: LngLat, sport: Sport = 'hike'): string {
   const lonlats = [from, to].map((p) => p.map((v) => v.toFixed(6)).join(',')).join('|');
-  return `https://brouter.de/brouter?lonlats=${encodeURIComponent(lonlats)}&profile=${PROFILE}&alternativeidx=0&format=geojson&profile:path_preference=${PREFER_PATHS}`;
+  const profile = sport === 'ride' ? 'trekking' : PROFILE;
+  const taste = sport === 'ride' ? '' : `&profile:path_preference=${PREFER_PATHS}`;
+  return `https://brouter.de/brouter?lonlats=${encodeURIComponent(lonlats)}&profile=${profile}&alternativeidx=0&format=geojson${taste}`;
 }
 
 /** The ways along a route: each entry ends that many metres after the start. */

@@ -32,6 +32,8 @@ const TASTES: Partial<Record<Sport, Taste>> = {
    * Runners like soft ground that they can run on: paths and tracks of gravel or earth. Steep and stony trails are for walking, and so are steps.
    * On 60 random pairs of points, half of the ways were others than for walking, with 25 instead of 28 % on hard ground. Stronger numbers hardly changed that, and made the ways longer.
    */
+  // Its files are made for bikes. 100 m up take as long as 1.8 km, see `SPORTS`.
+  ride: { up: 22, down: 2, way: () => 1 },
   run: {
     up: 30,
     down: 6,
@@ -75,7 +77,9 @@ export interface Square {
   /** The edges at node n are links[first[n]] to links[first[n + 1] - 1]. */
   first: Uint32Array;
   links: Uint32Array;
+  /** What a metre of each kind of way costs, forth and back. Only for bikes this is not the same, because of one-way streets. */
   factors: number[];
+  factorsBack: number[];
   tags: string[];
   /** Number of a node by its position. Made when a way from another square arrives. */
   index?: Map<number, number>;
@@ -93,16 +97,17 @@ interface Costs {
 export function costsOf(square: Square, sport: Sport): Costs {
   const known = square.costs[sport];
   if (known) return known;
-  const { edges, metres, up, down, kind, factors, tags } = square;
+  const { edges, metres, up, down, kind, tags } = square;
   const taste = TASTES[sport];
   const [climb, fall] = taste ? [taste.up, taste.down] : [UP, DOWN];
   // The search counts on it that no way costs less than its length.
-  const each = taste ? factors.map((f, i) => Math.max(1, f * taste.way(tags[i]))) : factors;
+  const each = (factors: number[]) => (taste ? factors.map((f, i) => Math.max(1, f * taste.way(tags[i]))) : factors);
+  const forth = each(square.factors);
+  const back = each(square.factorsBack);
   const costs = { forth: new Float64Array(edges), back: new Float64Array(edges) };
   for (let i = 0; i < edges; i++) {
-    const flat = metres[i] * each[kind[i]];
-    costs.forth[i] = flat + climb * up[i] + fall * down[i];
-    costs.back[i] = flat + climb * down[i] + fall * up[i];
+    costs.forth[i] = metres[i] * forth[kind[i]] + climb * up[i] + fall * down[i];
+    costs.back[i] = metres[i] * back[kind[i]] + climb * down[i] + fall * up[i];
   }
   return (square.costs[sport] = costs);
 }
@@ -124,11 +129,14 @@ export function readSquare(packed: Uint8Array, x: number, y: number): Square {
     const v = number();
     return (v >>> 1) ^ -(v & 1);
   };
-  if (number() !== 1) throw new Error('Unknown format of the trails');
+  const version = number();
+  if (version !== 1 && version !== 2) throw new Error('Unknown format of the trails');
   const factors: number[] = [];
+  const factorsBack: number[] = [];
   const tags: string[] = [];
   for (let i = number(); i > 0; i--) {
     factors.push(number() / 100);
+    factorsBack.push(version === 2 ? number() / 100 : factors.at(-1)!);
     const end = number() + at;
     let text = '';
     while (at < end) text += String.fromCharCode(data[at++]);
@@ -141,7 +149,7 @@ export function readSquare(packed: Uint8Array, x: number, y: number): Square {
   const square: Square = {
     box: [w * UNIT, s * UNIT, e * UNIT, n * UNIT],
     east: Math.cos((((s + n) / 2) * Math.PI) / 180) * METRES,
-    nodes, edges, factors, tags,
+    nodes, edges, factors, factorsBack, tags,
     x: new Int32Array(nodes),
     y: new Int32Array(nodes),
     piece: new Uint32Array(nodes),

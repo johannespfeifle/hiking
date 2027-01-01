@@ -10,7 +10,7 @@ type Edge = [from: string, to: string, kind: number, between?: LngLat[]];
 const KINDS: [cost: number, tags: string][] = [[1, 'highway=path'], [5, 'highway=secondary surface=asphalt']];
 
 /** Writes a square like scripts/trails/TrailTiles.java does. */
-function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string, number> = {}, climbs: [up: number, down: number][] = [], kinds = KINDS): Uint8Array {
+function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string, number> = {}, climbs: [up: number, down: number][] = [], kinds = KINDS, back?: number[]): Uint8Array {
   const out: number[] = [];
   const number = (v: number) => {
     for (; v > 127; v >>>= 7) out.push((v & 127) | 128);
@@ -18,10 +18,11 @@ function pack(nodes: Record<string, LngLat>, edges: Edge[], piece: Record<string
   };
   const signed = (v: number) => number(v < 0 ? -v * 2 - 1 : v * 2);
   const unit = ([lng, lat]: LngLat) => [Math.round(lng * 1e5), Math.round(lat * 1e5)];
-  number(1);
+  number(back ? 2 : 1);
   number(kinds.length);
-  for (const [cost, tags] of kinds) {
+  for (const [i, [cost, tags]] of kinds.entries()) {
     number(cost * 100);
+    if (back) number(back[i] * 100);
     number(tags.length);
     for (const c of tags) out.push(c.charCodeAt(0));
   }
@@ -245,4 +246,11 @@ test('a run goes another way than a hike: no hard ground, no stony trail, and no
   expect(await ways(3, 1)).toEqual(['straight', 'around']);
   expect(await ways(2, 0)).toEqual(['straight', 'around']);
   expect(await ways(0, 1, [[40, 40], [0, 0], [0, 0]])).toEqual(['straight', 'around']);
+});
+
+test('a bike does not go the wrong way through a one-way street', async () => {
+  const nodes = { a: at(-1, 0), b: at(1, 0), n: at(0, 0.3) };
+  const net = load({ '0/0': pack(nodes, [['a', 'b', 0], ['a', 'n', 1], ['n', 'b', 1]], {}, [], [[1, 'highway=residential oneway=yes'], [1.2, 'highway=track']], [5, 1.2]) });
+  expect(await findTrail(at(-1, 0), at(1, 0), net, 'ride')).toHaveLength(2);
+  expect(await findTrail(at(1, 0), at(-1, 0), net, 'ride')).toHaveLength(3);
 });

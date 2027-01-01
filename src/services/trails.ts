@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { readSquare, squaresAround, TRAIL_ZOOM, type Square } from '../lib/trails';
-import type { LngLat } from '../lib/types';
+import type { LngLat, Sport } from '../lib/types';
 import { dropSquare, keepSquare, keptSquare } from './trailFiles';
 
 /** The address of the squares that scripts/trails made, from app.config.js, or nothing if there are none. */
@@ -26,9 +26,12 @@ async function download(name: string, path: string): Promise<Uint8Array | null> 
   }
 }
 
-async function open(x: number, y: number): Promise<Square | null> {
-  const name = `${TRAIL_ZOOM}-${x}-${y}.bin`;
-  const path = `${TRAIL_ZOOM}/${x}/${y}.bin`;
+/** Bikes have squares of their own, because other ways suit them. Everybody on foot shares the rest. */
+const folderOf = (sport: Sport) => (sport === 'ride' ? 'ride/' : '');
+
+async function open(folder: string, x: number, y: number): Promise<Square | null> {
+  const path = `${folder}${TRAIL_ZOOM}/${x}/${y}.bin`;
+  const name = path.replaceAll('/', '-');
   const kept = await keptSquare(name).catch(() => null);
   if (kept) {
     try {
@@ -46,10 +49,11 @@ async function open(x: number, y: number): Promise<Square | null> {
 }
 
 /** A square of the network of trails, or null if there is none here. Throws without a connection, if it was never loaded before. */
-export async function loadSquare(x: number, y: number): Promise<Square | null> {
+export async function loadSquare(sport: Sport, x: number, y: number): Promise<Square | null> {
   if (!trailFiles) return null;
-  const key = `${x}/${y}`;
-  const square = ready.get(key) ?? open(x, y);
+  const folder = folderOf(sport);
+  const key = `${folder}${x}/${y}`;
+  const square = ready.get(key) ?? open(folder, x, y);
   // The ones used last stay.
   ready.delete(key);
   ready.set(key, square);
@@ -59,6 +63,6 @@ export async function loadSquare(x: number, y: number): Promise<Square | null> {
 }
 
 /** Loads what is needed around the first point while the person still thinks about the second one. */
-export function prepareTrails(at: LngLat) {
-  for (const [x, y] of squaresAround(at, 2000)) loadSquare(x, y).catch(() => {});
+export function prepareTrails(sport: Sport, at: LngLat) {
+  for (const [x, y] of squaresAround(at, 2000)) loadSquare(sport, x, y).catch(() => {});
 }

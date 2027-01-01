@@ -387,7 +387,8 @@ if [ "$test" = pins ]; then
   }
   spots() {
     start
-    picture "look-$1-0-before"
+    # About one in eight first taps of the test tool arrives in the app already cancelled by iOS, so the first one goes nowhere.
+    point '50%,72%' "$1-0-before"
     point '70%,50%' "$1-1-first" 0
     point '30%,50%' "$1-2-next" 1
     point '30%,50%' "$1-3-again" -

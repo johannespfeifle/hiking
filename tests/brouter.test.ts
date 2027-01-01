@@ -23,6 +23,9 @@ test('builds the request', () => {
   expect(routeUrl([11, 47], [11.1234567, 47.5])).toBe(
     'https://brouter.de/brouter?lonlats=11.000000%2C47.000000%7C11.123457%2C47.500000&profile=hiking-mountain&alternativeidx=0&format=geojson&profile:path_preference=3',
   );
+  const ride = routeUrl([11, 47], [11.1, 47.5], 'ride');
+  expect(ride).toContain('&profile=trekking&');
+  expect(ride).not.toContain('path_preference');
 });
 
 test('reads routes, and treats plain text errors as "no path"', () => {

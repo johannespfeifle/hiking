@@ -19,7 +19,7 @@ import java.util.stream.IntStream;
 import java.util.zip.Deflater;
 
 /**
- * Makes the trail tiles, with which the app finds a way by itself: TrailTiles <folder of .rd5 files> <profile folder> <output folder>.
+ * Makes the trail tiles, with which the app finds a way by itself: TrailTiles <folder of .rd5 files> <profile folder> <output folder> [ride].
  * See README.md next to this file. The app reads the tiles in src/lib/trails.ts, which explains the format.
  */
 public class TrailTiles {
@@ -31,6 +31,8 @@ public class TrailTiles {
   /** The tags that src/lib/ways.ts reads. */
   static final Set<String> TAGS = Set.of("highway", "surface", "tracktype", "sac_scale", "footway");
   static final long START = System.currentTimeMillis();
+  /** For bikes instead of walking. Because of one-way streets, a way can then cost more in one direction than in the other. */
+  static boolean ride;
 
   static void say(String text) {
     System.out.printf("%5d s  %s%n", (System.currentTimeMillis() - START) / 1000, text);
@@ -90,6 +92,8 @@ public class TrailTiles {
   static final BitSet granted = new BitSet();
 
   static final Map<String, Integer> kinds = new LinkedHashMap<>();
+  /** The kind of the same way in the other direction. */
+  static final Ints reverse = new Ints();
   static final Map<ByteBuffer, Integer> known = new HashMap<>();
   static final Set<Integer> grantedKinds = new HashSet<>();
 
@@ -106,7 +110,15 @@ public class TrailTiles {
 
   static final Pattern TAG = Pattern.compile("(\\S+?)=(\\S+)");
 
-  /** The number of a kind of way: its cost for each metre and its tags. Minus one if nobody should walk there. */
+  static int kindOf(String name) {
+    Integer known = kinds.get(name);
+    if (known != null) return known;
+    kinds.put(name, kinds.size());
+    reverse.add(-1);
+    return kinds.size() - 1;
+  }
+
+  /** The number of a kind of way: its cost for each metre and its tags. Minus one if nobody should go there. */
   static int kindOf(BExpressionContextWay way, byte[] description) {
     ByteBuffer key = ByteBuffer.wrap(description);
     Integer number = known.get(key);
@@ -114,15 +126,24 @@ public class TrailTiles {
     way.evaluate(false, description);
     float cost = way.getCostfactor();
     String text = way.getKeyValueDescription(false, description);
+    String access = way.getNodeAccessGranted() != 0 ? "+" : "-";
+    float back = cost;
+    if (ride) {
+      way.evaluate(true, description);
+      back = way.getCostfactor();
+    }
     int result = -1;
     // Ferries have no "highway". The app leaves those to the server.
-    if (cost < 9998 && text.contains("highway=")) {
+    if (Math.min(cost, back) < 9998 && text.contains("highway=")) {
       List<String> tags = new ArrayList<>();
       Matcher m = TAG.matcher(text);
       while (m.find()) if (TAGS.contains(m.group(1)) && (!m.group(1).equals("footway") || m.group(2).equals("sidewalk"))) tags.add(m.group());
       Collections.sort(tags);
-      String name = (way.getNodeAccessGranted() != 0 ? "+" : "-") + Math.round(cost * 100) + " " + String.join(" ", tags);
-      result = kinds.computeIfAbsent(name, n -> kinds.size());
+      String forth = String.valueOf(Math.round(cost * 100)), other = String.valueOf(Math.round(back * 100)), list = " " + String.join(" ", tags);
+      result = kindOf(access + (ride ? forth + "/" + other : forth) + list);
+      int opposite = ride ? kindOf(access + other + "/" + forth + list) : result;
+      reverse.a[result] = opposite;
+      reverse.a[opposite] = result;
     }
     known.put(ByteBuffer.wrap(description.clone()), result);
     return result;
@@ -299,6 +320,11 @@ public class TrailTiles {
 
   record Edge(int a, int b, int kind, int[] x, int[] y) {}
 
+  /** The kind of an edge for someone who leaves the node there. */
+  static int kindFrom(int e, int node) {
+    return from.a[e] == node ? kind.a[e] : reverse.a[kind.a[e]];
+  }
+
   static int tileX(int x) {
     return (int) Math.floor((x / 1e5 + 180) / 360 * (1 << ZOOM));
   }
@@ -330,17 +356,20 @@ public class TrailTiles {
   static byte[] tile(List<Edge> edges, String[] names, int[] piece) {
     edges.sort(Comparator.comparingInt((Edge e) -> piece[e.a]).thenComparingInt(e -> e.y[0]).thenComparingInt(e -> e.x[0]));
     Map<Integer, Integer> used = new HashMap<>();
-    for (Edge e : edges) used.merge(e.kind, 1, Integer::sum);
+    for (Edge e : edges) {
+      used.merge(e.kind, 1, Integer::sum);
+      used.merge(reverse.a[e.kind], 1, Integer::sum);
+    }
     List<Integer> order = new ArrayList<>(used.keySet());
-    order.sort((p, q) -> used.get(q) != used.get(p) ? used.get(q) - used.get(p) : names[p].compareTo(names[q]));
+    order.sort((p, q) -> used.get(q).equals(used.get(p)) ? names[p].compareTo(names[q]) : used.get(q) - used.get(p));
     Map<Integer, Integer> number = new HashMap<>();
     Out out = new Out();
-    out.number(1); // version of the format
+    out.number(ride ? 2 : 1); // version of the format
     out.number(order.size());
     for (int k : order) {
       number.put(k, number.size());
       int space = names[k].indexOf(' ');
-      out.number(Integer.parseInt(names[k].substring(1, space)));
+      for (String cost : names[k].substring(1, space).split("/")) out.number(Integer.parseInt(cost));
       out.text(names[k].substring(space + 1));
     }
 
@@ -380,7 +409,7 @@ public class TrailTiles {
             numbers.put(target, nodes.size());
             nodes.add(target);
           }
-          out.number(number.get(e.kind));
+          out.number(number.get(back ? reverse.a[e.kind] : e.kind));
           int count = e.x.length;
           out.number(count - 2);
           for (int p = 1; p < (seen == null ? count : count - 1); p++) {
@@ -405,14 +434,15 @@ public class TrailTiles {
     File[] files = new File(args[0]).listFiles((d, n) -> n.endsWith(".rd5"));
     Path output = Path.of(args[2]);
     Arrays.sort(files);
+    ride = args.length > 3 && args[3].equals("ride");
     BExpressionMetaData meta = new BExpressionMetaData();
     BExpressionContextWay way = new BExpressionContextWay(4096, meta);
     BExpressionContextNode nodes = new BExpressionContextNode(4096, meta);
     nodes.setForeignContext(way);
     meta.readMetaData(new File(args[1], "lookups.dat"));
     // Has to be the same as in src/lib/brouter.ts.
-    File profile = new File(args[1], "hiking-mountain.brf");
-    Map<String, String> settings = new HashMap<>(Map.of("path_preference", "3"));
+    File profile = new File(args[1], ride ? "trekking.brf" : "hiking-mountain.brf");
+    Map<String, String> settings = new HashMap<>(ride ? Map.of() : Map.of("path_preference", "3"));
     way.parseFile(profile, "global", settings);
     nodes.parseFile(profile, "global", settings);
     way.setAllTagsUsed();
@@ -483,7 +513,10 @@ public class TrailTiles {
     // Nodes in the middle of a way are not needed.
     BitSet middle = new BitSet();
     for (int i = 0; i < count; i++) {
-      if (degree[i] == 2 && links[first[i]] != links[first[i] + 1] && names[kind.a[links[first[i]]]].substring(1).equals(names[kind.a[links[first[i] + 1]]].substring(1))) middle.set(i);
+      if (degree[i] != 2 || links[first[i]] == links[first[i] + 1]) continue;
+      // Both go on in the same way: what leads here is like what leads away.
+      int in = reverse.a[kindFrom(links[first[i]], i)], out = kindFrom(links[first[i] + 1], i);
+      if (names[in].substring(1).equals(names[out].substring(1))) middle.set(i);
     }
     Map<Long, List<Edge>> tiles = new HashMap<>();
     long made = 0, pointsLeft = 0;
@@ -503,7 +536,7 @@ public class TrailTiles {
           e = links[first[node]] == e ? links[first[node] + 1] : links[first[node]];
         }
         n = simplify(xy[0], xy[1], n);
-        Edge edge = new Edge(i, node, kind.a[links[l]], Arrays.copyOf(xy[0], n), Arrays.copyOf(xy[1], n));
+        Edge edge = new Edge(i, node, kindFrom(links[l], i), Arrays.copyOf(xy[0], n), Arrays.copyOf(xy[1], n));
         made++;
         pointsLeft += n - 2;
         // In every tile that one of its points is in, so that a tap next to it finds it.
