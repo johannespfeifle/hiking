@@ -298,8 +298,9 @@ There is one way to record, without any choice. Two things stay on, and everythi
   waking up the phone all the time.
   On a hike, iOS is not told that it is a workout: Apple names [hikes and walking](https://developer.apple.com/videos/play/wwdc2020/10660/) as "other navigation", which is
   [not tied to paths](https://developer.apple.com/documentation/corelocation/clactivitytype/othernavigation). Runs are workouts for Apple.
-- **A small recorder in Swift** (`modules/background-session`) that collects the positions, one every 5 m. With the screen off, the rest of the app sleeps and takes them in every 2 minutes, or
-  every minute with a route. While the app is open, each one arrives at once.
+- **A small recorder in Swift** (`modules/background-session`) that collects the positions, one every 3 m. With the screen off, the rest of the app sleeps and takes them in every 2 minutes, or
+  every minute with a route. With the phone locked, all of that takes about 2 seconds of computing per hour, so points closer together cost next to nothing.
+- While the app is open, the map and the numbers are drawn again when you moved by 4 points of the screen, or by 12 m. On a map from further away, every 3 m would change nothing that you can see.
 - The barometer is on for one value every 20 seconds, at a moment when the phone is awake anyway. The steps come from the counter that the iPhone runs all day.
 - No other request for the location runs beside it, so nothing searches for Wi-Fi or mobile masts.
 
@@ -327,7 +328,8 @@ Each position of GPS is some metres off. Joined as they are, they make a zigzag.
 - **Wrong positions.** Only GPS knows how fast you are, and it measures at full seconds. A position with neither is from Wi-Fi, can be 50 m off, and never counts. Neither does one that is rougher than 50 m.
   One that jumps away needs a second one that agrees: when nobody could have moved that fast, and the phone itself does not say that it did.
 - **Standing still.** GPS moves around for as long as you sit there, above all under a roof. So a position only counts if the person moves: the phone says a speed of at least 0.6 m/s four times in a
-  row, and is sure of it, or there were 20 steps in half a minute. Whoever is suddenly less than a third as fast as just before, and slower than 0.8 m/s, has stopped: GPS measures that at once, the step
+  row, and is sure of it, or there were 20 steps in half a minute. If GPS is sure of its speed, 10 steps are enough: otherwise, someone on a steep climb who passes the
+  same spot again on hairpins would seem to have sat there. Whoever is suddenly less than a third as fast as just before, and slower than 0.8 m/s, has stopped: GPS measures that at once, the step
   counter notices it half a minute later. After a minute of rest, a position also has to be 15 m and twice its inaccuracy away. The others are held back. If they show that you moved after all, they count,
   so nothing gets lost if the phone is wrong about both.
 - **The start.** GPS is rough when it was just turned on, and gets more exact from second to second. While you still stand there, the track waits until it is exact to 10 m, or until you take your first
@@ -338,7 +340,7 @@ Each position of GPS is some metres off. Joined as they are, they make a zigzag.
 backwards, as usual for tracks, and finds the most likely place for each position. Rough ones count little, and those that are far off even less. Bends and hairpins stay, because the direction tells when you
 turned. And a way bends by the metre, not by the second, so whoever walks slowly turns less in a second than a runner. The weaker GPS is, the more that counts, otherwise slow walks would get a zigzag again.
 Whoever got less than a third of the way that their speed allows stood still in between, for example at a traffic light. Then the line goes on from the same place, without a hook. While you
-record, the last 30 points still move a little. What GPS measured stays beside the line in the database, only on the device, so the line can be made anew with a better method.
+record, the last 50 points still move a little. What GPS measured stays beside the line in the database, only on the device, so the line can be made anew with a better method.
 
 **After the hike, what the map knows** (`lib/onWays.ts`). In a forest or between houses, GPS is off to the same side for minutes, and nothing in it shows that. But the map knows where the ways are. So they count
 as a second measurement, once, when the page of the hike or the list is open with a connection. It looks how likely you were on which way: if it is near, goes in the same direction, and if you could get there from
@@ -361,7 +363,8 @@ The last one is the price: nobody can tell from so weak a signal that it was not
 - The numbers of a recording show how exact GPS is right now.
 - The map shows you at the end of the line. Right after a stop, it is not sure for some seconds that you go on. Then it shows where GPS says you are, and the line follows.
 
-A hike and a run have a point every 5 m, a ride every 10 m. With the screen off and a route, positions are handed over every minute on a hike, every 30 seconds on a run and every 15 on a
+A hike and a run have a point every 3 m, a ride every 6 m, so that hairpins stay and the distance is right. The weaker GPS is, the further they are apart, up to 5 and 10 m, because what is between
+them is then mostly a mistake. With the screen off and a route, positions are handed over every minute on a hike, every 30 seconds on a run and every 15 on a
 ride, so that a wrong turn is noticed after about the same distance. The steps need the permission "Motion & Fitness". Without it, only the speed tells if you move.
 
 `tests/replay.test.ts` records whole hikes, runs and rides on an imitated iPhone and compares them with the way that was really walked. With a clear sky, half of the points are within 1.8 m and 9 of 10

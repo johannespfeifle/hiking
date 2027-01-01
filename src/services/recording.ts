@@ -18,8 +18,8 @@ import { followFixes, getNavigation, setNavigation } from './navigation';
  * itself, and everything else sleeps. Now and then this here wakes up, keeps the positions of someone who moved, and goes back to sleep.
  */
 export const canRecord = true;
-/** So far apart are the points of a track, in metres. */
-const STEP = 5;
+/** So far apart are the points of a track, in metres. Where GPS is weak, `walked.ts` leaves some out. */
+const STEP = 3;
 /** So long, positions are collected with the screen off. If iOS ends the app, these are lost. */
 const COLLECT = 120_000; // ms
 
@@ -40,17 +40,41 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
 /** Takes in what the phone has collected. */
 const takeIn = () =>
   inTurn(async () => {
+    waiting = 0;
     // At the start, they wait until there is a recording.
     const fixes = isRecording() ? await takeFixes() : [];
     if (fixes.length === 0) return;
     followFixes(fixes);
     const points = await way(fixes, { step: step(), fastest: kind().fastest, steps: countSteps });
     store.addFixes(points);
+    hasBegun ||= points.length > 0;
     showPosition(fixes.at(-1)!, points.at(-1));
     countWake(fixes, points.length);
     await log();
   });
-onFixes(() => takeIn().catch((e) => console.warn('Could not store positions:', e)));
+
+/**
+ * With the app open, each position would draw the map again. But on a map from further away, nobody sees such a short step. So it waits until
+ * someone moved by so many points of the screen, or so many metres, because the numbers should go on as well.
+ */
+const VISIBLE = 4;
+const LATEST = 12; // m
+let onPoint = 0;
+let waiting = 0;
+let hasBegun = false;
+const canWait = () => {
+  const metres = getMap().mapWhileRecording ? Math.min(LATEST, VISIBLE * onPoint) : LATEST;
+  return hasBegun && AppState.currentState !== 'background' && waiting * step() < metres;
+};
+onFixes(async () => {
+  waiting++;
+  if (!canWait()) await takeIn().catch((e) => console.warn('Could not store positions:', e));
+});
+/** The map tells how many metres one point of the screen is. */
+export function setDetail(metres: number) {
+  onPoint = metres;
+  if (waiting > 0 && !canWait()) takeIn().catch((e) => console.warn('Could not store positions:', e));
+}
 
 /** For measuring what a hike costs. The app is awake for something else each time. */
 const log = (event?: string, justLeft?: boolean) =>
@@ -114,6 +138,7 @@ export async function updateGps() {
 /** GPS has to start before the recording, because it can fail. */
 async function begin(now: number, sport: Sport) {
   way = findWay(now);
+  hasBegun = false;
   await startGps(SPORTS[sport].apart * STEP, COLLECT, SPORTS[sport].workout);
 }
 

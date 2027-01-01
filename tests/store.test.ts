@@ -213,7 +213,7 @@ test('a new GPS point only reads the end of the track again, and nothing else', 
   read = 0;
   s.addFixes([at(500)]);
   expect(s.track(id)).toHaveLength(501);
-  expect(read).toBeLessThan(100);
+  expect(read).toBeLessThan(160);
   expect(before).toHaveLength(500);
   expect(s.track(id)).toEqual(s.hikePoints(id));
   expect(changes).toEqual([false, true, true]);

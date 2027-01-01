@@ -23,7 +23,7 @@ import { attempt, Button, colors, CONTROL, groundColors, MOUSE, STRONG, styles, 
 import { store, useStore, useTrack } from '../data';
 import { dayPoints, heldPoint, isSame, movePoint, tap, tappedPoint } from '../lib/days';
 import { hikeText, routeText } from '../lib/format';
-import { bounds, nearest, nearestLine, segments, splitTrack } from '../lib/geo';
+import { bounds, metresPerPoint, nearest, nearestLine, segments, splitTrack } from '../lib/geo';
 import { NAMES } from '../lib/hikingMap';
 import { nextServices } from '../lib/mapAreas';
 import { officialAt } from '../lib/officialMaps';
@@ -37,7 +37,7 @@ import { getMap, setMap, showRecording, useMapState, type MapState } from '../se
 import { askForPosition, watchPosition, type Position } from '../services/position';
 import { getNavigation } from '../services/navigation';
 import { isDim, isDrawn, mapStyle, OVERLAYS, overlaySetting, toBasemap, type Overlay } from '../services/mapStyles';
-import { canRecord, changeSport, startHike } from '../services/recording';
+import { canRecord, changeSport, setDetail, startHike } from '../services/recording';
 import { isSure, type Hit } from '../lib/search';
 import { ENOUGH, useSearch } from '../services/useSearch';
 import { useSeenHeight } from '../services/useSeenHeight';
@@ -728,6 +728,7 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
         const { center, zoom, pitch, bounds: box } = e.nativeEvent;
         lastView = { center, zoom };
         setScale(zoom, center[1], pitch);
+        setDetail(metresPerPoint(zoom, center[1]));
         setIcon(iconSize(zoom));
         setPhotos((now) => nextPhotos(now, center, box, zoom));
         setOfficial(officialAt(center));

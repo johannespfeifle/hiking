@@ -14,5 +14,6 @@ export const pauseHike: (id: string) => Promise<void> = refuse;
 export const resumeHike: (id: string) => Promise<void> = refuse;
 export const finishHike: (id: string) => Promise<void> = refuse;
 export const updateGps = async () => {};
+export const setDetail = (_: number) => {};
 export const batteryUse = (_: string): number | null => null;
 export const recoverHike = async () => void store.activeHike();

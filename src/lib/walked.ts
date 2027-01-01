@@ -25,6 +25,8 @@ const SURE_SPEED = 1.6;
 /** Fewer steps in half a minute are no walk, even up a steep slope. */
 const STEPS = 20;
 const STEPS_TIME = 30_000;
+/** Except if GPS is sure of each speed, however low it is. Then half of them are enough. Otherwise, someone slow who passes the same place again, for example on hairpins, seems to have sat there. */
+const FEW_STEPS = 10;
 /** Whoever is suddenly so much slower than just before, and slower than any walk, has stopped. GPS knows that at once, the step counter only half a minute later. */
 const STOPPED = 1 / 3;
 const CREEPS = 0.8; // m/s
@@ -44,8 +46,12 @@ function isPossible(from: Fix, to: Fix, fastest: number): boolean {
   return distance(from, to) / ((to.t - from.t) / 1000) <= limit;
 }
 
+/** With points close together, bends and hairpins get exact. But if GPS is not, most of what is between them is a mistake. So with an accuracy from 5 m on, they get further apart, up to so many times. */
+const ROUGHER = 5 / 3;
+const apart = (step: number, { accuracy }: Fix) => step * Math.min(ROUGHER, Math.max(1, accuracy! / 5));
+
 export interface Way {
-  /** So far apart are the points, in metres. */
+  /** So far apart are the points, in metres, if GPS is exact. Otherwise a bit further, see `ROUGHER`. */
   step: number;
   /** In m/s. Faster only counts if the phone itself says so. */
   fastest: number;
@@ -84,7 +90,9 @@ export function findWay(start: number) {
   }
 
   const isFast = (fix: Fix) => (speedOf(fix) ?? 0) >= Math.max(MOVES, SURE_SPEED * (fix.speedAccuracy ?? 0));
-  const moves = async (fix: Fix, steps: Way['steps']) => recent.every(isFast) || ((await steps?.(fix.t - STEPS_TIME, fix.t)) ?? 0) >= STEPS;
+  const isSure = (fix: Fix) => (speedOf(fix) ?? 0) >= SURE_SPEED * Math.max(0.1, fix.speedAccuracy ?? Infinity);
+  const moves = async (fix: Fix, steps: Way['steps']) =>
+    recent.every(isFast) || ((await steps?.(fix.t - STEPS_TIME, fix.t)) ?? 0) >= (recent.every(isSure) ? FEW_STEPS : STEPS);
   /**
    * GPS is rough when it was just turned on, and gets more exact from second to second. So for whoever still stands at the start, the track begins
    * when it is exact, or when they leave, with the most exact position until then. From the very first one, a hook would lead to the real start.
@@ -130,12 +138,13 @@ export function findWay(start: number) {
   }
 
   async function next(last: Fix, fix: Fix, way: Way): Promise<Fix[]> {
-    const { step, fastest, steps } = way;
+    const { fastest, steps } = way;
+    const step = apart(way.step, fix);
     const isResting = fix.t - last.t > REST && !isGone(last, fix, 2);
     const before = fix.t - last.t < STEPS_TIME ? [last, ...recent] : recent;
     const slow = Math.min(CREEPS, STOPPED * Math.max(...before.map((f) => speedOf(f) ?? 0)));
     const stands = (f: Fix) => (speedOf(f) ?? slow) < slow;
-    if (isResting || stands(fix) || !(await moves(fix, steps))) return hold(last, fix, way);
+    if (isResting || stands(fix) || !(await moves(fix, steps))) return hold(last, fix, { ...way, step });
     if (!isFurther(last, fix, step)) return [];
     const isThere = isPossible(last, fix, fastest) || (doubt !== null && isPossible(doubt, fix, fastest));
     doubt = isThere ? null : fix;

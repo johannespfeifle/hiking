@@ -19,11 +19,13 @@ export function pathLength(points: { lat: number; lng: number }[]): number {
 
 const FINGER = 22; // screen points
 
+/** How many metres one point of the screen is on the map. */
+export const metresPerPoint = (zoom: number, lat: number) => (78271.517 * Math.cos(rad(lat))) / 2 ** zoom;
+
 /** The position in `points` of what a finger at this spot of the map means, or -1. Null entries are skipped. */
 export function nearest(points: ({ lat: number; lng: number } | null)[], [lng, lat]: LngLat, zoom: number): number {
-  const metresPerPoint = (78271.517 * Math.cos(rad(lat))) / 2 ** zoom;
   let best = -1;
-  let bestDistance = FINGER * metresPerPoint;
+  let bestDistance = FINGER * metresPerPoint(zoom, lat);
   points.forEach((p, i) => {
     const d = p ? distance(p, { lng, lat }) : Infinity;
     if (d <= bestDistance) {
@@ -52,7 +54,7 @@ function toLeg([x, y]: [number, number], [ax, ay]: [number, number], [bx, by]: [
 export function nearestLine(lines: Spot[][][], [lng, lat]: LngLat, zoom: number): number {
   const at = flat({ lat, lng });
   let best = -1;
-  let bestDistance = (FINGER * 78271.517 * Math.cos(rad(lat))) / 2 ** zoom;
+  let bestDistance = FINGER * metresPerPoint(zoom, lat);
   lines.forEach((parts, i) => {
     for (const part of parts) {
       for (let k = 1; k < part.length; k++) {
@@ -120,7 +122,7 @@ export function segments(points: TrackPoint[]): TrackPoint[][] {
   return out;
 }
 
-/** So many points of a track are drawn as its end, at most twice as many. While it is recorded, the last 30 still move a little. */
+/** So many points of a track are drawn as its end, at most twice as many. While it is recorded, the last 50 still move a little. */
 const END = 50;
 /** The part of a track that stays the same for a while, and its end, which starts with the last point of that part. */
 export function splitTrack<T>(points: T[]): { done: T[]; end: T[] } {

@@ -3,7 +3,7 @@ import type { Fix } from '../src/lib/geo';
 import { findWay, type Way } from '../src/lib/walked';
 
 type Place = [metres: number, seconds: number, more?: Partial<Fix>];
-const WALK: Way = { step: 5, fastest: 3 };
+const WALK: Way = { step: 3, fastest: 3 };
 const measured = (places: Place[]) =>
   places.map(([metres, seconds, more]): Fix => ({ lat: 47 + metres / 111195, lng: 11, ele: null, accuracy: 5, speed: 1, t: seconds * 1000, ...more }));
 const metres = (fixes: Fix[]) => fixes.map((f) => Math.round((f.lat - 47) * 111195));

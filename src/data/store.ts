@@ -122,9 +122,9 @@ export type MeasuredPoint = Fix & { segment: number };
 const POINT = 'id, segment, lat, lng, ele, t, accuracy, baro';
 
 /** A point of a recording is sure once so many have come after it. Until then, each new one still shows better where the person was. */
-const UNSURE = 30;
+const UNSURE = 50;
 /** So many before those are enough to know how they were going. */
-const LEAD = 30;
+const LEAD = 50;
 
 /** For new lists of an import: icon and color. */
 export const PINS = [

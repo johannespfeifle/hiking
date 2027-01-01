@@ -43,7 +43,7 @@ vi.mock('../src/services/navigation', () => ({
 vi.mock('../src/data', async () => ({ store: (await import('./helpers')).testStore() }));
 
 const { store } = await import('../src/data');
-const { changeSport, finishHike, lastSport, pauseHike, recoverHike, resumeHike, startHike, updateGps } = await import('../src/services/recording');
+const { changeSport, finishHike, lastSport, pauseHike, recoverHike, resumeHike, setDetail, startHike, updateGps } = await import('../src/services/recording');
 const { getMap } = await import('../src/services/mapState');
 const { batteryText } = await import('../src/lib/batteryLog');
 
@@ -73,7 +73,7 @@ afterEach(async () => {
 
 test('GPS starts once and stays as it is, whatever happens until the end', async () => {
   const id = await startHike().then(() => store.activeHike()!.id);
-  expect(phone).toMatchObject({ on: true, metres: 5, collect: 120_000, starts: 1 });
+  expect(phone).toMatchObject({ on: true, metres: 3, collect: 120_000, starts: 1 });
   await walk(60);
   await phone.goes('background');
   phone.level = 0.07;
@@ -81,7 +81,7 @@ test('GPS starts once and stays as it is, whatever happens until the end', async
   await vi.advanceTimersByTimeAsync(45 * 60_000);
   await walk(60);
   await phone.goes('active');
-  expect(phone).toMatchObject({ on: true, metres: 5, collect: 120_000, starts: 1 });
+  expect(phone).toMatchObject({ on: true, metres: 3, collect: 120_000, starts: 1 });
   expect(store.hikePoints(id)).toHaveLength(144);
   await finishHike(id);
   expect(phone.on).toBe(false);
@@ -170,14 +170,45 @@ test('with a route, positions come sooner, and for the faster ones even more', a
   await startHike('hike');
   phone.follows = true;
   await updateGps();
-  expect(phone).toMatchObject({ metres: 5, collect: 60_000 });
+  expect(phone).toMatchObject({ metres: 3, collect: 60_000 });
   await changeSport('run');
-  expect(phone).toMatchObject({ metres: 5, collect: 30_000 });
+  expect(phone).toMatchObject({ metres: 3, collect: 30_000 });
   await changeSport('ride');
-  expect(phone).toMatchObject({ metres: 10, collect: 15_000, starts: 1 });
+  expect(phone).toMatchObject({ metres: 6, collect: 15_000, starts: 1 });
   await walk(50);
   expect(phone.followed).toBe(10);
   expect(points()).toHaveLength(5);
+});
+
+test('with the app open, the map is only drawn again when someone moved so far that it shows', async () => {
+  // A hike tells a position every 3 m. On this map, 3 m are about one point of the screen.
+  setDetail(3);
+  await startHike('hike');
+  const counts: number[] = [];
+  const go = async (times: number) => {
+    for (let i = 0; i < times; i++) {
+      await walk(5);
+      counts.push(phone.waiting.length);
+    }
+  };
+  // The first one is there at once. `walk` tells each position twice.
+  await go(7);
+  expect(counts).toEqual([0, 1, 0, 1, 0, 1, 0]);
+  await go(1);
+  const before = points().length;
+  // Who looks closer sees at once what has waited.
+  setDetail(0.5);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.waiting).toHaveLength(0);
+  expect(points()).toHaveLength(before + 1);
+  setDetail(3);
+  await go(1);
+  expect(phone.waiting).toHaveLength(1);
+  // Nothing waits when the phone is locked, or when the hike ends.
+  await phone.goes('background');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.waiting).toHaveLength(0);
+  setDetail(0);
 });
 
 test('iOS is told that a run is a workout, but not a hike', async () => {

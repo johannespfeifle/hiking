@@ -223,6 +223,15 @@ test.each<[string, Trip, step: number, zigzag: number]>([
   }
 });
 
+test('someone slow who passes the same place again on hairpins keeps the whole way', async () => {
+  for (const seed of [4, 10, 18, 20, 21]) {
+    const r = await record({ sport: 'hike', minutes: 60, speed: () => 0.4, seed });
+    vi.useRealTimers();
+    expect(r.wait).toBeLessThan(40);
+    expect(r.length).toBeGreaterThan(0.99);
+  }
+});
+
 test('neither are there gaps if the step counter says nothing, or that nobody moves', async () => {
   for (const count of [0, null]) {
     for (const r of await recordAll({ sport: 'hike', minutes: 45, speed: () => 1.1, steps: () => count })) {
@@ -234,7 +243,8 @@ test('neither are there gaps if the step counter says nothing, or that nobody mo
       expect(r.median).toBeLessThan(2.5);
       expect(r.most).toBeLessThan(5);
       expect(r.worst).toBeLessThan(12);
-      expect(r.zigzag).toBeLessThan(30);
+      // An angle. With points so close together, 35° are only 2 m to the side.
+      expect(r.zigzag).toBeLessThan(35);
       expect(r.step).toBeLessThan(15);
       expect(Math.abs(r.length - 1)).toBeLessThan(0.15);
     }
