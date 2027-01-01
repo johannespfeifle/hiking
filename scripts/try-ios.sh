@@ -453,19 +453,28 @@ fi
 if [ "$test" = power ]; then
   app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
   used() { ps -o time= -p "$app_pid" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; print s }'; }
+  switches() { top -l 1 -pid "$app_pid" -stats idlew,csw 2>/dev/null | tail -1 | tr -d '+'; }
+  # What runs again and again, for example at every frame, although nothing changes? With the number of samples out of 10,000.
+  often() {
+    sample "$app_pid" 10 1 -mayDie -file "$out/often.txt" > /dev/null 2>&1
+    echo "OFTEN $1:"
+    sed -n '/^Call graph/,/^Total number/p' "$out/often.txt" | grep -iE 'displaylink|display_link|render|timer|heading|observer|animat|drawable|dispatchEvent|Thread_' | grep -v '??? ' | cut -c1-190 | head -60
+  }
   # work what: in two minutes, how long the processor was busy for the app, and how often the app woke it up.
   work() {
     sleep 15
-    local before; before=$(used)
+    local before woken; before=$(used); woken=$(switches)
     top -l 2 -s 110 -pid "$app_pid" -stats pid,cpu,idlew,csw,power > "$out/top.txt" 2>/dev/null &
     sleep 120
     awk -v a="$before" -v b="$(used)" -v what="$1" 'BEGIN { printf "WORK %s: %.2f s in 120 s, %.2f %%\n", what, b - a, (b - a) / 1.2 }'
     echo "  woke up, switches, power: $(tail -1 "$out/top.txt")"
+    awk -v a="$woken" -v b="$(switches)" 'BEGIN { split(a, x, " "); split(b, y, " "); printf "  each second: woke up %.1f times, %.1f switches\n", (y[1] - x[1]) / 120, (y[2] - x[2]) / 120 }'
   }
   # Who is busy? Waiting does not count.
   who() { sample "$app_pid" 20 1 -mayDie 2>/dev/null | sed -n '/Sort by top of stack/,/Binary Images/p' | grep -vE 'mach_msg|kevent|__psynch|semaphore|workq_kernreturn|__ulock' | head -25; }
   behind() { xcrun simctl launch "$phone" com.apple.Preferences > /dev/null; }
   work 'map, no recording'
+  often 'map, no recording'
   behind; work 'behind, no recording'
   xcrun simctl launch "$phone" "$id" > /dev/null; sleep 5
 fi
@@ -476,6 +485,8 @@ sleep 8
 show 2-recording
 if [ "$test" = power ]; then
   app_pid=$(pgrep -f 'HikingApp.app/HikingApp' | head -1)
+  work 'map, recording, stands'
+  often 'map, recording, stands'
   long() { walk 46.6500,8.0500 46.7300,8.0500; }
   long; work 'map, recording, walks'
   behind; sleep 5; work 'behind, recording, walks'
