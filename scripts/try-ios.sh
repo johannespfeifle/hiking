@@ -356,11 +356,10 @@ if [ "$test" = look ]; then
   tap 'Black map'
   tap Close
   picture look-24-black 9000
-  # A real phone keeps measuring while it lies still. The simulator does not, so it moves by a metre now and then.
-  (while true; do for lat in 46.65001 46.65000; do xcrun simctl location "$phone" set "$lat,8.0500"; sleep 8; done; done) > /dev/null 2>&1 &
-  still=$!
+  # A real phone keeps measuring while it lies still. The simulator does not, so it goes to and fro by a metre, for a quarter of an hour.
+  # Positions from `set` have no speed, as if they came from Wi-Fi, and a recording leaves those out.
+  xcrun simctl location "$phone" start --speed=0.1 --interval=4 $(for _ in $(seq 45); do echo 46.65001,8.0500 46.65000,8.0500; done)
   tapAll
-  kill "$still"
   echo 'Routes:'; db 'SELECT name FROM routes'
   echo 'Hikes:'; db 'SELECT name, status FROM hikes'
   # A tap can miss without an error, so look at what was saved.

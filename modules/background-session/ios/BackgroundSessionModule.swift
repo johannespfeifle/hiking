@@ -97,9 +97,8 @@ final class Recorder: NSObject, CLLocationManagerDelegate {
         l.timestamp.timeIntervalSince1970 * 1000, l.coordinate.latitude, l.coordinate.longitude, l.altitude, l.verticalAccuracy, l.horizontalAccuracy, l.speed,
       ])
     }
-    // From the first exact one on, iOS leaves the app alone until the person has moved. Before that, it also gives old ones.
-    if manager.distanceFilter == kCLDistanceFilterNone, let last = locations.last, last.horizontalAccuracy >= 0, last.horizontalAccuracy <= 10,
-      last.timestamp >= startedAt {
+    // From the first exact one on, iOS leaves the app alone until the person has moved.
+    if manager.distanceFilter == kCLDistanceFilterNone, let last = locations.last, isFirst(last) {
       manager.distanceFilter = metres
     }
     measurePressure()
@@ -107,6 +106,16 @@ final class Recorder: NSObject, CLLocationManagerDelegate {
     if !positions.isEmpty, isOpen || Date().timeIntervalSince(lastTaken) >= collect {
       onPositions()
     }
+  }
+
+  /// Whether this is an exact position from GPS, which becomes the first point of the track. At the start, iOS also gives old ones, and some from
+  /// Wi-Fi, which `src/lib/walked.ts` leaves out. GPS measures at every full second, and only GPS knows the speed. Nobody has to wait for it for ever.
+  private func isFirst(_ l: CLLocation) -> Bool {
+    guard l.horizontalAccuracy >= 0, l.horizontalAccuracy <= 10, l.timestamp >= startedAt else {
+      return false
+    }
+    let time = l.timestamp.timeIntervalSince1970
+    return l.speed >= 0 || abs(time - time.rounded()) <= 0.002 || l.timestamp.timeIntervalSince(startedAt) > 60
   }
 
   /// Mostly only that there is no position yet. iOS goes on looking for one.
