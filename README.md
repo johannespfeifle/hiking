@@ -313,10 +313,8 @@ What you can do yourself matters more than all of that: lock the phone while you
 - Lines of all hikes on the map are simplified to 4 m, read once, and drawn once. Of the track that is being recorded, only the last 50 to 100 points
   are drawn anew at every step.
 - **During a recording, the phone itself answers what the map asks about tiles that it already has** (`MapRequests`, beside the recorder in Swift). The map shows them at once, but it also
-  asks whether they are still the same: some at every look, others whenever the time is over that their service allows, which is only 10 minutes for our own. A recording keeps the app
-  awake, so this went on in a pocket too, and every question wakes the mobile radio. The answer is "yes, ask again tomorrow". After the hike, the map asks as before.
-- **In a pocket, the map loads nothing**, from 20 seconds after the phone was locked. What it could not load where the reception is poor, it would otherwise try again after 1, 2, 4, 8 seconds
-  and so on. Whoever opens the app again gets a new map then, which asks for it at once. Only a map that is being saved goes on loading.
+  asks whether they are still the same: some at every look, others whenever the time is over that their service allows, which is only 10 minutes for our own. Every question wakes the
+  mobile radio. The answer is "yes, ask again tomorrow". After the hike, the map asks as before. With the phone locked or another app in front, the map library loads nothing anyway.
 - Our own map only asks the services of the countries in view. At 12 places in five countries, that took 494 requests to 353, and the ones
   without any answer from 156 to 15.
 - Names on the map appear at once. Fading them in would draw the whole map up to nine more times after a step.
@@ -405,9 +403,16 @@ is measured between the moments when the level reached a new step, so it is more
 It also says how many positions were good enough for the track, and how exact the phone said they were.
 And it says how long the app itself computed, how often it was woken up, and which part of the battery that took. The rest went to GPS, the screen, the mobile radio and other apps.
 
-Install the finished version for that (step 5 above, with `Release`), since the one from the Run button of Xcode uses more. Walk for a few
-hours, so that the battery falls by at least two steps. The share of each app is in the iPhone settings under Battery, and
-the Power Profiler of Xcode 26 shows the most, see [Apple's guide](https://developer.apple.com/documentation/xcode/measuring-your-app-s-power-use-with-power-profiler).
+Install the finished version for that (step 5 above, with `Release`), since the one from the Run button of Xcode uses more. Two things of the iPhone itself say more than the app can:
+
+- **Settings → Battery → View All Battery Usage**, then a day: the share of each app, how long it was on the screen and in the background, and the level over the day
+  ([Apple](https://support.apple.com/guide/iphone/understand-iphone-battery-usage-health-iphd453d043a/27/ios/27)).
+- **The Power Profiler** is the exact one. It shows what the whole phone uses, as a share of the battery per hour, when its chip sleeps, and what the app causes with computing, graphics, screen and network.
+  It records for up to 10 hours on the iPhone, without a cable. While the phone is charged, it shows 0 ([Apple's guide](https://developer.apple.com/documentation/xcode/measuring-your-app-s-power-use-with-power-profiler)).
+  1. Settings → Developer → Performance Trace: turn it on, choose Power Profiler, and switch on the Hiking App in the list.
+  2. Open Control Center, tap +, then "Add a Control", and take "Performance Trace". Tap it to start, and once more to stop.
+  3. No hike is needed for it: 10 minutes locked without a recording, 15 minutes locked with one at a window, and 3 minutes with the map open.
+  4. Settings → Developer → Performance Trace: send the file to the Mac with AirDrop, double-click it there, and open the result in Instruments.
 
 ## Outside services
 

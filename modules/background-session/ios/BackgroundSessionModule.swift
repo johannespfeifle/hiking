@@ -2,7 +2,6 @@ import CoreLocation
 import CoreMotion
 import CoreTelephony
 import ExpoModulesCore
-import Network
 import UIKit
 
 /// Records where the person goes. GPS runs at its best from the start to the end, with one setting that never changes, and nothing else runs
@@ -149,14 +148,10 @@ final class Recorder: NSObject, CLLocationManagerDelegate {
 
 /// Stands between the map and the internet during a recording, so that the mobile radio can sleep. Tiles that the phone already has are shown at once,
 /// but the map also asks whether they are still the same: at every look if their service does not say how long they are good, otherwise whenever that
-/// time is over. What it could not load, it tries again and again. All of that also goes on in a pocket, because a recording keeps the app awake.
+/// time is over. In a pocket, the map library loads nothing by itself.
 final class MapRequests: URLProtocol {
   struct State {
     var isRecording = false
-    /// Nobody looks at the map from then on.
-    var restsFrom: Date?
-    /// Since then, the map wanted something that the phone does not have.
-    var missed = false
     /// How many questions were answered here since the app was started.
     var answered = 0
   }
@@ -179,8 +174,7 @@ final class MapRequests: URLProtocol {
   }
 
   override class func canInit(with request: URLRequest) -> Bool {
-    let now = change { $0 }
-    return now.isRecording && (isSaved(request) || now.restsFrom.map { $0 <= Date() } ?? false)
+    change { $0.isRecording } && isSaved(request)
   }
 
   override class func canonicalRequest(for request: URLRequest) -> URLRequest {
@@ -189,30 +183,16 @@ final class MapRequests: URLProtocol {
 
   override func startLoading() {
     // "Not modified", and good for a day, so that the map does not ask again during this hike.
-    if Self.isSaved(request), let url = request.url,
-      let same = HTTPURLResponse(url: url, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: ["Cache-Control": "max-age=86400"]) {
-      Self.change { $0.answered += 1 }
-      client?.urlProtocol(self, didReceive: same, cacheStoragePolicy: .notAllowed)
-      client?.urlProtocolDidFinishLoading(self)
-    } else {
-      Self.change { $0.missed = true }
-      client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+    guard let url = request.url, let same = HTTPURLResponse(url: url, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: ["Cache-Control": "max-age=86400"]) else {
+      client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+      return
     }
+    Self.change { $0.answered += 1 }
+    client?.urlProtocol(self, didReceive: same, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocolDidFinishLoading(self)
   }
 
   override func stopLoading() {}
-
-  /// So long, the map may finish what it is loading when the person puts the phone away. The mobile radio is awake then anyway.
-  private static let finish = 20.0
-  /// Returns whether something was missing while it rested.
-  static func rest(_ rests: Bool) -> Bool {
-    change {
-      let missed = $0.missed
-      $0.restsFrom = rests ? Date().addingTimeInterval(finish) : nil
-      $0.missed = false
-      return missed
-    }
-  }
 
   private(set) static var isThere = false
   /// Has to come before the first map. This module does not know the map library, so it looks for it by name. Without it, nothing changes.
@@ -319,22 +299,6 @@ public final class BackgroundSessionModule: Module {
       self.pedometer.queryPedometerData(from: Date(timeIntervalSince1970: from / 1000), to: Date(timeIntervalSince1970: to / 1000)) { data, _ in
         promise.resolve(data?.numberOfSteps.intValue)
       }
-    }
-
-    /// While the map rests, it gets nothing new from the internet, as long as a recording runs. When it goes on, this says whether it missed something
-    /// that could be loaded now. Without any network, the map tries again by itself as soon as there is one.
-    AsyncFunction("restMap") { (rests: Bool, promise: Promise) in
-      guard MapRequests.rest(rests) else {
-        promise.resolve(false)
-        return
-      }
-      let network = NWPathMonitor()
-      network.pathUpdateHandler = { path in
-        network.pathUpdateHandler = nil
-        network.cancel()
-        promise.resolve(path.status == .satisfied)
-      }
-      network.start(queue: .main)
     }
 
     /// For the battery log. True from about 10 seconds after the phone was locked. Always false without a passcode.

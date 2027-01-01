@@ -51,4 +51,3 @@ export async function takeFixes(): Promise<Fix[]> {
 export const countSteps = async (_from: number, _to: number): Promise<number | null> => null;
 export const isLocked = async (): Promise<boolean | null> => null;
 export const usage = async (): Promise<PhoneState | null> => null;
-export const restMap = async (_: boolean) => false;
