@@ -21,7 +21,7 @@ export interface MapState {
   candidate: { lat: number; lng: number; name: string; /** What it is. */ detail?: string; article?: Article; stop?: MapStop } | null;
   /** Keep the map centred on the current location. This is what turns GPS on. */
   follow: boolean;
-  /** Where the person is right now during a recording, a little ahead of the track. Null while the app is closed, and in the browser. */
+  /** Where the person is right now during a recording, if that is not the end of the track. Null while the app is closed, and in the browser. */
   here: { lat: number; lng: number } | null;
   /** During a recording, a black screen with numbers can replace the map to save battery. */
   mapWhileRecording: boolean;

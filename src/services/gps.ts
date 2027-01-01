@@ -41,8 +41,10 @@ export async function takeFixes(): Promise<Fix[]> {
   waiting = [];
   const below = await belowSea();
   const height = (h: number | null) => (h === null || below === null ? null : h - below);
-  return news.map(({ coords: { latitude, longitude, altitude, altitudeAccuracy, accuracy, speed }, timestamp }) => ({
+  return news.map(({ coords: { latitude, longitude, altitude, altitudeAccuracy, accuracy, speed, heading }, timestamp }) => ({
     t: timestamp, lat: latitude, lng: longitude, ele: height(knownHeight(altitude, altitudeAccuracy)), accuracy, speed, baro: null,
+    // Android says 0 if it does not know the direction.
+    course: heading || null,
   }));
 }
 

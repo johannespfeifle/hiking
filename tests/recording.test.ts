@@ -6,7 +6,7 @@ const phone = vi.hoisted(() => {
   const listeners: ((state: string) => void)[] = [];
   const app = { currentState: 'active', addEventListener: (_: string, l: (state: string) => void) => void listeners.push(l) };
   return {
-    app, level: 0.8, on: false, metres: 0, collect: 0, starts: 0, waiting: [] as Fix[], granted: true, network: 'CTRadioAccessTechnologyLTE', seconds: 0,
+    app, level: 0.8, on: false, metres: 0, collect: 0, starts: 0, waiting: [] as Fix[], granted: true, network: 'CTRadioAccessTechnologyLTE', seconds: 0, steps: 50,
     /** A route is being followed. */
     follows: false,
     followed: 0,
@@ -31,7 +31,7 @@ vi.mock('../src/services/gps', () => ({
   isGpsOn: async () => phone.on,
   onFixes: (tell: () => Promise<void>) => void (phone.tell = tell),
   takeFixes: async () => phone.waiting.splice(0),
-  countSteps: async () => 50,
+  countSteps: async () => phone.steps,
   isLocked: async () => true,
   usage: async () => ({ seconds: (phone.seconds += 0.5), wakeups: phone.seconds * 20, joules: phone.seconds * 2, network: phone.network }),
 }));
@@ -61,7 +61,7 @@ const points = () => store.hikePoints(store.activeHike()!.id);
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(Math.ceil(Date.now() / 1000) * 1000);
-  Object.assign(phone, { on: false, waiting: [], follows: false, followed: 0, starts: 0, granted: true });
+  Object.assign(phone, { on: false, waiting: [], follows: false, followed: 0, starts: 0, granted: true, steps: 50 });
 });
 afterEach(async () => {
   await phone.goes('active');
@@ -125,16 +125,44 @@ test('a pause and the end take in what the phone has collected until then', asyn
   expect(store.getHike(id)!.distance).toBeCloseTo(110, 0); // The way during the pause does not count.
 });
 
-test('whoever opens the app sees at once where they are', async () => {
+test('whoever opens the app sees at once where they are, and that is where the line ends', async () => {
   await startHike();
   await walk(30);
-  expect(getMap().here!.lat).toBeCloseTo(47 + metres / 111195, 6);
   await phone.goes('background');
-  expect(getMap().here).toBeNull();
   await walk(60, false);
   await phone.goes('active');
-  expect(getMap().here!.lat).toBeCloseTo(47 + metres / 111195, 6);
   expect(points()).toHaveLength(18);
+  expect(points().at(-1)!.lat).toBeCloseTo(47 + metres / 111195, 5);
+  expect(getMap().here).toBeNull();
+});
+
+test('right after a stop, the map already shows where GPS says they are, and only the line waits', async () => {
+  await startHike();
+  await walk(30);
+  const count = points().length;
+  phone.steps = 0;
+  const sees = async (ahead: number, more: Partial<Fix> = {}) => {
+    await vi.advanceTimersByTimeAsync(5000);
+    phone.waiting.push({ t: Date.now(), lat: 47 + (metres + ahead) / 111195, lng: 9, ele: 500, accuracy: 6, speed: 0.2, baro: null, ...more });
+    await phone.tell();
+    return getMap().here && Math.round((getMap().here!.lat - 47) * 111195 - metres);
+  };
+  // From Wi-Fi, and too rough.
+  expect(await sees(60, { speed: -1, accuracy: 30 })).toBeNull();
+  expect(await sees(60, { accuracy: 50 })).toBeNull();
+  expect(await sees(6)).toBe(6);
+  expect(await sees(8)).toBe(6);
+  expect(await sees(12)).toBe(12);
+  expect(points()).toHaveLength(count);
+  phone.steps = 50;
+  metres += 12;
+  await walk(5);
+  expect(points().length).toBeGreaterThan(count);
+  expect(getMap().here).toBeNull();
+  phone.steps = 0;
+  expect(await sees(7)).toBe(7);
+  await phone.goes('background');
+  expect(getMap().here).toBeNull();
 });
 
 test('with a route, positions come sooner, and for the faster ones even more', async () => {

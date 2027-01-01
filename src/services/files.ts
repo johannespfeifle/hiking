@@ -53,7 +53,8 @@ const GPX = { mime: 'application/gpx+xml', uti: 'com.topografix.gpx' };
 const shareGpx = (name: string, gpx: string) => shareFile(`${fileName(name)}.gpx`, GPX, one(gpx));
 
 export const shareRoute = (r: Route) => shareGpx(r.name, buildGpx(r.name, dayPoints(r.points, r.days)));
-export const shareHike = (h: Hike) => shareGpx(h.name, buildGpx(h.name, segments(store.hikePoints(h.id)), SPORTS[toSport(h.sport)].gpx));
+export const shareHike = (h: Hike) =>
+  shareGpx(h.name, buildGpx(h.name, segments(store.hikePoints(h.id)), SPORTS[toSport(h.sport)].gpx, store.measured(h.id)));
 
 export function shareBatteryLog(h: Hike) {
   // The version for testing asks the computer for its code and draws more slowly, so its numbers do not count.

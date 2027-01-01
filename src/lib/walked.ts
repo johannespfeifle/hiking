@@ -1,9 +1,7 @@
 import { distance, pathLength, type Fix } from './geo';
 
-/** As exact as GPS says it is under an open sky, in metres. */
-const EXACT = 10;
-/** How exact a position has to be. In a forest or a gorge, a rougher one is better than none, but only if nothing better came for a while. */
-const needed = (waited: number) => EXACT * (waited < 10_000 ? 1 : waited < 30_000 ? 2 : 3.5);
+/** In metres. Rough positions say little about the place, and so they count little in the line. But they also tell where someone goes, and how fast. */
+const ROUGH = 50;
 
 /** Negative on the iPhone if it does not know. */
 const speedOf = ({ speed }: Fix) => (speed != null && speed >= 0 ? speed : null);
@@ -15,12 +13,22 @@ const NO_SIGNS = 20;
 
 /** In m/s. Whoever is faster for so many positions moves, also without steps: on a bike, in a cable car, or if the phone does not feel them. */
 const MOVES = 0.6;
-const TIMES = 3;
+const TIMES = 4;
+/** Under a roof, GPS also measures a speed for someone who sits. So it has to be so many times higher than it is inexact. */
+const SURE_SPEED = 1.6;
 /** Fewer steps in half a minute are no walk, even up a steep slope. */
 const STEPS = 20;
 const STEPS_TIME = 30_000;
-/** Someone who seems to stand still is gone after all when positions are further away than this and some times their inaccuracy, for so long. */
+/** Whoever is suddenly so much slower than just before, and slower than any walk, has stopped. GPS knows that at once, the step counter only half a minute later. */
+const STOPPED = 1 / 3;
+const CREEPS = 0.8; // m/s
+/** Whoever goes on after a stop already did so for up to this long before it was sure. */
+const START = 30_000;
+/** Positions further away than this and some times their inaccuracy are somewhere else. */
 const GONE = 15; // m
+/** After a rest of this length, the way only goes on there. Otherwise, a hut where GPS moves around would make a scribble. */
+const REST = 60_000;
+/** Someone who seems to stand still is gone after all when positions are there for so long. */
 const SURE = 30_000;
 
 const MAX_SPEED = 60; // m/s, for phones that do not say how fast they are
@@ -40,18 +48,17 @@ export interface Way {
 }
 
 /**
- * Finds the way that the person walked in what GPS measures. It changes no position: each one either counts as it is, or not at all. Two things put
- * lines into a track that nobody walked. Positions that are wrong: they are rough, not from GPS, or jump. And positions of someone who stands still,
+ * Finds the positions that belong to the way a person walked. It changes none of them: that is done afterwards, see clean.ts. Two things put lines
+ * into a track that nobody walked. Positions that are wrong: they are very rough, not from GPS, or jump. And positions of someone who stands still,
  * which move around as well, above all under a roof. `start`: when the recording began or went on.
  */
 export function findWay(start: number) {
   /** The last point of the track. */
   let last: Fix | null = null;
   let latest = start;
-  let exactAt = start;
   let signs = 0;
   let noSigns = 0;
-  let speeds: number[] = [];
+  let recent: Fix[] = [];
   /** One that jumped away. If the next one agrees with it, the person really is there, for example after a ride without signal. */
   let doubt: Fix | null = null;
   /** While the person seems to stand still: what came after the last position next to it, and since when they seem to be gone. */
@@ -64,38 +71,51 @@ export function findWay(start: number) {
     if (isSigned(fix)) signs++;
     else if (signs < SIGNS) [signs, noSigns] = [0, noSigns + 1];
     if (!isSigned(fix) && (signs >= SIGNS || noSigns < NO_SIGNS)) return false;
-    speeds = [...speeds.slice(1 - TIMES), speedOf(fix) ?? 0];
-    if (fix.accuracy > needed(fix.t - exactAt)) return false;
-    if (fix.accuracy <= EXACT) exactAt = fix.t;
-    return true;
+    recent = [...recent.slice(1 - TIMES), fix];
+    return fix.accuracy <= ROUGH;
   }
 
-  const moves = async (fix: Fix, steps: Way['steps']) => Math.min(...speeds) >= MOVES || ((await steps?.(fix.t - STEPS_TIME, fix.t)) ?? 0) >= STEPS;
-  const isFurther = (from: Fix, to: Fix, step: number) => distance(from, to) >= Math.max(step, to.accuracy!) * 0.9;
+  const isFast = (fix: Fix) => (speedOf(fix) ?? 0) >= Math.max(MOVES, SURE_SPEED * (fix.speedAccuracy ?? 0));
+  const moves = async (fix: Fix, steps: Way['steps']) => recent.every(isFast) || ((await steps?.(fix.t - STEPS_TIME, fix.t)) ?? 0) >= STEPS;
+  const isFurther = (from: Fix, to: Fix, step: number) => distance(from, to) >= step * 0.9;
+  const isGone = (from: Fix, to: Fix, times: number) => distance(from, to) > GONE + times * to.accuracy!;
+  /** Those of them that are so far apart. */
+  function thin(from: Fix, fixes: Fix[], far: (fix: Fix) => number): Fix[] {
+    const points = [from];
+    for (const fix of fixes) if (isFurther(points.at(-1)!, fix, far(fix))) points.push(fix);
+    return points;
+  }
+  /** How long the way through them is. Small steps would make it too long for everybody, because all positions move around a little. */
+  const lengthOf = (from: Fix, fixes: Fix[], step: number) => pathLength(thin(from, fixes, (f) => Math.max(step, f.accuracy!)));
 
   /** Nothing gets lost if both the speed and the step counter are wrong, it only comes later. */
   function hold(from: Fix, fix: Fix, { step, fastest }: Way): Fix[] {
     const metres = distance(from, fix);
     if (metres <= step + fix.accuracy! / 2) held = [];
     held.push(fix);
-    if (metres <= GONE + 3 * fix.accuracy!) gone = null;
+    if (!isGone(from, fix, 3)) gone = null;
     else gone ??= fix.t;
     if (gone === null || fix.t - gone < SURE) return [];
-    const points = [from];
-    for (const f of held) if (isFurther(points.at(-1)!, f, step)) points.push(f);
     // Positions that only move around take a much longer way than a slow person could.
-    return pathLength(points) / ((fix.t - held[0].t) / 1000) < fastest / 2 ? points.slice(1) : [];
+    return lengthOf(from, held, step) / ((fix.t - held[0].t) / 1000) < fastest / 2 ? thin(from, held, () => step).slice(1) : [];
   }
 
   async function next(fix: Fix, way: Way): Promise<Fix[]> {
     const { step, fastest, steps } = way;
     if (!isGood(fix)) return [];
     if (!last) return [fix];
-    if (!(await moves(fix, steps))) return hold(last, fix, way);
+    const isResting = fix.t - last.t > REST && !isGone(last, fix, 2);
+    const before = fix.t - last.t < STEPS_TIME ? [last, ...recent] : recent;
+    const slow = Math.min(CREEPS, STOPPED * Math.max(...before.map((f) => speedOf(f) ?? 0)));
+    const stands = (f: Fix) => (speedOf(f) ?? slow) < slow;
+    if (isResting || stands(fix) || !(await moves(fix, steps))) return hold(last, fix, way);
     if (!isFurther(last, fix, step)) return [];
     const isThere = isPossible(last, fix, fastest) || (doubt !== null && isPossible(doubt, fix, fastest));
     doubt = isThere ? null : fix;
-    return isThere ? [fix] : [];
+    if (!isThere) return [];
+    // Whoever went on from the last point did all of it, only slowly or with a weak signal. After a rest, only the last part is the way on.
+    const wentOn = lengthOf(last, [...held, fix], step) < 2 * distance(last, fix);
+    return [...thin(last, held.filter((f) => !stands(f) && (wentOn || fix.t - f.t <= START)), () => step).slice(1), fix];
   }
 
   /** Takes in what GPS measured, and returns the new points of the track. */

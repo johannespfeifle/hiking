@@ -275,14 +275,10 @@ export function MapScreen({ pages }: { pages: ReactNode }) {
   // The phone cuts a line into tiles again whenever it changes. So the track is two lines: a long one that rarely changes, and its end.
   const { done, end } = useMemo(() => splitTrack(track), [track]);
   const hikeId = hike?.id;
-  // The points of a hike that is being recorded never change, there are only more of them.
+  // While a hike is being recorded, only the last points still move a little, and those are in its end.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const trackLine = useMemo(() => walked(segments(done)), [hikeId, done.length]);
-  const trackEnd = useMemo(() => {
-    // It leads up to the person, who can be a few metres ahead of the last point.
-    const last = end.at(-1);
-    return walked(segments(here && last && last.segment === hike?.segment ? [...end, { ...last, ...here }] : end));
-  }, [end, here, hike?.segment]);
+  const trackEnd = useMemo(() => walked(segments(end)), [end]);
   const shownLine = useMemo(
     () => (shown?.type === 'hike' ? walked : routeLines)(shownItem?.parts ?? []),
     [shownItem, shown?.type],

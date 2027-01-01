@@ -141,6 +141,8 @@ saving again. Imported routes do not show it.
   about 13 km, mostly smaller than 100 KB. The phone keeps them for the next time, so planning in the same area works without a connection.
 - `scripts/trails` makes these files from the data of [BRouter](https://github.com/abrensch/brouter), with the same rules as its server, so nearly all routes are the same. They reach
   from 5 to 15 degrees east and from 45 to 50 degrees north: Switzerland, southern Germany, most of Austria, northern Italy and eastern France.
+- **Hike, run or ride:** the choice at the top of the plan window changes the way and the time. A run stays off hard ground, steps and stony trails where it can. A ride has files of its own, made for
+  touring bikes: 85 % the same way as the server finds, with three quarters on hard ground.
 - Elsewhere, or if the files cannot be loaded, it asks brouter.de, one section at a time. That server is free, often busy, and then takes many seconds.
 - Where only a very long detour leads on, for example across a glacier, the section stays a straight line, and the plan says so.
 - **Moving a point:** hold it until it grows, then tap its new spot. In the browser it can also be dragged, at once with the mouse. Only the sections
@@ -316,24 +318,50 @@ What you can do yourself matters more than all of that: lock the phone while you
 
 ### The track
 
-The positions are kept as GPS measured them, without smoothing. Each one either counts as it is, or not at all (`lib/walked.ts`). On a real hike, half of the exact ones were within 1.4 m of the
-trail on the map, and 9 of 10 within 3.4 m. Two things put lines into a track that nobody walked:
+Each position of GPS is some metres off. Joined as they are, they make a zigzag. So the line is made in three steps.
 
-- **Wrong positions.** Only those exact to 10 m count. If there is none for ten seconds, for example in a forest, 20 m are enough, and after half a minute 35 m. Only GPS knows how fast you are,
-  and it measures at full seconds. A position with neither is from Wi-Fi, can be 50 m off, and never counts. One that jumps away needs a second one that agrees: when nobody could have moved that
-  fast, and the phone itself does not say that it did.
-- **Standing still.** GPS moves around for as long as you sit there, above all under a roof. So a position only counts if the person moves: the phone says a speed of at least 0.6 m/s three times in a
-  row, or there were 20 steps in half a minute. The others are held back and left out. If they show that you moved after all, they all count, so nothing gets lost if the phone is wrong about both.
-- Two points are at least as far apart as the error of the second one. Otherwise they make a zigzag where the signal is weak.
-- The length is added up over steps of 8 m, and longer ones where GPS is rough, because the small errors of many short steps would make it too long.
+**First, which positions count** (`lib/walked.ts`). Two things would put lines into a track that nobody walked:
+
+- **Wrong positions.** Only GPS knows how fast you are, and it measures at full seconds. A position with neither is from Wi-Fi, can be 50 m off, and never counts. Neither does one that is rougher than 50 m.
+  One that jumps away needs a second one that agrees: when nobody could have moved that fast, and the phone itself does not say that it did.
+- **Standing still.** GPS moves around for as long as you sit there, above all under a roof. So a position only counts if the person moves: the phone says a speed of at least 0.6 m/s four times in a
+  row, and is sure of it, or there were 20 steps in half a minute. Whoever is suddenly less than a third as fast as just before, and slower than 0.8 m/s, has stopped: GPS measures that at once, the step
+  counter notices it half a minute later. After a minute of rest, a position also has to be 15 m and twice its inaccuracy away. The others are held back. If they show that you moved after all, they count,
+  so nothing gets lost if the phone is wrong about both.
+
+**Then, where you really were** (`lib/clean.ts`). GPS also measures your speed and direction, and far better than places. A Kalman filter takes all of that together, runs over the track forwards and then
+backwards, as usual for tracks, and finds the most likely place for each position. Rough ones count little, and those that are far off even less. Bends and hairpins stay, because the direction tells when you
+turned. Whoever got less than a third of the way that their speed allows stood still in between, for example at a traffic light. Then the line goes on from the same place, without a hook. While you
+record, the last 30 points still move a little. What GPS measured stays beside the line in the database, only on the device, so the line can be made anew with a better method.
+
+**After the hike, what the map knows** (`lib/onWays.ts`). In a forest or between houses, GPS is off to the same side for minutes, and nothing in it shows that. But the map knows where the ways are. So they count
+as a second measurement, once, when the page of the hike or the list is open with a connection. It looks how likely you were on which way: if it is near, goes in the same direction, and if you could get there from
+the point before (a hidden Markov model, as usual for putting tracks on maps). Nothing snaps: the worse GPS was, the more a way counts, and the line on the map may itself be 2.5 m off, or 5 m for a street. Whoever
+leaves the ways stays where GPS says. It costs nothing while you record.
+
+On imitated walks on real ways, so many of the points were within 3 m:
+
+| | GPS, speed and direction | with the ways |
+| --- | --- | --- |
+| clear sky, on trails | 87 % | 96 % |
+| forest, on trails | 57 % | 86 % |
+| town, on streets | 44 % | 67 % |
+| the way is not on the map, or there is none | 53 to 90 % | the same |
+| forest, 12 m beside a way for the whole walk | 56 % | 48 % |
+
+The last one is the price: nobody can tell from so weak a signal that it was not the way.
+
+- "Export GPX" also writes what GPS measured at each point (`app:gps`), so that the line can be checked. Other apps skip that.
 - The numbers of a recording show how exact GPS is right now.
-- The map shows the current position, which can be a few metres ahead of the last point.
+- The map shows you at the end of the line. Right after a stop, it is not sure for some seconds that you go on. Then it shows where GPS says you are, and the line follows.
 
 A hike and a run have a point every 5 m, a ride every 10 m. With the screen off and a route, positions are handed over every minute on a hike, every 30 seconds on a run and every 15 on a
 ride, so that a wrong turn is noticed after about the same distance. The steps need the permission "Motion & Fitness". Without it, only the speed tells if you move.
 
-`tests/replay.test.ts` records whole hikes, runs and rides on an imitated iPhone and compares them with the way that was really walked. With a clear sky, half of the points are within 1.9 m and 9 of 10
-within 4.5 m, and the length is at most 4 % off. 45 minutes in a hut make it at most 6 % longer. The noise in it is a guess, made worse than on the real hike.
+`tests/replay.test.ts` records whole hikes, runs and rides on an imitated iPhone and compares them with the way that was really walked. With a clear sky, half of the points are within 1.8 m and 9 of 10
+within 4 m, and the length is at most 4 % off. At a normal pace, 9 of 10 pieces of the line point less than 15° beside the way, half of what they did without the second step. Breaks in a hut make it at most 1 % longer, and a run
+between houses has no hooks at the traffic lights.
+In a forest and between houses, GPS itself is off by more for minutes, and no method can know that. The noise in the test is a guess, made worse than on a real hike.
 
 ### Heights
 

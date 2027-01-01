@@ -36,8 +36,8 @@ export async function takeFixes(): Promise<Fix[]> {
   if (!native) return [];
   const { positions, pressures } = await native.take();
   const baro = barometerAt(positions.map(([t]) => t), pressures);
-  return positions.map(([t, lat, lng, height, heightAccuracy, accuracy, speed], i) => ({
-    t, lat, lng, ele: knownHeight(height, heightAccuracy), accuracy, speed, baro: baro[i],
+  return positions.map(([t, lat, lng, height, heightAccuracy, accuracy, speed, speedAccuracy, course, courseAccuracy], i) => ({
+    t, lat, lng, ele: knownHeight(height, heightAccuracy), accuracy, speed, speedAccuracy, course, courseAccuracy, baro: baro[i],
   }));
 }
 

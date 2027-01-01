@@ -42,10 +42,7 @@ export function joinHeights(points: Pick<TrackPoint, 't' | 'baro'>[], others: (n
   });
 }
 
-/**
- * The best heights for a recorded track, one for each point: those of the ground, or without them those of GPS, together with the barometer. Where
- * the points are does not change. GPS put 9 of 10 within 4 m of the trail on a real hike, and a smoother line would only cut the bends.
- */
+/** The best heights for a recorded track, one for each point: those of the ground, or without them those of GPS, together with the barometer. */
 export function bestHeights(points: TrackPoint[], ground?: number[]): (number | null)[] {
   let from = 0;
   return segments(points).flatMap((segment) => {
@@ -61,14 +58,6 @@ export interface HikeStats {
   movingMs: number;
 }
 
-/**
- * The points are 5 m apart, so that no bend is cut off. But each is some metres beside the way, now left and now right. Added up over 5 m, that made a slow
- * walk up to 10 % too long in a trial with imitated GPS. Over 8 m, it was 1 % too short to 4 % too long.
- */
-const STEP = 8;
-/** The rougher the positions are, the longer are the steps. In a forest with 14 m, it was 10 to 14 % too long without this. */
-const ROUGH_STEP = 1.5;
-
 /** `final`: the heights were put together from all that is known, and are not just what GPS says. */
 export function hikeStats(points: TrackPoint[], final = false, sport: Sport = 'hike'): HikeStats {
   const { slowest } = SPORTS[sport];
@@ -78,12 +67,9 @@ export function hikeStats(points: TrackPoint[], final = false, sport: Sport = 'h
   let walked = 0;
   // Pauses split a hike into segments. The gap between two segments is not walked distance.
   for (const segment of segments(points)) {
-    let from = 0;
     for (let i = 1; i < segment.length; i++) {
-      const d = distance(segment[from], segment[i]);
-      if (d < Math.max(STEP, (segment[i].accuracy ?? 0) * ROUGH_STEP) && i < segment.length - 1) continue;
-      const ms = segment[i].t - segment[from].t;
-      from = i;
+      const d = distance(segment[i - 1], segment[i]);
+      const ms = segment[i].t - segment[i - 1].t;
       stats.distance += d;
       if (ms <= 0) continue;
       if (d / (ms / 1000) < slowest) {

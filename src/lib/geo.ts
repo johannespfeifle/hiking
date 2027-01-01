@@ -120,7 +120,7 @@ export function segments(points: TrackPoint[]): TrackPoint[][] {
   return out;
 }
 
-/** So many points of a track are drawn as its end, at most twice as many. */
+/** So many points of a track are drawn as its end, at most twice as many. While it is recorded, the last 30 still move a little. */
 const END = 50;
 /** The part of a track that stays the same for a while, and its end, which starts with the last point of that part. */
 export function splitTrack<T>(points: T[]): { done: T[]; end: T[] } {
@@ -133,8 +133,12 @@ export interface Fix {
   lng: number;
   ele: number | null;
   accuracy: number | null;
-  /** Metres per second, as the phone measures it. Negative on the iPhone if it does not know. */
+  /** Metres per second, as the phone measures it. Negative on the iPhone if it does not know, like the three below. */
   speed?: number | null;
+  speedAccuracy?: number | null;
+  /** Where the person goes, in degrees from north, and how exact that is. */
+  course?: number | null;
+  courseAccuracy?: number | null;
   t: number;
   /** Height by the barometer. Only its changes are right. */
   baro?: number | null;

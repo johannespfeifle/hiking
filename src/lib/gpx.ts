@@ -1,4 +1,5 @@
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import type { Fix } from './geo';
 import type { Pt } from './types';
 
 const escape = (s: string) =>
@@ -6,20 +7,29 @@ const escape = (s: string) =>
 
 type GpxPoint = Pt & { t?: number };
 
-/** `sport`: what other apps call it. */
-export function buildGpx(name: string, segs: GpxPoint[][], sport?: string): string {
+const round = (n: number, digits: number) => String(Math.round(n * 10 ** digits) / 10 ** digits);
+/** What GPS said before the line was made from it, for whoever wants to check that. Other apps skip it. What GPS does not know is left out. */
+function gpsTag({ lat, lng, accuracy, speed, speedAccuracy, course, courseAccuracy }: Fix): string {
+  const rest = Object.entries({ accuracy, speed, speedAccuracy, course, courseAccuracy }).filter((e): e is [string, number] => (e[1] ?? -1) >= 0);
+  return `<extensions><app:gps lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}"${rest.map(([key, n]) => ` ${key}="${round(n, 2)}"`).join('')}/></extensions>`;
+}
+
+/** `sport`: what other apps call it. `measured`: what GPS said at each point of all segments. */
+export function buildGpx(name: string, segs: GpxPoint[][], sport?: string, measured?: Fix[] | null): string {
+  let n = 0;
   const body = segs
     .map((seg) => {
       const pts = seg.map((p) => {
         const ele = p.ele === null ? '' : `<ele>${p.ele.toFixed(1)}</ele>`;
         const time = p.t === undefined ? '' : `<time>${new Date(p.t).toISOString()}</time>`;
-        return `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}">${ele}${time}</trkpt>`;
+        const gps = measured ? gpsTag(measured[n++]) : '';
+        return `      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lng.toFixed(6)}">${ele}${time}${gps}</trkpt>`;
       });
       return `    <trkseg>\n${pts.join('\n')}\n    </trkseg>`;
     })
     .join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Hiking App" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="Hiking App" xmlns="http://www.topografix.com/GPX/1/1"${measured ? ' xmlns:app="urn:hiking-app"' : ''}>
   <trk>
     <name>${escape(name)}</name>${sport ? `\n    <type>${sport}</type>` : ''}
 ${body}

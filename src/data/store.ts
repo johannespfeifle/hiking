@@ -1,4 +1,5 @@
 import type { PowerEntry } from '../lib/batteryLog';
+import { cleanLine } from '../lib/clean';
 import type { Fix } from '../lib/geo';
 import { isUnnamed, unnamed } from '../lib/routeNames';
 import { SPORTS, toSport } from '../lib/sports';
@@ -99,8 +100,27 @@ const MIGRATIONS = [
   'ALTER TABLE hikes ADD COLUMN sport TEXT;',
   // Routes for running and riding. The others are for walking.
   'ALTER TABLE routes ADD COLUMN sport TEXT;',
+  // What GPS said about a point, from which its place in the line comes. Stays on this device, like the heights of GPS.
+  `
+  ALTER TABLE trackPoints ADD COLUMN gpsLat REAL;
+  ALTER TABLE trackPoints ADD COLUMN gpsLng REAL;
+  ALTER TABLE trackPoints ADD COLUMN speed REAL;
+  ALTER TABLE trackPoints ADD COLUMN speedAccuracy REAL;
+  ALTER TABLE trackPoints ADD COLUMN course REAL;
+  ALTER TABLE trackPoints ADD COLUMN courseAccuracy REAL;
+  `,
+  // Their lines can get better with the ways on the map, which happens together with the heights, see services/level.ts.
+  'UPDATE hikes SET ground = NULL WHERE id IN (SELECT hikeId FROM trackPoints WHERE gpsLat IS NOT NULL);',
 ];
+/** What GPS said about a point of a hike. */
+export type MeasuredPoint = Fix & { segment: number };
+
 const POINT = 'id, segment, lat, lng, ele, t, accuracy, baro';
+
+/** A point of a recording is sure once so many have come after it. Until then, each new one still shows better where the person was. */
+const UNSURE = 30;
+/** So many before those are enough to know how they were going. */
+const LEAD = 30;
 
 /** For new lists of an import: icon and color. */
 export const PINS = [
@@ -222,6 +242,29 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     db.runSync('INSERT INTO trackPoints (hikeId, segment, lat, lng, ele, t, accuracy, baro) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
       hikeId, p.segment, p.lat, p.lng, p.ele, p.t, p.accuracy ?? null, p.baro ?? null,
     ]);
+  const insertFix = (h: Hike, f: Fix) =>
+    db.runSync(
+      `INSERT INTO trackPoints (hikeId, segment, lat, lng, ele, t, accuracy, baro, gpsLat, gpsLng, speed, speedAccuracy, course, courseAccuracy)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        h.id, h.segment, f.lat, f.lng, f.ele, Math.round(f.t), f.accuracy, f.baro ?? null,
+        f.lat, f.lng, f.speed ?? null, f.speedAccuracy ?? null, f.course ?? null, f.courseAccuracy ?? null,
+      ],
+    );
+  /** Puts the new points and the unsure ones before them where the person really was. */
+  function putLine(h: Hike, added: number) {
+    const recent = db
+      .getAllSync<Fix & { id: number }>(
+        `SELECT id, t, gpsLat AS lat, gpsLng AS lng, accuracy, speed, speedAccuracy, course, courseAccuracy FROM trackPoints
+        WHERE hikeId = ? AND segment = ? AND gpsLat IS NOT NULL ORDER BY id DESC LIMIT ?`,
+        [h.id, h.segment, added + UNSURE + LEAD],
+      )
+      .reverse();
+    const line = cleanLine(recent);
+    for (let i = Math.max(0, recent.length - added - UNSURE); i < recent.length; i++) {
+      db.runSync('UPDATE trackPoints SET lat = ?, lng = ? WHERE id = ?', [line[i].lat, line[i].lng, recent[i].id]);
+    }
+  }
   /** What GPS said stays beside it. */
   const putHeights = (points: TrackPoint[], heights: (number | null)[]) =>
     points.map((p, i) => {
@@ -376,7 +419,7 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     /** What there is and when it last changed, without reading any points. */
     changeTimes: (table: 'routes' | 'hikes') =>
       db.getAllSync<{ id: string; updatedAt: number }>(`SELECT id, updatedAt FROM ${table}${table === 'hikes' ? " WHERE status = 'finished'" : ''}`, []),
-    /** Same as hikePoints, but fast for a hike that is being recorded: only its new points are read. */
+    /** Same as hikePoints, but fast for a hike that is being recorded: only the points that are new or unsure are read. */
     track(hikeId: string): TrackPoint[] {
       const known = track?.hikeId === hikeId ? track.points : [];
       const added = hikePoints(hikeId, known.at(-1)?.id);
@@ -395,14 +438,27 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
       const movingMs = h.status === 'finished' ? hikeStats(hikePoints(id), false, sport).movingMs : h.movingMs;
       change(() => put('hikes', { ...h, sport, name, movingMs }));
     },
-    /** Gives a finished hike the heights of the ground, one for each point. */
-    setGround(id: string, ground: number[]) {
+    /**
+     * What GPS measured at each point of a recording, in the same order as hikePoints. Null for hikes from other devices, and for those from before 2027,
+     * which stay as they are.
+     */
+    measured(id: string): MeasuredPoint[] | null {
+      const points = db.getAllSync<MeasuredPoint>(
+        `SELECT segment, t, gpsLat AS lat, gpsLng AS lng, coalesce(gpsEle, ele) AS ele, accuracy, speed, speedAccuracy, course, courseAccuracy
+        FROM trackPoints WHERE hikeId = ? ORDER BY id`,
+        [id],
+      );
+      return points.length > 0 && points.every((p) => p.lat !== null) ? points : null;
+    },
+    /** Gives a finished hike the heights of the ground, one for each point, and its final line, if there is a better one. */
+    setGround(id: string, ground: number[], line?: { lat: number; lng: number }[]) {
       const h = getHike(id);
-      const points = hikePoints(id);
+      const points = hikePoints(id).map((p, i) => ({ ...p, lat: line?.[i]?.lat ?? p.lat, lng: line?.[i]?.lng ?? p.lng }));
       if (h?.status !== 'finished' || h.ground === 2 || points.length !== ground.length) return;
       change(() => {
-        const { ascent, descent, movingMs } = hikeStats(putHeights(points, bestHeights(points, ground)), true, toSport(h.sport));
-        put('hikes', { ...h, ascent, descent, movingMs, ground: 2 });
+        if (line) for (const p of points) db.runSync('UPDATE trackPoints SET lat = ?, lng = ? WHERE id = ?', [p.lat, p.lng, p.id]);
+        const { distance, ascent, descent, movingMs } = hikeStats(putHeights(points, bestHeights(points, ground)), true, toSport(h.sport));
+        put('hikes', { ...h, distance: line ? distance : h.distance, ascent, descent, movingMs, ground: 2 });
       });
     },
     deleteHike: (id: string) => change(() => remove('hikes', id)),
@@ -449,8 +505,11 @@ export function createStore(db: Db, newId: () => string, onChange: (onlyPoints: 
     addFixes(fixes: Fix[]) {
       const h = activeHike();
       if (h?.status !== 'recording' || fixes.length === 0) return;
-      const points = fixes.map(({ lat, lng, ele, t, accuracy, baro }): TrackPoint => ({ id: 0, segment: h.segment, lat, lng, ele, t: Math.round(t), accuracy, baro }));
-      change(() => points.forEach((p) => insertPoint(h.id, p)), true);
+      change(() => {
+        for (const f of fixes) insertFix(h, f);
+        putLine(h, fixes.length);
+        if (track) track.points = track.points.slice(0, -UNSURE);
+      }, true);
     },
 
     // Settings

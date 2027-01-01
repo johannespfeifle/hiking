@@ -43,10 +43,10 @@ const takeIn = () =>
     // At the start, they wait until there is a recording.
     const fixes = isRecording() ? await takeFixes() : [];
     if (fixes.length === 0) return;
-    showPosition(fixes.at(-1)!);
     followFixes(fixes);
     const points = await way(fixes, { step: step(), fastest: kind().fastest, steps: countSteps });
     store.addFixes(points);
+    showPosition(fixes.at(-1)!, points.at(-1));
     countWake(fixes, points.length);
     await log();
   });
@@ -66,10 +66,14 @@ AppState.addEventListener('change', (state) => {
 
 const ROUGH = 35; // m
 const SEEN = 5;
-/** The map shows this instead of the end of the track. Smaller steps are not worth drawing the map again. */
-function showPosition(fix: Fix) {
-  if (AppState.currentState === 'background' || fix.accuracy === null || fix.accuracy > ROUGH) return;
+/**
+ * The person is at the end of the track, and the line is more exact than a single position. But right after a stop, it is not sure for a moment that
+ * they go on. Then the map already shows where GPS says they are, and only the line waits. Smaller steps are not worth drawing it again.
+ */
+function showPosition(fix: Fix, point: Fix | undefined) {
   const { here } = getMap();
+  if (point === fix) return void (here && setMap({ here: null }));
+  if (AppState.currentState === 'background' || fix.accuracy === null || fix.accuracy > ROUGH || (fix.speed ?? -1) < 0) return;
   if (!here || distance(here, fix) >= SEEN) setMap({ here: { lat: fix.lat, lng: fix.lng } });
 }
 

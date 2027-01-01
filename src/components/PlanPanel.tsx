@@ -5,7 +5,7 @@ import { Text } from './Text';
 import { store, useStore } from '../data';
 import { keepHeights, toggleOvernight, undo, type PlanPoints } from '../lib/days';
 import { formatDistance, formatDuration, formatHeight } from '../lib/format';
-import { PLANNED_SPORTS, SPORT_NAMES, timeFor, toSport } from '../lib/sports';
+import { SPORT_NAMES, timeFor, toSport } from '../lib/sports';
 import type { Sport } from '../lib/types';
 import { getMap, setMap, showRecording, type MapState } from '../services/mapState';
 import { nameToSave } from '../services/names';
@@ -98,7 +98,7 @@ export function PlanPanel({ plan, route, followTrails }: {
     <View style={local.panel}>
       <View style={[styles.window, local.title]}>
         <WindowTitle title="Plan a route" corner={waypoints.length > 0 && <UndoItem plan={plan} />} onClose={closePlan} />
-        <Choice wide titles={sport in PLANNED_SPORTS ? (PLANNED_SPORTS as typeof SPORT_NAMES) : SPORT_NAMES} value={sport} onChange={change} />
+        <Choice wide titles={SPORT_NAMES} value={sport} onChange={change} />
       </View>
       <SheetScroll style={local.panel} contentContainerStyle={local.content}>
         {enough && multiDay ? (

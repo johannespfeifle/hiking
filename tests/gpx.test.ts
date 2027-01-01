@@ -27,6 +27,17 @@ test('explains unusable files', () => {
   expect(() => parseGpx('<gpx></gpx>')).toThrow('no track');
 });
 
+test('a recorded hike also says what GPS measured, and every app can still read it', () => {
+  const points = [{ lat: 47, lng: 11, ele: 1, t: 0 }, { lat: 47.1, lng: 11, ele: 2, t: 1000 }];
+  const gps = (lat: number, speed: number) => ({ lat, lng: 11.00001, ele: 7, t: 0, accuracy: 4.7321, speed, speedAccuracy: 0.4, course: -1, courseAccuracy: -1 });
+  const gpx = buildGpx('H', [[points[0]], [points[1]]], 'hiking', [gps(47.00002, 1.234), gps(47.10002, -1)]);
+  expect(gpx).toContain('xmlns:app=');
+  expect(gpx).toContain('</time><extensions><app:gps lat="47.000020" lon="11.000010" accuracy="4.73" speed="1.23" speedAccuracy="0.4"/></extensions></trkpt>');
+  expect(gpx).toContain('<app:gps lat="47.100020" lon="11.000010" accuracy="4.73" speedAccuracy="0.4"/>');
+  expect(parseGpx(gpx).points).toEqual(points.map(({ t, ...p }) => p));
+  expect(buildGpx('R', [points], undefined, null)).not.toContain('app');
+});
+
 test('other apps learn from the file what it was', () => {
   const gpx = buildGpx('R', [[{ lat: 47, lng: 11, ele: 1 }, { lat: 47.1, lng: 11, ele: 2 }]], SPORTS.ride.gpx);
   expect(gpx).toContain('<name>R</name>\n    <type>cycling</type>\n    <trkseg>');

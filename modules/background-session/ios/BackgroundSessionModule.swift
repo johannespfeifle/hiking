@@ -20,7 +20,8 @@ final class Recorder: NSObject, CLLocationManagerDelegate {
   private var startedAt = Date()
   private var lastTaken = Date()
 
-  /// Time in milliseconds, latitude, longitude, height above the sea, how exact the height is, how exact the place is, and metres per second.
+  /// Time in milliseconds, latitude, longitude, height above the sea, how exact the height is, how exact the place is, metres per second, how exact
+  /// they are, the direction in degrees, and how exact it is. What GPS does not know is negative.
   private var positions: [[Double]] = []
   /// Time in milliseconds and pressure in kPa, one after the other.
   private var pressures: [Double] = []
@@ -94,7 +95,8 @@ final class Recorder: NSObject, CLLocationManagerDelegate {
     }
     for l in locations where l.horizontalAccuracy >= 0 {
       positions.append([
-        l.timestamp.timeIntervalSince1970 * 1000, l.coordinate.latitude, l.coordinate.longitude, l.altitude, l.verticalAccuracy, l.horizontalAccuracy, l.speed,
+        l.timestamp.timeIntervalSince1970 * 1000, l.coordinate.latitude, l.coordinate.longitude, l.altitude, l.verticalAccuracy, l.horizontalAccuracy,
+        l.speed, l.speedAccuracy, l.course, l.courseAccuracy,
       ])
     }
     // From the first exact one on, iOS leaves the app alone until the person has moved.
