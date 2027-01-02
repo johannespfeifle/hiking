@@ -327,7 +327,7 @@ What you can do yourself matters more than all of that: lock the phone while you
 
 ### The track
 
-Each position of GPS is some metres off. Joined as they are, they make a zigzag. So the line is made in three steps.
+Each position of GPS is some metres off. Joined as they are, they make a zigzag. So the line is made in four steps.
 
 **First, which positions count** (`lib/walked.ts`). Three things would put lines into a track that nobody walked:
 
@@ -348,10 +348,17 @@ turned. And a way bends by the metre, not by the second, so whoever walks slowly
 Whoever got less than a third of the way that their speed allows stood still in between, for example at a traffic light. Then the line goes on from the same place, without a hook. While you
 record, the last 50 points still move a little. What GPS measured stays beside the line in the database, only on the device, so the line can be made anew with a better method.
 
-**After the hike, what the map knows** (`lib/onWays.ts`). In a forest or between houses, GPS is off to the same side for minutes, and nothing in it shows that. But the map knows where the ways are. So they count
-as a second measurement, once, when the page of the hike or the list is open with a connection. It looks how likely you were on which way: if it is near, goes in the same direction, and if you could get there from
+**After the hike, what you walked twice** (`lib/sameWay.ts`). GPS is off to the same side for minutes, and nothing in it shows that. But on the way back, or in the next round, it is off to another side. So both lines
+move to their middle, where the more exact one counts more, and the way is one line on the map. For that, they have to run beside each other for about 100 m, no further apart than GPS can be off. The legs of a zigzag path
+stay apart, because they soon lead away from each other, and because the barometer says that each is higher than the one before. Two paths beside each other stay two lines if GPS can tell them apart: from about 10 m on
+under a clear sky, 15 m in a light forest and 25 m in a dense one.
+
+**And what the map knows** (`lib/onWays.ts`). The map knows where the ways are, so they count as another measurement. It looks how likely you were on which way: if it is near, goes in the same direction, and if you could get there from
 the point before (a hidden Markov model, as usual for putting tracks on maps). Nothing snaps: what GPS measured stays the line, and a way moves a point by 3 m at most. Where GPS says that it is exact
-to 5 m, it does nothing. The line on the map may itself be 2.5 m off, or 5 m for a street, and whoever leaves the ways stays where GPS says. It costs nothing while you record.
+to 5 m, it does nothing. The line on the map may itself be 2.5 m off, or 5 m for a street, and whoever leaves the ways stays where GPS says. Then the same way becomes one line once more, because the map moves
+each direction on its own.
+
+The last two steps run once, when the page of the hike or the list is open with a connection. They cost nothing while you record.
 
 On imitated walks on real ways, so many of the points were within 3 m:
 
@@ -364,6 +371,17 @@ On imitated walks on real ways, so many of the points were within 3 m:
 | forest, 12 m beside a way for the whole walk | 56 % | 51 % |
 
 The last one is the price: nobody can tell from so weak a signal that it was not the way. And in a town, 3 m are not reached.
+
+On imitated hikes there and back, on 76 km of real trails, with a map that is 2.5 m off:
+
+| points within 3 m | the positions joined | each direction on its own | both together |
+| --- | --- | --- | --- |
+| clear sky | 88 % | 90 % | 97 % |
+| light forest | 63 % | 75 % | 86 % |
+| dense forest | 45 % | 72 % | 80 % |
+| as bad as in a forest, but the phone says 5 m | 52 % | 58 % | 67 % |
+
+One way, the last column is the same as the one before. The length is typically 0.3 to 1.4 % too short. With the positions joined, it would be 3 % too long under a clear sky and 7 % in a light forest.
 
 - "Export GPX" also writes what GPS measured at each point (`app:gps`), so that the line can be checked. Other apps skip that.
 - The numbers of a recording show how exact GPS is right now.

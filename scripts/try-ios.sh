@@ -521,5 +521,24 @@ show 3-later
 points 'app open again'
 batteryLog
 db "SELECT time(t / 1000, 'unixepoch', 'localtime'), round((lat - 46.65) * 111195), ele FROM trackPoints" | awk 'NR % 5 == 1' | head -60
-errors 30m
+
+# Back on the same path, but GPS is off by 5 m to the side. Once the hike is over, both are one line, see src/lib/sameWay.ts.
+walk 46.6590,8.0500655 46.6550,8.0500655
+sleep 185
+points 'back again'
+start
+tap 'Show the recording' Finish
+tap Finish Cancel
+step "tapOn: { point: '69%,54%' }" # "Finish" in the question. The window behind it has the same button.
+tapOnce back || { echo '##[error]The hike could not be finished.'; failed=1; }
+for _ in $(seq 12); do [ "$(db 'SELECT ground FROM hikes')" = 2 ] && break; sleep 5; done
+show 4-finished
+# In the middle of it: whether that was on the way back, how many points, and how far east GPS and the line are.
+db "SELECT t > (SELECT t FROM trackPoints ORDER BY lat DESC LIMIT 1) AS back, count(*), avg((gpsLng - 8.05) * 76340), avg((lng - 8.05) * 76340)
+  FROM trackPoints WHERE lat BETWEEN 46.656 AND 46.658 GROUP BY back" | tee "$out/back.txt"
+awk -F'|' '{ gps[$1] = $3; line[$1] = $4 } END {
+  printf "There and back, GPS was %.1f m apart, and the line is %.1f m\n", gps[1] - gps[0], line[1] - line[0]
+  exit !(gps[1] - gps[0] > 3 && (line[1] - line[0]) ^ 2 < 2)
+}' "$out/back.txt" || { echo '##[error]The same way there and back is not one line.'; failed=1; }
+errors 40m
 alive

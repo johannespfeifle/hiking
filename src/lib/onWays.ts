@@ -1,3 +1,4 @@
+import { breather } from './breather';
 import type { TrackPoint } from './types';
 import { TRAIL_ZOOM, squaresAround, type LoadSquare, type Square } from './trails';
 import { readWay } from './ways';
@@ -30,8 +31,6 @@ const SAME = 20;
 const SOFT = 5;
 /** More ways than this are never near enough at once. */
 const MOST = 6;
-/** Milliseconds of work, after which the app may draw and react. */
-const TURN = 24;
 
 type Pair = [east: number, north: number];
 interface Edge {
@@ -139,12 +138,7 @@ const anyOf = (costs: number[]) => {
  */
 export async function onWays<P extends Pick<TrackPoint, 'lat' | 'lng' | 'accuracy'>>(track: P[], load: LoadSquare): Promise<P[]> {
   if (track.length < 3) return track;
-  let turn = Date.now();
-  const rest = async () => {
-    if (Date.now() - turn < TURN) return;
-    await new Promise((ok) => setTimeout(ok, 0));
-    turn = Date.now();
-  };
+  const rest = breather();
   const [from] = track;
   const toNorth = 111_195;
   const toEast = toNorth * Math.cos((from.lat * Math.PI) / 180);

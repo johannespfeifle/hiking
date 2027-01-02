@@ -1,7 +1,9 @@
 import { store } from '../data';
 import { cleanLine } from '../lib/clean';
 import { dayPoints } from '../lib/days';
+import { segments } from '../lib/geo';
 import { onWays } from '../lib/onWays';
+import { sameWay } from '../lib/sameWay';
 import type { TrackPoint } from '../lib/types';
 import { groundHeights, HEIGHTS, measureWithHeights } from './heights';
 import { loadSquare } from './trails';
@@ -18,18 +20,24 @@ async function once(id: string, work: () => Promise<void>) {
   }
 }
 
-/** The line of a recording, with the ways on the map as a second measurement. It always starts from what GPS measured, so doing it twice changes nothing. */
+/**
+ * The line of a recording. What was walked more than once was measured more than once, and the ways on the map are another measurement. It always starts
+ * from what GPS measured, so doing it again changes nothing.
+ */
 async function finalLine(id: string, points: TrackPoint[]): Promise<TrackPoint[]> {
   const measured = store.measured(id);
   if (!measured) return points;
+  const clean = segments(points).flatMap((part) => {
+    const line = cleanLine(measured.filter((p) => p.segment === part[0].segment));
+    return part.map((p, i) => ({ ...p, ...line[i] }));
+  });
+  // The whole hike at once, because whoever paused where they turned back has the way there and the way back in two segments.
+  const together = await sameWay(clean);
   const line: TrackPoint[] = [];
-  for (const segment of new Set(measured.map((p) => p.segment))) {
-    const part = points.filter((p) => p.segment === segment);
-    const clean = cleanLine(measured.filter((p) => p.segment === segment));
-    // Who rides is on the same ways here. Those that are only for bikes do not matter.
-    line.push(...(await onWays(part.map((p, i) => ({ ...p, ...clean[i] })), (x, y) => loadSquare('hike', x, y))));
-  }
-  return line;
+  // Who rides is on the same ways here. Those that are only for bikes do not matter.
+  for (const part of segments(together)) line.push(...(await onWays(part, (x, y) => loadSquare('hike', x, y))));
+  // The map moved each direction on its own.
+  return sameWay(line);
 }
 
 /**
